@@ -51,6 +51,10 @@ abstract class RecipeRepository {
   Future<void> upsertFeed(RecipeFeed feed);
   Future<void> deleteFeed(String feedId);
 
+  // --- Dynamic Ingredients (Smart Auto-Categorized & Macro-Enriched) ---
+  Future<List<IngredientProfile>> getDynamicIngredients();
+  Future<void> upsertDynamicIngredient(IngredientProfile profile);
+
   // --- Metadata ---
   Future<String?> getMeta(String key);
   Future<void> setMeta(String key, String value);
@@ -86,7 +90,7 @@ class SqliteRecipeRepository implements RecipeRepository {
 
     _db = await openDatabase(
       dbPath,
-      version: 2,
+      version: 3,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -102,6 +106,14 @@ class SqliteRecipeRepository implements RecipeRepository {
               "ALTER TABLE recipe_feeds ADD COLUMN category TEXT NOT NULL DEFAULT 'Everyday'",
             );
           } catch (_) {}
+        }
+        if (oldVersion < 3) {
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS dynamic_ingredients (
+              key TEXT PRIMARY KEY,
+              payload_json TEXT NOT NULL
+            )
+          ''');
         }
       },
       onCreate: (db, version) async {
@@ -152,6 +164,13 @@ class SqliteRecipeRepository implements RecipeRepository {
         await db.execute(
           'CREATE INDEX idx_recipe_slots_slot ON recipe_slots(slot)',
         );
+
+        await db.execute('''
+          CREATE TABLE dynamic_ingredients (
+            key TEXT PRIMARY KEY,
+            payload_json TEXT NOT NULL
+          )
+        ''');
 
         await db.execute('''
           CREATE TABLE recipe_feeds (
@@ -527,6 +546,34 @@ class SqliteRecipeRepository implements RecipeRepository {
     );
   }
 
+  // --- Dynamic Ingredients ---
+
+  @override
+  Future<List<IngredientProfile>> getDynamicIngredients() async {
+    final rows = await _requireDb.query('dynamic_ingredients');
+    final result = <IngredientProfile>[];
+    for (final row in rows) {
+      try {
+        final decoded =
+            jsonDecode(row['payload_json'] as String) as Map<String, dynamic>;
+        result.add(IngredientProfile.fromJson(decoded));
+      } catch (_) {}
+    }
+    return result;
+  }
+
+  @override
+  Future<void> upsertDynamicIngredient(IngredientProfile profile) async {
+    await _requireDb.insert(
+      'dynamic_ingredients',
+      {
+        'key': profile.key,
+        'payload_json': jsonEncode(profile.toJson()),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
   // --- Metadata ---
 
   @override
@@ -571,6 +618,7 @@ class SqliteRecipeRepository implements RecipeRepository {
 class InMemoryRecipeRepository implements RecipeRepository {
   final Map<String, Recipe> _recipes = {};
   final Map<String, RecipeFeed> _feeds = {};
+  final Map<String, IngredientProfile> _dynamicIngredients = {};
   final Map<String, String> _meta = {};
 
   @override
@@ -686,6 +734,15 @@ class InMemoryRecipeRepository implements RecipeRepository {
   @override
   Future<void> deleteFeed(String feedId) async {
     _feeds.remove(feedId);
+  }
+
+  @override
+  Future<List<IngredientProfile>> getDynamicIngredients() async =>
+      _dynamicIngredients.values.toList();
+
+  @override
+  Future<void> upsertDynamicIngredient(IngredientProfile profile) async {
+    _dynamicIngredients[profile.key] = profile;
   }
 
   @override

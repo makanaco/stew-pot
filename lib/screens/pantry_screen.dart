@@ -63,9 +63,6 @@ class _PantryScreenState extends State<PantryScreen>
                       ? profile.nutritionPerServing
                       : profile.nutritionPer100g);
               final days = current.daysUntilExpiration();
-              final qtyText = current.quantity == current.quantity.roundToDouble()
-                  ? current.quantity.toInt().toString()
-                  : current.quantity.toStringAsFixed(1);
 
               return Padding(
                 padding: EdgeInsets.only(
@@ -124,7 +121,7 @@ class _PantryScreenState extends State<PantryScreen>
                       ),
                       const SizedBox(height: 16),
 
-                      // Quantity & Dates Control Card
+                      // Stocked Status & Freshness Date Card (simplified: no unit tracking)
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(14),
@@ -132,42 +129,37 @@ class _PantryScreenState extends State<PantryScreen>
                             children: [
                               Row(
                                 children: [
-                                  const Text(
-                                    'On Hand',
-                                    style: TextStyle(fontWeight: FontWeight.w700),
+                                  const Icon(
+                                    Icons.check_circle_rounded,
+                                    size: 18,
+                                    color: StewPotColors.sage,
                                   ),
-                                  const Spacer(),
-                                  IconButton.outlined(
-                                    visualDensity: VisualDensity.compact,
-                                    onPressed: () {
-                                      if (current.quantity <= 1) {
-                                        widget.controller
-                                            .removePantryItem(current.id);
-                                        Navigator.of(sheetCtx).pop();
-                                      } else {
-                                        widget.controller
-                                            .adjustPantryQuantity(current.id, -1);
-                                      }
-                                    },
-                                    icon: const Icon(Icons.remove, size: 18),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                    ),
+                                  const SizedBox(width: 8),
+                                  const Expanded(
                                     child: Text(
-                                      '$qtyText ${current.unit}',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 15,
+                                      'Stocked in Pantry',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
                                       ),
                                     ),
                                   ),
-                                  IconButton.outlined(
-                                    visualDensity: VisualDensity.compact,
-                                    onPressed: () => widget.controller
-                                        .adjustPantryQuantity(current.id, 1),
-                                    icon: const Icon(Icons.add, size: 18),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: StewPotColors.sageSoft,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: const Text(
+                                      'In Stock',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: StewPotColors.sage,
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
@@ -180,7 +172,7 @@ class _PantryScreenState extends State<PantryScreen>
                                           CrossAxisAlignment.start,
                                       children: [
                                         const Text(
-                                          'Expiration Date',
+                                          'Freshness / Expiration Date',
                                           style: TextStyle(
                                             fontSize: 12,
                                             color: StewPotColors.mutedInk,
@@ -382,11 +374,8 @@ class _PantryScreenState extends State<PantryScreen>
   void _showAddIngredientSheet({IngredientCategory? initialCategory}) {
     String query = '';
     IngredientCategory? categoryFilter = initialCategory;
-    IngredientProfile? selectedProfile;
-    final nameCtrl = TextEditingController();
-    final qtyCtrl = TextEditingController(text: '2');
-    final unitCtrl = TextEditingController(text: 'cup');
-    DateTime expirationDate = DateTime.now().add(const Duration(days: 7));
+    final selectedKeys = <String>{};
+    final searchCtrl = TextEditingController();
 
     showModalBottomSheet<void>(
       context: context,
@@ -395,261 +384,344 @@ class _PantryScreenState extends State<PantryScreen>
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (context, setModalState) {
-          final catalogMatches = IngredientCatalog.items.where((item) {
-            if (categoryFilter != null && item.category != categoryFilter) {
-              return false;
-            }
-            if (query.isEmpty) return true;
-            final q = query.toLowerCase();
-            return item.name.toLowerCase().contains(q) ||
-                item.aliases.any((a) => a.toLowerCase().contains(q));
-          }).toList();
+      builder: (sheetCtx) => AnimatedBuilder(
+        animation: widget.controller,
+        builder: (context, _) {
+          final existingKeys =
+              widget.controller.pantry.map((p) => p.ingredientKey).toSet();
 
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 18,
-              right: 18,
-              top: 16,
-              bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-            ),
-            child: SizedBox(
-              height: MediaQuery.of(context).size.height * 0.82,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Add to Pantry (${IngredientCatalog.items.length} USDA Ingredients)',
-                    style: const TextStyle(
-                      fontSize: 17.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: nameCtrl,
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.search),
-                      labelText: 'Search or Type Ingredient',
-                      hintText: 'e.g., Smoked Paprika, Salmon, Mango...',
-                    ),
-                    onChanged: (v) {
-                      setModalState(() {
-                        query = v;
-                        selectedProfile = null;
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
+          return StatefulBuilder(
+            builder: (context, setModalState) {
+              final catalogMatches = IngredientCatalog.items.where((item) {
+                if (categoryFilter != null && item.category != categoryFilter) {
+                  return false;
+                }
+                if (query.isEmpty) return true;
+                final q = query.toLowerCase();
+                return item.name.toLowerCase().contains(q) ||
+                    item.aliases.any((a) => a.toLowerCase().contains(q));
+              }).toList();
+
+              final trimmedQuery = query.trim();
+              final matchedCustomKey = trimmedQuery.isEmpty
+                  ? ''
+                  : IngredientCatalog.matchIngredientKey(trimmedQuery);
+              final canQuickAddCustom = trimmedQuery.length >= 2 &&
+                  !existingKeys.contains(matchedCustomKey) &&
+                  !catalogMatches.any(
+                    (c) =>
+                        c.name.toLowerCase() == trimmedQuery.toLowerCase() ||
+                        c.key == matchedCustomKey,
+                  );
+
+              return Padding(
+                padding: EdgeInsets.only(
+                  left: 18,
+                  right: 18,
+                  top: 14,
+                  bottom: MediaQuery.of(context).viewInsets.bottom + 18,
+                ),
+                child: SizedBox(
+                  height: MediaQuery.of(context).size.height * 0.84,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: TextField(
-                          controller: qtyCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration:
-                              const InputDecoration(labelText: 'Quantity'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: unitCtrl,
-                          decoration: const InputDecoration(labelText: 'Unit'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: InkWell(
-                          onTap: () async {
-                            final picked = await showDatePicker(
-                              context: context,
-                              initialDate: expirationDate,
-                              firstDate: DateTime.now()
-                                  .subtract(const Duration(days: 7)),
-                              lastDate: DateTime.now()
-                                  .add(const Duration(days: 1825)),
-                            );
-                            if (picked != null) {
-                              setModalState(() => expirationDate = picked);
-                            }
-                          },
-                          child: InputDecorator(
-                            decoration:
-                                const InputDecoration(labelText: 'Expires'),
-                            child: Text(
-                              DateFormat.MMMd().format(expirationDate),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
-                              ),
-                            ),
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: StewPotColors.border,
+                            borderRadius: BorderRadius.circular(2),
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        ChoiceChip(
-                          label: const Text('All'),
-                          selected: categoryFilter == null,
-                          onSelected: (_) =>
-                              setModalState(() => categoryFilter = null),
-                        ),
-                        for (final cat in IngredientCategory.values) ...[
-                          const SizedBox(width: 6),
-                          ChoiceChip(
-                            label: Text(cat.label),
-                            selected: categoryFilter == cat,
-                            onSelected: (_) =>
-                                setModalState(() => categoryFilter = cat),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: GridView.builder(
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 3,
-                        mainAxisExtent: 118,
-                        crossAxisSpacing: 8,
-                        mainAxisSpacing: 8,
-                      ),
-                      itemCount: catalogMatches.length,
-                      itemBuilder: (context, index) {
-                        final profile = catalogMatches[index];
-                        final isSelected = selectedProfile?.key == profile.key;
-                        final n100 = profile.nutritionPer100g;
-                        return InkWell(
-                          onTap: () {
-                            setModalState(() {
-                              selectedProfile = profile;
-                              nameCtrl.text = profile.name;
-                              unitCtrl.text = profile.defaultUnit;
-                              expirationDate = DateTime.now().add(
-                                Duration(days: profile.typicalShelfLifeDays),
-                              );
-                            });
-                          },
-                          borderRadius: BorderRadius.circular(14),
-                          child: Container(
-                            padding: const EdgeInsets.all(7),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? StewPotColors.terracottaSoft
-                                  : StewPotColors.cardSurface,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: isSelected
-                                    ? StewPotColors.terracotta
-                                    : StewPotColors.border,
-                                width: isSelected ? 1.8 : 1,
-                              ),
-                            ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
                             child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                IngredientPicture(
-                                  ingredientKey: profile.key,
-                                  category: profile.category,
-                                  size: 38,
-                                ),
-                                const SizedBox(height: 5),
                                 Text(
-                                  profile.name,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    height: 1.15,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${n100.calories.round()} kcal • ${n100.proteinGrams.round()}P',
+                                  'Add Ingredients (${IngredientCatalog.items.length})',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    fontSize: 9.5,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const Text(
+                                  'Tap multiple ingredients to stock at once',
+                                  style: TextStyle(
+                                    fontSize: 12,
                                     color: StewPotColors.mutedInk,
-                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                        );
-                      },
-                    ),
-                  ),
-                  if (selectedProfile != null) ...[
-                    const SizedBox(height: 8),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
+                          if (selectedKeys.isNotEmpty)
+                            TextButton(
+                              onPressed: () =>
+                                  setModalState(() => selectedKeys.clear()),
+                              child: const Text('Clear'),
+                            ),
+                        ],
                       ),
-                      decoration: BoxDecoration(
-                        color: StewPotColors.sageSoft,
-                        borderRadius: BorderRadius.circular(10),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: searchCtrl,
+                        decoration: InputDecoration(
+                          prefixIcon: const Icon(Icons.search),
+                          hintText: 'Search or type a new ingredient...',
+                          suffixIcon: query.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear, size: 18),
+                                  onPressed: () {
+                                    searchCtrl.clear();
+                                    setModalState(() => query = '');
+                                  },
+                                )
+                              : null,
+                        ),
+                        onChanged: (v) => setModalState(() => query = v),
                       ),
-                      child: Text(
-                        '${selectedProfile!.servingLabel}: ${selectedProfile!.nutritionPerServing.calories.round()} kcal • ${selectedProfile!.nutritionPerServing.proteinGrams.toStringAsFixed(1)}g P • ${selectedProfile!.nutritionPerServing.carbsGrams.toStringAsFixed(1)}g C • ${selectedProfile!.nutritionPerServing.fatGrams.toStringAsFixed(1)}g F',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: StewPotColors.sage,
+                      const SizedBox(height: 8),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            ChoiceChip(
+                              label: const Text('All'),
+                              selected: categoryFilter == null,
+                              onSelected: (_) =>
+                                  setModalState(() => categoryFilter = null),
+                            ),
+                            for (final cat in IngredientCategory.values) ...[
+                              const SizedBox(width: 6),
+                              ChoiceChip(
+                                label: Text(cat.label),
+                                selected: categoryFilter == cat,
+                                onSelected: (_) =>
+                                    setModalState(() => categoryFilter = cat),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: () async {
-                        final rawName = nameCtrl.text.trim();
-                        if (rawName.isEmpty) return;
-                        final key = selectedProfile?.key ??
-                            IngredientCatalog.matchIngredientKey(rawName);
-                        final cat = selectedProfile?.category ??
-                            categoryFilter ??
-                            IngredientCatalog.inferCategory(key);
-                        final qty = double.tryParse(qtyCtrl.text.trim()) ?? 1;
-                        final item = PantryItem(
-                          id: 'p_${DateTime.now().millisecondsSinceEpoch}',
-                          ingredientKey: key,
-                          name: rawName,
-                          category: cat,
-                          quantity: qty > 0 ? qty : 1,
-                          unit: unitCtrl.text.trim().isEmpty
-                              ? 'unit'
-                              : unitCtrl.text.trim(),
-                          addedDate: DateTime.now(),
-                          expirationDate: expirationDate,
-                        );
-                        await widget.controller.addPantryItem(item);
-                        if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
-                      },
-                      child: const Text('Place on Pantry Shelf'),
-                    ),
+                      if (canQuickAddCustom) ...[
+                        const SizedBox(height: 8),
+                        Card(
+                          color: StewPotColors.sageSoft,
+                          child: ListTile(
+                            dense: true,
+                            leading: IngredientPicture(
+                              ingredientKey: matchedCustomKey,
+                              category: categoryFilter ??
+                                  IngredientCatalog.inferCategory(trimmedQuery),
+                              size: 36,
+                            ),
+                            title: Text(
+                              'Add "$trimmedQuery"',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                            subtitle: Text(
+                              'Auto-categorized as ${(categoryFilter ?? IngredientCatalog.inferCategory(trimmedQuery)).label}',
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                            trailing: FilledButton(
+                              onPressed: () async {
+                                final ok = await widget.controller
+                                    .addCustomPantryIngredient(
+                                  trimmedQuery,
+                                  categoryOverride: categoryFilter,
+                                );
+                                if (!sheetCtx.mounted) return;
+                                searchCtrl.clear();
+                                setModalState(() => query = '');
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      ok
+                                          ? 'Added "$trimmedQuery" to Pantry.'
+                                          : '"$trimmedQuery" is already in Pantry.',
+                                    ),
+                                  ),
+                                );
+                              },
+                              child: const Text('Add'),
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: GridView.builder(
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 3,
+                            mainAxisExtent: 116,
+                            crossAxisSpacing: 8,
+                            mainAxisSpacing: 8,
+                          ),
+                          itemCount: catalogMatches.length,
+                          itemBuilder: (context, index) {
+                            final profile = catalogMatches[index];
+                            final alreadyInPantry =
+                                existingKeys.contains(profile.key);
+                            final isSelected =
+                                selectedKeys.contains(profile.key);
+
+                            return InkWell(
+                              onTap: () {
+                                if (alreadyInPantry) {
+                                  ScaffoldMessenger.of(context)
+                                    ..hideCurrentSnackBar()
+                                    ..showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          '${profile.name} is already in your Pantry.',
+                                        ),
+                                      ),
+                                    );
+                                  return;
+                                }
+                                setModalState(() {
+                                  if (isSelected) {
+                                    selectedKeys.remove(profile.key);
+                                  } else {
+                                    selectedKeys.add(profile.key);
+                                  }
+                                });
+                              },
+                              borderRadius: BorderRadius.circular(14),
+                              child: Container(
+                                padding: const EdgeInsets.all(7),
+                                decoration: BoxDecoration(
+                                  color: alreadyInPantry
+                                      ? StewPotColors.sageSoft
+                                      : isSelected
+                                          ? StewPotColors.terracottaSoft
+                                          : StewPotColors.cardSurface,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: alreadyInPantry
+                                        ? StewPotColors.sage
+                                        : isSelected
+                                            ? StewPotColors.terracotta
+                                            : StewPotColors.border,
+                                    width: (isSelected || alreadyInPantry)
+                                        ? 1.6
+                                        : 1,
+                                  ),
+                                ),
+                                child: Stack(
+                                  children: [
+                                    Center(
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          IngredientPicture(
+                                            ingredientKey: profile.key,
+                                            category: profile.category,
+                                            size: 38,
+                                          ),
+                                          const SizedBox(height: 5),
+                                          Text(
+                                            profile.name,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              height: 1.15,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            alreadyInPantry
+                                                ? 'In Pantry'
+                                                : profile.category.label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 9.5,
+                                              color: alreadyInPantry
+                                                  ? StewPotColors.sage
+                                                  : StewPotColors.mutedInk,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (alreadyInPantry || isSelected)
+                                      Positioned(
+                                        top: 0,
+                                        right: 0,
+                                        child: Icon(
+                                          Icons.check_circle_rounded,
+                                          size: 16,
+                                          color: alreadyInPantry
+                                              ? StewPotColors.sage
+                                              : StewPotColors.terracotta,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: selectedKeys.isEmpty
+                              ? null
+                              : () async {
+                                  final profiles = [
+                                    for (final k in selectedKeys)
+                                      if (IngredientCatalog.findByKey(k) != null)
+                                        IngredientCatalog.findByKey(k)!,
+                                  ];
+                                  final addedCount = await widget.controller
+                                      .addPantryItemsBatch(profiles);
+                                  if (!sheetCtx.mounted) return;
+                                  Navigator.of(sheetCtx).pop();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        addedCount == 1
+                                            ? 'Added 1 ingredient to Pantry.'
+                                            : 'Added $addedCount ingredients to Pantry.',
+                                      ),
+                                    ),
+                                  );
+                                },
+                          icon: const Icon(Icons.check_rounded, size: 18),
+                          label: Text(
+                            selectedKeys.isEmpty
+                                ? 'Select Ingredients to Add'
+                                : selectedKeys.length == 1
+                                    ? 'Add 1 Ingredient to Pantry'
+                                    : 'Add ${selectedKeys.length} Ingredients to Pantry',
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           );
         },
       ),
@@ -843,8 +915,7 @@ class _PantryScreenState extends State<PantryScreen>
                   child: _PantryListCard(
                     item: item,
                     onTap: () => _showIngredientDetailSheet(item),
-                    onAdjust: (delta) =>
-                        ctrl.adjustPantryQuantity(item.id, delta),
+                    onRemove: () => ctrl.removePantryItem(item.id),
                   ),
                 ),
             ],
@@ -859,7 +930,7 @@ class _PantryScreenState extends State<PantryScreen>
             backgroundColor: StewPotColors.terracotta,
             foregroundColor: Colors.white,
             icon: const Icon(Icons.add_rounded),
-            label: const Text('Add Ingredient'),
+            label: const Text('Add Ingredients'),
           ),
         ),
       ],
@@ -1138,9 +1209,6 @@ class _ShelfItemTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final profile = IngredientCatalog.findByKey(item.ingredientKey);
     final days = item.daysUntilExpiration();
-    final qtyText = item.quantity == item.quantity.roundToDouble()
-        ? item.quantity.toInt().toString()
-        : item.quantity.toStringAsFixed(1);
 
     final Color badgeColor;
     final String badgeText;
@@ -1185,19 +1253,12 @@ class _ShelfItemTile extends StatelessWidget {
           children: [
             Row(
               children: [
-                Expanded(
-                  child: Text(
-                    '$qtyText ${item.unit}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: StewPotColors.mutedInk,
-                    ),
-                  ),
+                const Icon(
+                  Icons.check_circle_rounded,
+                  size: 13,
+                  color: StewPotColors.sage,
                 ),
-                const SizedBox(width: 4),
+                const Spacer(),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 5,
@@ -1469,20 +1530,17 @@ class _PantryListCard extends StatelessWidget {
   const _PantryListCard({
     required this.item,
     required this.onTap,
-    required this.onAdjust,
+    required this.onRemove,
   });
 
   final PantryItem item;
   final VoidCallback onTap;
-  final ValueChanged<double> onAdjust;
+  final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
     final profile = IngredientCatalog.findByKey(item.ingredientKey);
     final days = item.daysUntilExpiration();
-    final qtyText = item.quantity == item.quantity.roundToDouble()
-        ? item.quantity.toInt().toString()
-        : item.quantity.toStringAsFixed(1);
 
     return Card(
       child: InkWell(
@@ -1510,7 +1568,7 @@ class _PantryListCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${item.category.label} • $qtyText ${item.unit} • ${days < 0 ? 'Expired' : '${days}d left'}',
+                      '${item.category.label} • ${days < 0 ? 'Expired' : '${days}d left'}',
                       style: const TextStyle(
                         fontSize: 12,
                         color: StewPotColors.mutedInk,
@@ -1529,14 +1587,14 @@ class _PantryListCard extends StatelessWidget {
                 ),
               ),
               IconButton(
+                tooltip: 'Remove from Pantry',
                 visualDensity: VisualDensity.compact,
-                onPressed: () => onAdjust(-1),
-                icon: const Icon(Icons.remove_circle_outline, size: 20),
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                onPressed: () => onAdjust(1),
-                icon: const Icon(Icons.add_circle_outline, size: 20),
+                onPressed: onRemove,
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  size: 20,
+                  color: StewPotColors.mutedInk,
+                ),
               ),
             ],
           ),

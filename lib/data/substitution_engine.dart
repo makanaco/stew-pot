@@ -1,4 +1,5 @@
 import '../models/models.dart';
+import 'ingredient_catalog.dart';
 
 class _SubstitutionRule {
   const _SubstitutionRule({
@@ -776,8 +777,210 @@ class SubstitutionEngine {
     ),
   ];
 
+  /// High-frequency culinary swap pairs across the expanded 300-ingredient catalog.
+  /// Macro deltas are computed dynamically from IngredientCatalog profiles ONLY when
+  /// evaluating or applying substitutions (never during recipe import).
+  static const Map<String, List<(String, String, String)>> _catalogSwapPairs = {
+    'heavy_cream': [
+      ('half_and_half', '1:1 swap', 'Lighter richness with less saturated fat.'),
+      ('coconut_cream', '1:1 dairy-free', 'Silky dairy-free richness for sauces and soups.'),
+      ('greek_yogurt', '1:1 (off heat)', 'Higher protein and lower fat; stir in off heat.'),
+    ],
+    'half_and_half': [
+      ('milk', '1:1 + 1 tsp butter', 'Lighter everyday swap.'),
+      ('heavy_cream', '1:1 diluted with milk', 'Richer creaminess.'),
+    ],
+    'buttermilk': [
+      ('milk', '1 cup + 1 tbsp lemon/vinegar', 'Classic 5-minute homemade buttermilk swap.'),
+      ('greek_yogurt', '3/4 cup thinned with milk', 'Tangy baking & marinade substitute.'),
+    ],
+    'shallot': [
+      ('red_onion', '1:1 finely minced', 'Mild sweet onion bite with a hint of garlic.'),
+      ('onion', '1:1 + pinch of garlic', 'Great cooked aromatic base.'),
+    ],
+    'green_onion': [
+      ('chives', '1:1 garnish', 'Fresh mild onion finish.'),
+      ('shallot', '1:2 thinly sliced', 'Sweeter allium flavor for sautés.'),
+    ],
+    'cilantro': [
+      ('parsley', '1:1 + squeeze of lime', 'Fresh herbal brightness for cilantro-free dishes.'),
+      ('fresh_mint', '1:2 bright accent', 'Lively herbal note in bowls and salsas.'),
+    ],
+    'parsley': [
+      ('cilantro', '1:1 swap', 'Bright fresh green finish.'),
+      ('fresh_basil', '1:1 swap', 'Aromatic herbal lift in Italian dishes.'),
+    ],
+    'fresh_basil': [
+      ('parsley', '1:1 swap', 'Fresh green finish when basil is out.'),
+      ('spinach', '1:1 + pinch oregano', 'Works great in pestos and warm pastas.'),
+    ],
+    'lemon_juice': [
+      ('lime_juice', '1:1 swap', 'Bright citrus acidity.'),
+      ('white_wine_vinegar', '1:2 swap', 'Crisp acidity for dressings and sauces.'),
+    ],
+    'lime_juice': [
+      ('lemon_juice', '1:1 swap', 'Bright citrus acidity.'),
+      ('apple_cider_vinegar', '1:2 swap', 'Tangy acid kick for marinades.'),
+    ],
+    'cherry_tomatoes': [
+      ('tomato', '1:1 diced', 'Same juicy sweetness in salads or roasts.'),
+      ('sun_dried_tomatoes', '1:3 chopped', 'Concentrated savory tomato depth.'),
+    ],
+    'yukon_potato': [
+      ('russet_potato', '1:1 swap', 'Fluffier potato texture.'),
+      ('sweet_potato', '1:1 swap', 'Extra fiber and gentle sweetness.'),
+    ],
+    'butternut_squash': [
+      ('sweet_potato', '1:1 cubed', 'Nearly identical roast time and sweetness.'),
+      ('carrot', '1:1 for soups', 'Naturally sweet velvety purée.'),
+    ],
+    'cabbage': [
+      ('red_cabbage', '1:1 swap', 'Extra crunch and antioxidants.'),
+      ('bok_choy', '1:1 in stir-fries', 'Tender crisp leaves and stalks.'),
+    ],
+    'bok_choy': [
+      ('spinach', '1:1 swap', 'Quick-wilting stir-fry green.'),
+      ('cabbage', '1:1 shredded', 'Crisp wok-friendly crunch.'),
+    ],
+    'white_beans': [
+      ('chickpeas', '1:1 swap', 'Creamy hearty legume swap.'),
+      ('pinto_beans', '1:1 swap', 'Velvety texture in soups and stews.'),
+    ],
+    'pinto_beans': [
+      ('black_beans', '1:1 swap', 'Great in tacos, chilis, and bowls.'),
+      ('kidney_beans', '1:1 swap', 'Hearty chili & stew bean.'),
+    ],
+    'pecans': [
+      ('walnuts', '1:1 swap', 'Rich toasted crunch with omega-3s.'),
+      ('almonds', '1:1 chopped', 'Crisp neutral nut crunch.'),
+    ],
+    'cashews': [
+      ('almonds', '1:1 swap', 'Crisp nut swap or soaked for creamy sauces.'),
+      ('peanuts', '1:1 in stir-fries', 'Savory crunchy stir-fry topping.'),
+    ],
+    'pine_nuts': [
+      ('walnuts', '1:1 toasted', 'Classic budget-friendly pesto swap.'),
+      ('sunflower_seeds', '1:1 toasted', 'Nut-free buttery crunch.'),
+    ],
+    'sesame_oil': [
+      ('olive_oil', '1:1 + toasted sesame seeds', 'Clean everyday cooking oil swap.'),
+      ('avocado_oil', '1:1 high-heat', 'Neutral high-heat stir-fry oil.'),
+    ],
+    'vegetable_oil': [
+      ('avocado_oil', '1:1 swap', 'Neutral high-smoke-point cooking oil.'),
+      ('olive_oil', '1:1 swap', 'Heart-healthy sauté & roasting oil.'),
+    ],
+    'red_wine_vinegar': [
+      ('apple_cider_vinegar', '1:1 swap', 'Balanced tangy vinaigrette acid.'),
+      ('balsamic_vinegar', '1:1 swap', 'Slightly sweeter rich acidity.'),
+    ],
+    'white_wine_vinegar': [
+      ('apple_cider_vinegar', '1:1 swap', 'Clean tangy dressing acid.'),
+      ('rice_vinegar', '1:1 swap', 'Mild crisp acidity.'),
+    ],
+    'rice_vinegar': [
+      ('apple_cider_vinegar', '1:1 + pinch sugar', 'Mild tangy dressing acid.'),
+      ('white_wine_vinegar', '1:1 swap', 'Crisp light acidity.'),
+    ],
+    'white_wine': [
+      ('chicken_broth', '1:1 + 1 tsp lemon', 'Alcohol-free savory deglazing swap.'),
+      ('vegetable_broth', '1:1 + 1 tsp vinegar', 'Alcohol-free plant-based swap.'),
+    ],
+    'red_wine': [
+      ('beef_broth', '1:1 + 1 tsp balsamic', 'Alcohol-free rich braising swap.'),
+      ('vegetable_broth', '1:1 + 1 tsp balsamic', 'Alcohol-free plant-based swap.'),
+    ],
+    'fish_sauce': [
+      ('soy_sauce', '1:1 + squeeze of lime', 'Deep umami salinity without seafood.'),
+      ('worcestershire_sauce', '1:1 swap', 'Fermented savory umami depth.'),
+    ],
+    'tamari': [
+      ('soy_sauce', '1:1 swap', 'Nearly identical savory umami.'),
+    ],
+    'gochujang': [
+      ('sriracha', '1:1 + 1 tsp miso/honey', 'Spicy sweet-savory kick.'),
+      ('miso_paste', '1:1 + red pepper flakes', 'Fermented umami heat.'),
+    ],
+    'miso_paste': [
+      ('soy_sauce', '1:1 swap', 'Savory fermented umami base.'),
+      ('tahini', '1:1 + pinch salt', 'Creamy rich soup/dressing body.'),
+    ],
+    'mayonnaise': [
+      ('greek_yogurt', '1:1 swap', 'Higher protein, dramatically fewer calories.'),
+      ('sour_cream', '1:1 swap', 'Tangy creamy base for dips and slaws.'),
+    ],
+    'creme_fraiche': [
+      ('sour_cream', '1:1 swap', 'Tangy velvety spoon-over.'),
+      ('greek_yogurt', '1:1 swap', 'High-protein lighter swap.'),
+    ],
+    'mascarpone': [
+      ('cream_cheese', '1:1 + 1 tbsp cream', 'Rich creamy texture for desserts & sauces.'),
+      ('ricotta', '1:1 whipped smooth', 'Lighter Italian cheese swap.'),
+    ],
+    'goat_cheese': [
+      ('feta', '1:1 crumbled', 'Tangy salty crumble for salads & bowls.'),
+      ('cream_cheese', '1:1 creamy', 'Smooth tangy spread.'),
+    ],
+    'gruyere': [
+      ('cheddar', '1:1 shredded', 'Rich nutty melt for gratins and sandwiches.'),
+      ('mozzarella', '1:1 + parmesan', 'Smooth melt with savory depth.'),
+    ],
+    'bacon': [
+      ('turkey_bacon', '1:1 swap', 'Smoky crunch with far less saturated fat.'),
+      ('prosciutto', '1:1 crisped', 'Lean savory crisp topping.'),
+    ],
+    'italian_sausage': [
+      ('ground_turkey', '1:1 + fennel & paprika', 'Lean high-protein sausage alternative.'),
+      ('ground_pork', '1:1 + Italian seasoning', 'Custom-seasoned fresh swap.'),
+    ],
+    'panko': [
+      ('oats', '1:1 pulsed fine', 'Whole-grain crunchy binder.'),
+      ('almond_flour', '1:1 low-carb', 'Gluten-free nutty crust.'),
+    ],
+    'sugar': [
+      ('brown_sugar', '1:1 swap', 'Adds warm caramel depth.'),
+      ('maple_syrup', '3/4:1 (reduce liquid slightly)', 'Natural liquid sweetener.'),
+      ('honey', '3/4:1 swap', 'Floral natural sweetness.'),
+    ],
+    'brown_sugar': [
+      ('sugar', '1:1 + 1 tsp molasses/maple', 'Quick pantry replacement.'),
+      ('maple_syrup', '3/4:1 swap', 'Warm caramel-like sweetness.'),
+    ],
+    'arborio_rice': [
+      ('rice', '1:1 swap', 'Everyday rice substitute.'),
+      ('orzo', '1:1 risotto-style', 'Creamy quick-cooking alternative.'),
+    ],
+    'couscous': [
+      ('quinoa', '1:1 cooked', 'Higher protein gluten-free grain.'),
+      ('orzo', '1:1 cooked', 'Tender pasta pearls.'),
+    ],
+    'farro': [
+      ('brown_rice', '1:1 swap', 'Chewy nutty whole grain.'),
+      ('quinoa', '1:1 swap', 'Faster-cooking protein-rich grain.'),
+    ],
+    'orzo': [
+      ('pasta', '1:1 small shape', 'Same tender semolina texture.'),
+      ('rice', '1:1 swap', 'Gluten-free bowl base.'),
+    ],
+    'bone_broth': [
+      ('chicken_broth', '1:1 swap', 'Light everyday savory stock.'),
+      ('vegetable_broth', '1:1 plant-based', 'Plant-based stock alternative.'),
+    ],
+    'coconut_cream': [
+      ('coconut_milk', '1:1 (use thick top)', 'Lighter coconut richness.'),
+      ('heavy_cream', '1:1 dairy swap', 'Rich velvety creaminess.'),
+    ],
+    'ginger': [
+      ('ground_ginger', '1/4 tsp per 1 tbsp fresh', 'Concentrated warm spice substitute.'),
+    ],
+    'ground_ginger': [
+      ('ginger', '1 tbsp fresh per 1/4 tsp', 'Bright zesty fresh aroma.'),
+    ],
+  };
+
   /// Returns ranked substitution options for [ingredientKey], putting options
   /// currently available in the user's non-expired pantry (and expiring soon!) first.
+  /// Computes macro deltas strictly at substitution time from rules or IngredientCatalog.
   static List<SubstitutionOption> findSubstitutions({
     required String ingredientKey,
     required List<PantryItem> pantry,
@@ -794,26 +997,62 @@ class SubstitutionEngine {
       }
     }
 
-    final matches = _rules
-        .where((r) => r.fromKey == ingredientKey)
-        .map((rule) {
-          final pantryMatch = activePantry[rule.toKey];
-          return SubstitutionOption(
-            originalKey: rule.fromKey,
-            substituteKey: rule.toKey,
-            substituteName: rule.toName,
-            ratioText: rule.ratioText,
-            culinaryNote: rule.note,
-            caloriesDelta: rule.caloriesDelta,
-            proteinDelta: rule.proteinDelta,
-            carbsDelta: rule.carbsDelta,
-            fatDelta: rule.fatDelta,
-            compatibilityScore: rule.compatibility,
+    final matches = <SubstitutionOption>[];
+    final seenTargets = <String>{};
+
+    for (final rule in _rules.where((r) => r.fromKey == ingredientKey)) {
+      seenTargets.add(rule.toKey);
+      final pantryMatch = activePantry[rule.toKey];
+      matches.add(
+        SubstitutionOption(
+          originalKey: rule.fromKey,
+          substituteKey: rule.toKey,
+          substituteName: rule.toName,
+          ratioText: rule.ratioText,
+          culinaryNote: rule.note,
+          caloriesDelta: rule.caloriesDelta,
+          proteinDelta: rule.proteinDelta,
+          carbsDelta: rule.carbsDelta,
+          fatDelta: rule.fatDelta,
+          compatibilityScore: rule.compatibility,
+          inPantry: pantryMatch != null,
+          expiringSoon: pantryMatch?.isExpiringSoon(now) ?? false,
+        ),
+      );
+    }
+
+    // Dynamic swap-time macro delta calculation for extended catalog pairs
+    final pairs = _catalogSwapPairs[ingredientKey];
+    if (pairs != null) {
+      final origProfile = IngredientCatalog.findByKey(ingredientKey);
+      for (final (toKey, ratio, note) in pairs) {
+        if (seenTargets.contains(toKey)) continue;
+        final subProfile = IngredientCatalog.findByKey(toKey);
+        if (subProfile == null) continue;
+        seenTargets.add(toKey);
+
+        final origServing = origProfile?.nutritionPerServing ?? NutritionInfo.zero;
+        final subServing = subProfile.nutritionPerServing;
+        final pantryMatch = activePantry[toKey];
+
+        matches.add(
+          SubstitutionOption(
+            originalKey: ingredientKey,
+            substituteKey: toKey,
+            substituteName: subProfile.name,
+            ratioText: ratio,
+            culinaryNote: note,
+            caloriesDelta: (subServing.calories - origServing.calories).roundToDouble(),
+            proteinDelta: (subServing.proteinGrams - origServing.proteinGrams).roundToDouble(),
+            carbsDelta: (subServing.carbsGrams - origServing.carbsGrams).roundToDouble(),
+            fatDelta: (subServing.fatGrams - origServing.fatGrams).roundToDouble(),
+            compatibilityScore: 0.88,
             inPantry: pantryMatch != null,
             expiringSoon: pantryMatch?.isExpiringSoon(now) ?? false,
-          );
-        })
-        .toList();
+          ),
+        );
+      }
+    }
 
     matches.sort((a, b) {
       if (a.inPantry != b.inPantry) return a.inPantry ? -1 : 1;

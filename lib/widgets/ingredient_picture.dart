@@ -64,23 +64,28 @@ class IngredientPicture extends StatelessWidget {
   /// Representative spice color for the Virtual Spice Rack glass jars.
   static Color spiceColorForKey(String key) {
     return switch (key) {
-      'kosher_salt' => const Color(0xFFEFECE6),
+      'kosher_salt' || 'sea_salt' => const Color(0xFFEFECE6),
       'black_pepper' => const Color(0xFF3E3B39),
+      'white_pepper' => const Color(0xFFDAD3C3),
       'garlic_powder' => const Color(0xFFE7D9B8),
       'onion_powder' => const Color(0xFFEADBC0),
-      'cumin' => const Color(0xFFA8763E),
-      'smoked_paprika' => const Color(0xFFC23B22),
-      'chili_powder' => const Color(0xFF9E2B1E),
-      'cayenne_pepper' => const Color(0xFFD63826),
-      'cinnamon' => const Color(0xFF8C4A27),
-      'turmeric' => const Color(0xFFE6A117),
-      'oregano' => const Color(0xFF5A7A42),
-      'basil_dried' => const Color(0xFF476D3B),
-      'thyme' => const Color(0xFF657D4D),
-      'italian_seasoning' => const Color(0xFF4F7341),
-      'curry_powder' => const Color(0xFFD9941E),
-      'red_pepper_flakes' => const Color(0xFFC93424),
-      _ => const Color(0xFFA96434),
+      'ground_ginger' => const Color(0xFFDAB97A),
+      'cumin' || 'ground_coriander' => const Color(0xFFA8763E),
+      'smoked_paprika' || 'chipotle_powder' => const Color(0xFFC23B22),
+      'chili_powder' || 'cajun_seasoning' || 'taco_seasoning' => const Color(0xFF9E2B1E),
+      'cayenne_pepper' || 'red_pepper_flakes' => const Color(0xFFD63826),
+      'cinnamon' || 'allspice' || 'cloves' || 'nutmeg' || 'star_anise' => const Color(0xFF8C4A27),
+      'turmeric' || 'curry_powder' || 'saffron' => const Color(0xFFE6A117),
+      'sumac' => const Color(0xFF8B2232),
+      'garam_masala' || 'fenugreek' => const Color(0xFF9F5B27),
+      'mustard_seed' => const Color(0xFFD9A63B),
+      'cardamom' || 'fennel_seed' || 'matcha' => const Color(0xFF6B8E4E),
+      'oregano' || 'basil_dried' || 'thyme' || 'italian_seasoning' || 'herbes_de_provence' || 'dried_rosemary' || 'dried_parsley' || 'bay_leaf' || 'zaatar' => const Color(0xFF4F7341),
+      _ => Color.lerp(
+            const Color(0xFFA96434),
+            const Color(0xFF6A7E45),
+            (key.hashCode.abs() % 10) / 10.0,
+          )!,
     };
   }
 }
@@ -107,23 +112,37 @@ class _IngredientVectorPainter extends CustomPainter {
         _drawAvocado(canvas, w, h, cx, cy);
       case 'apple':
       case 'peach':
+      case 'nectarine':
+      case 'apricot':
+      case 'plum':
+      case 'pomegranate':
+      case 'fig':
         _drawApple(
           canvas,
           w,
           h,
           cx,
           cy,
-          ingredientKey == 'peach'
-              ? const Color(0xFFF29B67)
-              : const Color(0xFFCF3A32),
+          switch (ingredientKey) {
+            'peach' || 'nectarine' || 'apricot' => const Color(0xFFF29B67),
+            'plum' || 'fig' => const Color(0xFF7B3F6E),
+            'pomegranate' => const Color(0xFFB7243A),
+            _ => const Color(0xFFCF3A32),
+          },
         );
       case 'pear':
+      case 'kiwi':
         _drawPear(canvas, w, h, cx);
       case 'banana':
+      case 'plantain':
         _drawBanana(canvas, w, h);
       case 'blueberries':
       case 'blackberries':
       case 'grapes':
+      case 'cherries':
+      case 'raisins':
+      case 'dates':
+      case 'dried_cranberries':
         _drawBerries(
           canvas,
           w,
@@ -131,11 +150,14 @@ class _IngredientVectorPainter extends CustomPainter {
           switch (ingredientKey) {
             'blackberries' => const Color(0xFF2B2738),
             'grapes' => const Color(0xFF7B3F6E),
+            'cherries' || 'dried_cranberries' => const Color(0xFFB92336),
+            'dates' || 'raisins' => const Color(0xFF6D422B),
             _ => const Color(0xFF3E5296),
           },
         );
       case 'strawberries':
       case 'raspberries':
+      case 'watermelon':
         _drawStrawberry(
           canvas,
           w,
@@ -146,31 +168,74 @@ class _IngredientVectorPainter extends CustomPainter {
               : const Color(0xFFD83748),
         );
       case 'lemon':
+      case 'lemon_juice':
         _drawCitrus(canvas, w, h, cx, cy, const Color(0xFFF3C623));
       case 'lime':
+      case 'lime_juice':
         _drawCitrus(canvas, w, h, cx, cy, const Color(0xFF6BBF47));
       case 'orange':
-        _drawCitrus(canvas, w, h, cx, cy, const Color(0xFFEF8B24));
+      case 'clementine':
+      case 'grapefruit':
+      case 'cantaloupe':
+        _drawCitrus(
+          canvas,
+          w,
+          h,
+          cx,
+          cy,
+          ingredientKey == 'grapefruit'
+              ? const Color(0xFFEC6B6B)
+              : const Color(0xFFEF8B24),
+        );
       case 'mango':
+      case 'papaya':
         _drawMango(canvas, w, h, cx, cy);
       case 'pineapple':
+      case 'shredded_coconut':
         _drawPineapple(canvas, w, h, cx);
 
-      // Vegetables
+      // Vegetables & Fresh Herbs
       case 'tomato':
+      case 'cherry_tomatoes':
+      case 'sun_dried_tomatoes':
       case 'crushed_tomatoes':
       case 'tomato_paste':
+      case 'tomato_sauce':
       case 'marinara_sauce':
       case 'salsa':
+      case 'radish':
+      case 'beet':
         _drawTomato(canvas, w, h, cx, cy);
       case 'carrot':
+      case 'parsnip':
+      case 'rhubarb':
         _drawCarrot(canvas, w, h);
       case 'spinach':
       case 'kale':
       case 'romaine_lettuce':
-        _drawLeafyGreen(canvas, w, h, ingredientKey == 'kale');
+      case 'arugula':
+      case 'cabbage':
+      case 'red_cabbage':
+      case 'bok_choy':
+      case 'cilantro':
+      case 'parsley':
+      case 'fresh_basil':
+      case 'fresh_mint':
+      case 'fresh_dill':
+      case 'fresh_rosemary':
+      case 'fresh_sage':
+      case 'artichoke':
+        _drawLeafyGreen(
+          canvas,
+          w,
+          h,
+          ingredientKey == 'kale' ||
+              ingredientKey == 'fresh_rosemary' ||
+              ingredientKey == 'fresh_sage',
+        );
       case 'broccoli':
       case 'cauliflower':
+      case 'brussels_sprouts':
         _drawBroccoli(
           canvas,
           w,
@@ -181,34 +246,45 @@ class _IngredientVectorPainter extends CustomPainter {
               : const Color(0xFF337A42),
         );
       case 'garlic':
+      case 'fennel':
         _drawGarlic(canvas, w, h, cx, cy);
       case 'onion':
       case 'red_onion':
+      case 'shallot':
+      case 'ginger':
         _drawOnion(
           canvas,
           w,
           h,
           cx,
           cy,
-          ingredientKey == 'red_onion'
+          (ingredientKey == 'red_onion' || ingredientKey == 'shallot')
               ? const Color(0xFF9C4B76)
               : const Color(0xFFD99A4E),
         );
       case 'bell_pepper':
         _drawBellPepper(canvas, w, h, cx, const Color(0xFFE04C38));
       case 'jalapeno':
+      case 'poblano_pepper':
+      case 'okra':
         _drawBellPepper(canvas, w, h, cx, const Color(0xFF3A8541));
       case 'sweet_potato':
       case 'russet_potato':
+      case 'yukon_potato':
+      case 'butternut_squash':
+      case 'pumpkin_puree':
+      case 'eggplant':
         _drawSweetPotato(
           canvas,
           w,
           h,
           cx,
           cy,
-          ingredientKey == 'russet_potato'
-              ? const Color(0xFFB58C5A)
-              : const Color(0xFFCA6231),
+          switch (ingredientKey) {
+            'russet_potato' || 'yukon_potato' => const Color(0xFFB58C5A),
+            'eggplant' => const Color(0xFF5D346A),
+            _ => const Color(0xFFCA6231),
+          },
         );
       case 'cucumber':
       case 'zucchini':
@@ -218,17 +294,31 @@ class _IngredientVectorPainter extends CustomPainter {
       case 'asparagus':
       case 'green_beans':
       case 'celery':
+      case 'green_onion':
+      case 'leek':
+      case 'chives':
+      case 'lemongrass':
+      case 'snap_peas':
+      case 'bean_sprouts':
         _drawGreenStalks(canvas, w, h);
       case 'corn':
         _drawCorn(canvas, w, h, cx);
+      case 'peas':
+        _drawBeans(canvas, w, h, const Color(0xFF569D48));
 
       // Proteins
       case 'eggs':
       case 'egg_whites':
+      case 'egg_yolks':
         _drawEgg(canvas, w, h, cx, cy, ingredientKey == 'egg_whites');
       case 'salmon':
+      case 'smoked_salmon':
       case 'tuna':
       case 'cod':
+      case 'tilapia':
+      case 'halibut':
+      case 'sardines':
+      case 'anchovies':
         _drawFish(
           canvas,
           w,
@@ -236,20 +326,38 @@ class _IngredientVectorPainter extends CustomPainter {
           cx,
           cy,
           switch (ingredientKey) {
-            'salmon' => const Color(0xFFEA7D5F),
-            'cod' => const Color(0xFFE8ECEE),
+            'salmon' || 'smoked_salmon' => const Color(0xFFEA7D5F),
+            'cod' || 'tilapia' || 'halibut' => const Color(0xFFE8ECEE),
             _ => const Color(0xFFD99594),
           },
         );
       case 'shrimp':
+      case 'prawn':
+      case 'crab':
+      case 'scallops':
+      case 'mussels':
+      case 'calamari':
         _drawShrimp(canvas, w, h, cx, cy);
       case 'chicken_breast':
       case 'chicken_thigh':
+      case 'chicken_drumsticks':
+      case 'turkey_breast':
       case 'ground_turkey':
       case 'ground_beef':
       case 'sirloin_steak':
+      case 'beef_chuck':
       case 'pork_tenderloin':
+      case 'pork_chop':
+      case 'ground_pork':
+      case 'bacon':
       case 'turkey_bacon':
+      case 'prosciutto':
+      case 'italian_sausage':
+      case 'chorizo':
+      case 'pepperoni':
+      case 'lamb':
+      case 'duck_breast':
+      case 'seitan':
         _drawProteinCut(
           canvas,
           w,
@@ -258,7 +366,13 @@ class _IngredientVectorPainter extends CustomPainter {
           cy,
           ingredientKey == 'ground_beef' ||
               ingredientKey == 'sirloin_steak' ||
-              ingredientKey == 'turkey_bacon',
+              ingredientKey == 'beef_chuck' ||
+              ingredientKey == 'bacon' ||
+              ingredientKey == 'turkey_bacon' ||
+              ingredientKey == 'chorizo' ||
+              ingredientKey == 'pepperoni' ||
+              ingredientKey == 'lamb' ||
+              ingredientKey == 'prosciutto',
         );
       case 'tofu':
       case 'tempeh':
@@ -272,34 +386,62 @@ class _IngredientVectorPainter extends CustomPainter {
       case 'cottage_cheese':
       case 'ricotta':
       case 'cream_cheese':
+      case 'mascarpone':
+      case 'creme_fraiche':
+      case 'kefir':
         _drawBowlDairy(canvas, w, h, cx);
       case 'milk':
       case 'almond_milk':
       case 'oat_milk':
+      case 'soy_milk':
       case 'coconut_milk':
+      case 'coconut_cream':
+      case 'heavy_cream':
+      case 'half_and_half':
+      case 'buttermilk':
+      case 'condensed_milk':
+      case 'evaporated_milk':
         _drawCarton(
           canvas,
           w,
           h,
-          ingredientKey == 'milk'
+          (ingredientKey == 'milk' ||
+                  ingredientKey == 'heavy_cream' ||
+                  ingredientKey == 'half_and_half' ||
+                  ingredientKey == 'buttermilk')
               ? const Color(0xFF5D9BD1)
               : const Color(0xFFDEC39B),
         );
       case 'cheddar':
       case 'feta':
       case 'parmesan':
+      case 'pecorino':
       case 'mozzarella':
+      case 'goat_cheese':
+      case 'gruyere':
+      case 'monterey_jack':
+      case 'brie':
+      case 'blue_cheese':
+      case 'queso_fresco':
+      case 'halloumi':
         _drawCheese(
           canvas,
           w,
           h,
-          ingredientKey == 'feta' || ingredientKey == 'mozzarella',
+          ingredientKey == 'feta' ||
+              ingredientKey == 'mozzarella' ||
+              ingredientKey == 'goat_cheese' ||
+              ingredientKey == 'brie' ||
+              ingredientKey == 'queso_fresco' ||
+              ingredientKey == 'halloumi',
         );
 
       // Dry Goods
       case 'chickpeas':
       case 'black_beans':
       case 'kidney_beans':
+      case 'white_beans':
+      case 'pinto_beans':
       case 'lentils':
         _drawBeans(
           canvas,
@@ -308,6 +450,8 @@ class _IngredientVectorPainter extends CustomPainter {
           switch (ingredientKey) {
             'black_beans' => const Color(0xFF3A3639),
             'kidney_beans' => const Color(0xFF8C2A2A),
+            'white_beans' => const Color(0xFFE7DFCF),
+            'pinto_beans' => const Color(0xFFAE8363),
             'lentils' => const Color(0xFFD16638),
             _ => const Color(0xFFD8AE6E),
           },
@@ -315,72 +459,192 @@ class _IngredientVectorPainter extends CustomPainter {
       case 'oats':
       case 'rice':
       case 'brown_rice':
+      case 'arborio_rice':
       case 'quinoa':
+      case 'couscous':
+      case 'farro':
       case 'pasta':
+      case 'orzo':
+      case 'gnocchi':
+      case 'rice_noodles':
+      case 'ramen_noodles':
       case 'all_purpose_flour':
+      case 'bread_flour':
+      case 'whole_wheat_flour':
       case 'almond_flour':
+      case 'coconut_flour':
+      case 'cornstarch':
+      case 'cornmeal':
+      case 'sugar':
+      case 'brown_sugar':
+      case 'powdered_sugar':
+      case 'baking_powder':
+      case 'baking_soda':
+      case 'yeast':
+      case 'panko':
+      case 'granola':
       case 'protein_powder':
+      case 'nutritional_yeast':
+      case 'gelatin':
+      case 'nori':
         _drawGrainBowl(canvas, w, h, cx, ingredientKey);
       case 'whole_wheat_bread':
       case 'sourdough_bread':
+      case 'baguette':
+      case 'pita_bread':
+      case 'pizza_dough':
       case 'tortilla':
-        _drawBread(canvas, w, h, cx, ingredientKey == 'tortilla');
+      case 'tortilla_chips':
+        _drawBread(
+          canvas,
+          w,
+          h,
+          cx,
+          ingredientKey == 'tortilla' ||
+              ingredientKey == 'pita_bread' ||
+              ingredientKey == 'tortilla_chips',
+        );
       case 'chia_seeds':
       case 'flax_seeds':
+      case 'sesame_seeds':
+      case 'sunflower_seeds':
       case 'almonds':
       case 'walnuts':
+      case 'pecans':
+      case 'cashews':
+      case 'pistachios':
+      case 'pine_nuts':
+      case 'peanuts':
       case 'pumpkin_seeds':
         _drawNutsSeeds(canvas, w, h, ingredientKey);
       case 'dark_chocolate':
+      case 'chocolate_chips':
       case 'cocoa_powder':
         _drawChocolate(canvas, w, h);
 
       // Oils & Condiments
       case 'butter':
+      case 'ghee':
         _drawButter(canvas, w, h);
       case 'olive_oil':
       case 'avocado_oil':
       case 'coconut_oil':
+      case 'sesame_oil':
+      case 'vegetable_oil':
       case 'balsamic_vinegar':
       case 'apple_cider_vinegar':
+      case 'red_wine_vinegar':
+      case 'white_wine_vinegar':
+      case 'rice_vinegar':
       case 'hot_sauce':
+      case 'sriracha':
       case 'soy_sauce':
+      case 'tamari':
+      case 'worcestershire_sauce':
+      case 'fish_sauce':
+      case 'oyster_sauce':
+      case 'hoisin_sauce':
+      case 'bbq_sauce':
+      case 'ketchup':
+      case 'vanilla_extract':
+      case 'ranch_dressing':
+      case 'white_wine':
+      case 'red_wine':
+      case 'mirin':
+      case 'shaoxing_wine':
+      case 'beer':
         _drawBottle(canvas, w, h, cx, ingredientKey);
       case 'peanut_butter':
       case 'almond_butter':
       case 'tahini':
       case 'honey':
       case 'maple_syrup':
+      case 'molasses':
       case 'dijon_mustard':
+      case 'yellow_mustard':
+      case 'mayonnaise':
+      case 'pesto':
+      case 'gochujang':
+      case 'miso_paste':
+      case 'chili_crisp':
+      case 'curry_paste':
+      case 'tamarind_paste':
+      case 'capers':
+      case 'olives':
+      case 'pickles':
+      case 'jam':
+      case 'hummus':
         _drawJar(canvas, w, h, cx, ingredientKey);
 
       // Broths & Liquids
       case 'chicken_broth':
       case 'vegetable_broth':
       case 'beef_broth':
+      case 'bone_broth':
+      case 'fish_stock':
+      case 'bouillon':
+      case 'orange_juice':
+      case 'coffee':
+      case 'water':
+      case 'coconut_water':
         _drawBrothPot(canvas, w, h, cx, ingredientKey);
 
-      // Spices
+      // Spices (both built-in and dynamically classified spices!)
       case 'kosher_salt':
+      case 'sea_salt':
       case 'black_pepper':
+      case 'white_pepper':
       case 'garlic_powder':
       case 'onion_powder':
+      case 'ground_ginger':
       case 'cumin':
       case 'smoked_paprika':
       case 'chili_powder':
+      case 'chipotle_powder':
       case 'cayenne_pepper':
       case 'cinnamon':
+      case 'nutmeg':
+      case 'cloves':
+      case 'allspice':
+      case 'cardamom':
+      case 'ground_coriander':
+      case 'fennel_seed':
+      case 'mustard_seed':
+      case 'star_anise':
+      case 'saffron':
+      case 'sumac':
+      case 'zaatar':
+      case 'garam_masala':
+      case 'cajun_seasoning':
+      case 'taco_seasoning':
+      case 'herbes_de_provence':
       case 'turmeric':
       case 'oregano':
       case 'basil_dried':
       case 'thyme':
+      case 'dried_rosemary':
+      case 'dried_parsley':
+      case 'bay_leaf':
+      case 'fenugreek':
+      case 'matcha':
       case 'italian_seasoning':
       case 'curry_powder':
       case 'red_pepper_flakes':
         _drawSpiceJar(canvas, w, h, cx, IngredientPicture.spiceColorForKey(ingredientKey));
 
       default:
-        _drawCategoryFallback(canvas, w, h, cx, cy, category);
+        // Smart category-specific vector icon for ANY newly discovered ingredient!
+        if (category == IngredientCategory.spice) {
+          _drawSpiceJar(
+            canvas,
+            w,
+            h,
+            cx,
+            IngredientPicture.spiceColorForKey(ingredientKey),
+          );
+        } else {
+          _drawCategoryFallback(canvas, w, h, cx, cy, category);
+        }
     }
   }
 

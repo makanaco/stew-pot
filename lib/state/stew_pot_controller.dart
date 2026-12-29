@@ -4,11 +4,13 @@ import 'package:http/http.dart' as http;
 import '../data/ingredient_catalog.dart';
 import '../data/substitution_engine.dart';
 import '../models/models.dart';
+import '../services/background_sync_service.dart';
 import '../services/health_connect_service.dart';
 import '../services/meal_suggestion_engine.dart';
 import '../services/recipe_feed_sync_service.dart';
 import '../services/recipe_repository.dart';
 import '../services/recipe_url_importer.dart';
+import '../services/smart_ingredient_service.dart';
 import '../services/standard_catalog_loader.dart';
 import '../services/storage_service.dart';
 
@@ -125,11 +127,15 @@ class StewPotController extends ChangeNotifier {
       await _recipeRepo.upsertRecipesBatch(snapshot.recipes!);
     }
 
+    // Hydrate dynamically discovered ingredients (auto-categorized + macro-enriched)
+    final dynamicIngredients = await _recipeRepo.getDynamicIngredients();
+    IngredientCatalog.registerDynamicProfiles(dynamicIngredients);
+
     // Seed the bundled 200 top-tier in-house staple recipes atomically.
     await StandardCatalogLoader.seedIfNeeded(_recipeRepo);
     await _recipeRepo.seedDefaultFeedsIfEmpty(RecipeFeedSyncService.defaultFeeds);
 
-    _pantry = snapshot.pantry ?? IngredientCatalog.starterPantry();
+    _pantry = _dedupePantry(snapshot.pantry ?? IngredientCatalog.starterPantry());
     _equipment = snapshot.equipment ?? IngredientCatalog.defaultEquipment();
     _mealLogs = snapshot.mealLogs ?? [];
     _savedRecipeIds = snapshot.savedRecipeIds ??
@@ -357,6 +363,14 @@ class StewPotController extends ChangeNotifier {
     _feedSyncProgress = null;
     notifyListeners();
 
+    DateTime lastNotificationUpdate = DateTime.fromMillisecondsSinceEpoch(0);
+    await BackgroundSyncService.startOrUpdate(
+      title: deepSync ? 'Growing Stew Pot Library' : 'Checking Recipe Feeds',
+      text: 'Syncing online recipes in the background...',
+      progress: _totalRecipeCount,
+      max: deepSync ? targetTotalRecipes : 0,
+    );
+
     try {
       final report = await RecipeFeedSyncService.syncEnabledFeeds(
         repository: _recipeRepo,
@@ -369,6 +383,17 @@ class StewPotController extends ChangeNotifier {
           _feedSyncProgress = progress;
           _totalRecipeCount = progress.totalRecipesNow;
           notifyListeners();
+          final now = DateTime.now();
+          if (now.difference(lastNotificationUpdate).inMilliseconds >= 1500) {
+            lastNotificationUpdate = now;
+            BackgroundSyncService.startOrUpdate(
+              title: 'Syncing ${progress.feedName}',
+              text:
+                  '${progress.totalRecipesNow} recipes saved (${progress.completedFeeds + 1}/${progress.totalFeeds} sources)',
+              progress: progress.totalRecipesNow,
+              max: deepSync ? progress.targetRecipes : progress.totalFeeds,
+            );
+          }
         },
         onBatchCommitted: () async {
           _totalRecipeCount = await _recipeRepo.countRecipes();
@@ -389,7 +414,16 @@ class StewPotController extends ChangeNotifier {
         await _recomputeSuggestions();
       }
       return report;
+    } catch (e) {
+      return FeedSyncReport(
+        feedsChecked: 0,
+        recipesAdded: 0,
+        totalRecipesNow: _totalRecipeCount,
+        addedTitles: const [],
+        errors: {'Sync': RecipeFeedSyncService.friendlyError(e)},
+      );
     } finally {
+      await BackgroundSyncService.stop();
       _isSyncingFeeds = false;
       _syncCancelled = false;
       _feedSyncProgress = null;
@@ -848,14 +882,107 @@ class StewPotController extends ChangeNotifier {
     return recipe;
   }
 
-  // --- Dated Pantry Inventory ---
+  // --- Simplified Duplicate-Free Pantry Inventory (Have / Don't Have + Freshness) ---
 
-  Future<void> addPantryItem(PantryItem item) async {
-    _pantry = [..._pantry, item];
+  List<PantryItem> _dedupePantry(List<PantryItem> raw) {
+    final seen = <String>{};
+    final result = <PantryItem>[];
+    for (final item in raw) {
+      if (seen.add(item.ingredientKey)) {
+        result.add(item);
+      }
+    }
+    return result;
+  }
+
+  /// True if [ingredientKey] is currently on a pantry shelf (prevents duplicate adds).
+  bool hasPantryIngredientKey(String ingredientKey) {
+    return _pantry.any((p) => p.ingredientKey == ingredientKey);
+  }
+
+  /// Adds [item] if its `ingredientKey` is not already in the pantry.
+  /// Returns `true` if added, `false` if already present (no duplicates allowed).
+  Future<bool> addPantryItem(PantryItem item) async {
+    if (hasPantryIngredientKey(item.ingredientKey)) {
+      return false;
+    }
+    _pantry = [..._pantry, item.copyWith(quantity: 1, unit: '')];
     _sortPantryByExpiration();
     await _storage.savePantry(_pantry);
     await _recomputeSuggestions();
     notifyListeners();
+    return true;
+  }
+
+  /// Batch-adds multiple selected ingredients at once, automatically skipping duplicates.
+  /// Returns the number of newly added ingredients.
+  Future<int> addPantryItemsBatch(
+    Iterable<IngredientProfile> profiles, {
+    DateTime? customExpiration,
+  }) async {
+    final now = DateTime.now();
+    final existingKeys = _pantry.map((p) => p.ingredientKey).toSet();
+    final additions = <PantryItem>[];
+
+    for (final profile in profiles) {
+      if (!existingKeys.add(profile.key)) continue;
+      additions.add(
+        PantryItem(
+          id: 'p_${profile.key}_${now.microsecondsSinceEpoch}_${additions.length}',
+          ingredientKey: profile.key,
+          name: profile.name,
+          category: profile.category,
+          quantity: 1,
+          unit: '',
+          addedDate: now,
+          expirationDate: customExpiration ??
+              now.add(Duration(days: profile.typicalShelfLifeDays)),
+        ),
+      );
+    }
+
+    if (additions.isEmpty) return 0;
+    _pantry = [..._pantry, ...additions];
+    _sortPantryByExpiration();
+    await _storage.savePantry(_pantry);
+    await _recomputeSuggestions();
+    notifyListeners();
+    return additions.length;
+  }
+
+  /// Resolves a custom typed ingredient name via SmartIngredientService (auto-categorized
+  /// + iconified + persisted), preventing duplicates, and adds it to the pantry.
+  Future<bool> addCustomPantryIngredient(
+    String rawName, {
+    IngredientCategory? categoryOverride,
+  }) async {
+    final trimmed = rawName.trim();
+    if (trimmed.isEmpty) return false;
+
+    final key = IngredientCatalog.matchIngredientKey(trimmed);
+    if (hasPantryIngredientKey(key)) return false;
+
+    var profile = IngredientCatalog.findByKey(key);
+    if (profile == null) {
+      profile = SmartIngredientService.registerSmartUnknown(
+        rawName: trimmed,
+        keyOverride: key,
+        categoryOverride: categoryOverride,
+      );
+      await _recipeRepo.upsertDynamicIngredient(profile);
+      // Enrich macros in the background without blocking UI
+      if (!kIsWeb && enableAutoFeedSyncOnInit) {
+        SmartIngredientService.resolveAndPersistIngredient(
+          rawName: trimmed,
+          keyOverride: profile.key,
+          repository: _recipeRepo,
+          fetchOnlineMacros: true,
+        );
+      }
+    }
+
+    final added = await addPantryItemsBatch([profile]);
+    return added > 0;
   }
 
   Future<void> updatePantryItem(PantryItem item) async {
@@ -867,21 +994,9 @@ class StewPotController extends ChangeNotifier {
   }
 
   Future<void> adjustPantryQuantity(String id, double delta) async {
-    final updated = <PantryItem>[];
-    for (final item in _pantry) {
-      if (item.id == id) {
-        final nextQty = item.quantity + delta;
-        if (nextQty > 0) {
-          updated.add(item.copyWith(quantity: nextQty));
-        }
-      } else {
-        updated.add(item);
-      }
+    if (delta < 0) {
+      await removePantryItem(id);
     }
-    _pantry = updated;
-    await _storage.savePantry(_pantry);
-    await _recomputeSuggestions();
-    notifyListeners();
   }
 
   Future<void> removePantryItem(String id) async {
@@ -900,15 +1015,15 @@ class StewPotController extends ChangeNotifier {
     );
   }
 
-  /// One-click pantry maintenance directly from a recipe view.
-  /// Returns `true` if added to pantry, `false` if removed from pantry.
-  Future<bool> toggleRecipeIngredientInPantry(
-    RecipeIngredient ingredient,
-  ) async {
-    final exists = isIngredientInPantry(ingredient.ingredientKey);
-    if (exists) {
+  /// One-click pantry toggle by canonical ingredient key (used by Recipe Details
+  /// AND the Smart Swap modal). Returns `true` if added, `false` if removed.
+  Future<bool> toggleIngredientInPantryByKey(
+    String ingredientKey, {
+    String? fallbackName,
+  }) async {
+    if (hasPantryIngredientKey(ingredientKey)) {
       _pantry = _pantry
-          .where((p) => p.ingredientKey != ingredient.ingredientKey)
+          .where((p) => p.ingredientKey != ingredientKey)
           .toList();
       await _storage.savePantry(_pantry);
       await _recomputeSuggestions();
@@ -916,24 +1031,42 @@ class StewPotController extends ChangeNotifier {
       return false;
     }
 
-    final profile = IngredientCatalog.findByKey(ingredient.ingredientKey);
+    var profile = IngredientCatalog.findByKey(ingredientKey);
+    if (profile == null) {
+      final label = (fallbackName != null && fallbackName.trim().isNotEmpty)
+          ? fallbackName.trim()
+          : ingredientKey.replaceAll('_', ' ');
+      profile = SmartIngredientService.registerSmartUnknown(
+        rawName: label,
+        keyOverride: ingredientKey,
+      );
+      await _recipeRepo.upsertDynamicIngredient(profile);
+    }
+
     final now = DateTime.now();
-    final shelfDays = profile?.typicalShelfLifeDays ?? 7;
     final item = PantryItem(
-      id: 'p_${ingredient.ingredientKey}_${now.microsecondsSinceEpoch}',
-      ingredientKey: ingredient.ingredientKey,
-      name: profile?.name ?? ingredient.name,
-      category:
-          profile?.category ?? IngredientCatalog.inferCategory(ingredient.name),
-      quantity: ingredient.quantity >= 1 ? ingredient.quantity : 1,
-      unit: ingredient.unit.isNotEmpty
-          ? ingredient.unit
-          : (profile?.defaultUnit ?? 'unit'),
+      id: 'p_${profile.key}_${now.microsecondsSinceEpoch}',
+      ingredientKey: profile.key,
+      name: profile.name,
+      category: profile.category,
+      quantity: 1,
+      unit: '',
       addedDate: now,
-      expirationDate: now.add(Duration(days: shelfDays)),
+      expirationDate: now.add(Duration(days: profile.typicalShelfLifeDays)),
     );
     await addPantryItem(item);
     return true;
+  }
+
+  /// One-click pantry maintenance directly from a recipe view.
+  /// Returns `true` if added to pantry, `false` if removed from pantry.
+  Future<bool> toggleRecipeIngredientInPantry(
+    RecipeIngredient ingredient,
+  ) {
+    return toggleIngredientInPantryByKey(
+      ingredient.ingredientKey,
+      fallbackName: ingredient.name,
+    );
   }
 
   void _sortPantryByExpiration() {

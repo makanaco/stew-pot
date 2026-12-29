@@ -8,6 +8,8 @@ import '../data/ingredient_catalog.dart';
 import '../models/models.dart';
 import 'recipe_repository.dart';
 import 'recipe_url_importer.dart';
+import 'resilient_http_client.dart';
+import 'smart_ingredient_service.dart';
 
 class FeedSyncReport {
   const FeedSyncReport({
@@ -45,13 +47,116 @@ class FeedSyncProgress {
   final int targetRecipes;
 }
 
+/// Resilient HTTP session for long-running mobile syncs:
+/// - Automatically rotates stale sockets if a SocketException/ClientException happens
+///   (e.g., when switching apps or transitioning Wi-Fi <-> cellular)
+/// - Retries transient socket/timeout errors once with short backoff
+/// - Per-host circuit breaker skips dead/blocked domains after 2 consecutive failures
+class _ResilientSyncHttp {
+  _ResilientSyncHttp({http.Client? injectedClient})
+      : _injectedClient = injectedClient,
+        _client = injectedClient ?? createResilientHttpClient();
+
+  final http.Client? _injectedClient;
+  http.Client _client;
+  final Map<String, int> _hostFailures = {};
+  final Set<String> _trippedHosts = {};
+
+  http.Client get client => _client;
+
+  bool isHostTripped(Uri uri) => _trippedHosts.contains(uri.host.toLowerCase());
+
+  void recordHostSuccess(Uri uri) {
+    final host = uri.host.toLowerCase();
+    _hostFailures.remove(host);
+  }
+
+  void recordHostFailure(Uri uri, {bool hardBlock = false}) {
+    final host = uri.host.toLowerCase();
+    final next = (_hostFailures[host] ?? 0) + (hardBlock ? 2 : 1);
+    _hostFailures[host] = next;
+    if (next >= 2) {
+      _trippedHosts.add(host);
+    }
+  }
+
+  void _rotateClientIfOwned() {
+    if (_injectedClient != null) return;
+    try {
+      _client.close();
+    } catch (_) {}
+    _client = createResilientHttpClient();
+  }
+
+  Future<http.Response> getWithRetry(
+    Uri uri, {
+    required Map<String, String> headers,
+    Duration timeout = const Duration(seconds: 10),
+    int maxAttempts = 2,
+  }) async {
+    if (isHostTripped(uri)) {
+      throw const _HostSkippedException('Source temporarily unreachable');
+    }
+
+    Object? lastError;
+    for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        final response = await _client
+            .get(uri, headers: headers)
+            .timeout(timeout);
+        if (response.statusCode == 403 || response.statusCode == 429) {
+          recordHostFailure(uri, hardBlock: true);
+        } else if (response.statusCode >= 200 && response.statusCode < 300) {
+          recordHostSuccess(uri);
+        }
+        return response;
+      } catch (e) {
+        lastError = e;
+        final lower = e.toString().toLowerCase();
+        final isDnsOrCert = lower.contains('failed host lookup') ||
+            lower.contains('nodename nor servname') ||
+            lower.contains('handshake');
+        if (isDnsOrCert) {
+          recordHostFailure(uri, hardBlock: true);
+          break;
+        }
+        // Transient socket reset, connection closed, or timeout: rotate client & retry once
+        _rotateClientIfOwned();
+        if (attempt < maxAttempts) {
+          await Future<void>.delayed(Duration(milliseconds: 450 * attempt));
+          continue;
+        }
+        recordHostFailure(uri);
+      }
+    }
+    throw lastError ?? Exception('Request failed');
+  }
+
+  void close() {
+    if (_injectedClient == null) {
+      try {
+        _client.close();
+      } catch (_) {}
+    }
+  }
+}
+
+class _HostSkippedException implements Exception {
+  const _HostSkippedException(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// Multi-source dynamic recipe sync engine subscribed by default to 85 active,
 /// legitimate RSS/Atom feeds, XML recipe sitemaps (including BBC Good Food,
 /// NYT Cooking, Serious Eats, Simply Recipes, Allrecipes), and TheMealDB.
 ///
 /// Uses a concurrent worker pool, O(log N) SQLite URL deduplication, batched
-/// commits, WordPress RSS pagination, and graceful cancellation so users can
-/// grow from the tight 200-recipe bundled app to 10,000+ recipes smoothly.
+/// commits, WordPress RSS pagination, per-host circuit breakers, and graceful
+/// cancellation so users can grow from the tight 200-recipe bundled app to
+/// 10,000+ recipes smoothly — including in the background.
 class RecipeFeedSyncService {
   static const int defaultFirstSyncTarget = 10000;
 
@@ -60,7 +165,40 @@ class RecipeFeedSyncService {
         'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
     'Accept':
         'application/rss+xml, application/atom+xml, application/xml, text/xml, application/json, text/html',
+    'Connection': 'close',
   };
+
+  /// Turns noisy low-level network/socket exceptions into concise user-friendly text.
+  static String friendlyError(Object error) {
+    if (error is _HostSkippedException) return error.message;
+    final lower = error.toString().toLowerCase();
+    if (lower.contains('failed host lookup') ||
+        lower.contains('nodename nor servname')) {
+      return 'Source unreachable (DNS/offline)';
+    }
+    if (lower.contains('socketexception') ||
+        lower.contains('clientexception') ||
+        lower.contains('connection reset') ||
+        lower.contains('connection closed')) {
+      return 'Connection interrupted — will retry next sync';
+    }
+    if (lower.contains('timeoutexception') || lower.contains('timed out')) {
+      return 'Source timed out — skipped for now';
+    }
+    if (lower.contains('handshake') || lower.contains('certificate')) {
+      return 'Secure connection unavailable';
+    }
+    if (lower.contains('http 403')) {
+      return 'Site restricts automated sync (HTTP 403)';
+    }
+    if (lower.contains('http 429')) {
+      return 'Rate-limited by site (HTTP 429)';
+    }
+    if (lower.contains('http 404')) {
+      return 'Feed address moved (HTTP 404)';
+    }
+    return 'Temporarily unavailable';
+  }
 
   /// 85 legitimate, active recipe RSS feeds & public recipe databases enabled by default.
   static const List<RecipeFeed> defaultFeeds = [
@@ -350,6 +488,12 @@ class RecipeFeedSyncService {
       if (rawIng.isEmpty) continue;
       final rawMeasure = meal['strMeasure$i']?.toString().trim() ?? '';
       final key = IngredientCatalog.matchIngredientKey(rawIng);
+      if (key.isNotEmpty && IngredientCatalog.findByKey(key) == null) {
+        SmartIngredientService.registerSmartUnknown(
+          rawName: rawIng,
+          keyOverride: key,
+        );
+      }
       final parsedQty = _parseLeadingQty(rawMeasure);
       final unit = rawMeasure
           .replaceFirst(RegExp(r'^[\d./\s]+'), '')
@@ -397,24 +541,9 @@ class RecipeFeedSyncService {
         : 'https://www.themealdb.com/meal/$idMeal';
     final imageUrl = meal['strMealThumb']?.toString().trim();
 
-    // Estimate USDA macros from our 109-item IngredientCatalog
-    var totalNutrition = NutritionInfo.zero;
-    int matched = 0;
-    for (final ing in ingredients) {
-      final profile = IngredientCatalog.findByKey(ing.ingredientKey);
-      if (profile == null) continue;
-      matched++;
-      totalNutrition = totalNutrition +
-          profile.nutritionPer100g.scale(profile.servingGrams / 100.0);
-    }
-    final nutrition = (matched > 0 && totalNutrition.calories > 0)
-        ? totalNutrition.scale(0.5)
-        : const NutritionInfo(
-            calories: 440,
-            proteinGrams: 26,
-            carbsGrams: 44,
-            fatGrams: 16,
-          );
+    // Recipe-first macro policy: TheMealDB does not publish recipe macros,
+    // so store NutritionInfo.zero rather than fabricating macros from ingredients.
+    const nutrition = NutritionInfo.zero;
 
     return Recipe(
       id: 'tmdb_$idMeal',
@@ -477,7 +606,7 @@ class RecipeFeedSyncService {
       );
     }
 
-    final httpClient = client ?? http.Client();
+    final session = _ResilientSyncHttp(injectedClient: client);
     final addedTitles = <String>[];
     final errors = <String, String>{};
     int completedFeeds = 0;
@@ -513,7 +642,7 @@ class RecipeFeedSyncService {
           if (feed.sourceType == 'themealdb') {
             final added = await _syncTheMealDb(
               repository: repository,
-              client: httpClient,
+              session: session,
               isCancelled: isCancelled,
             );
             importedForFeed = added.length;
@@ -525,7 +654,7 @@ class RecipeFeedSyncService {
           } else {
             final candidateLinks = await _discoverUrlsForFeed(
               feed: feed,
-              client: httpClient,
+              session: session,
               deepSync: deepSync,
               maxCandidates: effectivePerFeedLimit * 2,
               isCancelled: isCancelled,
@@ -539,24 +668,30 @@ class RecipeFeedSyncService {
 
             final pendingBatch = <Recipe>[];
             int cursor = 0;
+            bool flushing = false;
 
             Future<void> flushBatch() async {
-              if (pendingBatch.isEmpty) return;
-              final toCommit = List<Recipe>.from(pendingBatch);
-              pendingBatch.clear();
-              await repository.upsertRecipesBatch(toCommit);
-              totalNow = await repository.countRecipes();
-              await onBatchCommitted?.call();
-              onProgress?.call(
-                FeedSyncProgress(
-                  feedName: feed.name,
-                  completedFeeds: completedFeeds,
-                  totalFeeds: feeds.length,
-                  recipesAddedSoFar: addedTitles.length,
-                  totalRecipesNow: totalNow,
-                  targetRecipes: targetTotalRecipes,
-                ),
-              );
+              if (pendingBatch.isEmpty || flushing) return;
+              flushing = true;
+              try {
+                final toCommit = List<Recipe>.from(pendingBatch);
+                pendingBatch.clear();
+                await repository.upsertRecipesBatch(toCommit);
+                totalNow = await repository.countRecipes();
+                await onBatchCommitted?.call();
+                onProgress?.call(
+                  FeedSyncProgress(
+                    feedName: feed.name,
+                    completedFeeds: completedFeeds,
+                    totalFeeds: feeds.length,
+                    recipesAddedSoFar: addedTitles.length,
+                    totalRecipesNow: totalNow,
+                    targetRecipes: targetTotalRecipes,
+                  ),
+                );
+              } finally {
+                flushing = false;
+              }
             }
 
             Future<void> worker() async {
@@ -566,16 +701,32 @@ class RecipeFeedSyncService {
                   return;
                 }
                 if (importedForFeed >= effectivePerFeedLimit) return;
-                if (deepSync && totalNow + pendingBatch.length >= targetTotalRecipes) {
+                if (deepSync &&
+                    totalNow + pendingBatch.length >= targetTotalRecipes) {
                   return;
                 }
                 if (cursor >= unseen.length) return;
                 final articleUrl = unseen[cursor++];
+                final uri = Uri.tryParse(articleUrl);
+                if (uri == null || session.isHostTripped(uri)) continue;
 
                 try {
-                  final recipe = await RecipeUrlImporter.importFromUrl(
+                  final res = await session.getWithRetry(
+                    uri,
+                    headers: const {
+                      'User-Agent':
+                          'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
+                      'Accept':
+                          'text/html,application/xhtml+xml,application/json',
+                      'Connection': 'close',
+                    },
+                    timeout: const Duration(seconds: 10),
+                    maxAttempts: 2,
+                  );
+                  if (res.statusCode < 200 || res.statusCode >= 300) continue;
+                  final recipe = RecipeUrlImporter.parseHtml(
+                    res.body,
                     articleUrl,
-                    client: httpClient,
                   );
                   final stableId =
                       'feed_${feed.id}_${articleUrl.hashCode.abs()}';
@@ -603,11 +754,11 @@ class RecipeFeedSyncService {
                   pendingBatch.add(stamped);
                   importedForFeed++;
                   addedTitles.add(stamped.title);
-                  if (pendingBatch.length >= 15) {
+                  if (pendingBatch.length >= 12) {
                     await flushBatch();
                   }
                 } catch (_) {
-                  // Skip non-recipe blog posts or paywalled pages without Schema.org JSON-LD.
+                  // Skip non-recipe posts, paywalled pages, or transient host errors cleanly.
                 }
               }
             }
@@ -618,25 +769,25 @@ class RecipeFeedSyncService {
             await flushBatch();
           }
         } catch (e) {
-          feedError = e.toString();
+          feedError = friendlyError(e);
           errors[feed.name] = feedError;
         }
 
-        await repository.upsertFeed(
-          feed.copyWith(
-            lastSyncedAt: DateTime.now(),
-            importedCount: feed.importedCount + importedForFeed,
-            lastError: feedError,
-            clearError: feedError == null,
-          ),
-        );
+        try {
+          await repository.upsertFeed(
+            feed.copyWith(
+              lastSyncedAt: DateTime.now(),
+              importedCount: feed.importedCount + importedForFeed,
+              lastError: feedError,
+              clearError: feedError == null,
+            ),
+          );
+        } catch (_) {}
 
         completedFeeds++;
       }
     } finally {
-      if (client == null) {
-        httpClient.close();
-      }
+      session.close();
     }
 
     await repository.setMeta(
@@ -657,26 +808,26 @@ class RecipeFeedSyncService {
 
   static Future<List<String>> _syncTheMealDb({
     required RecipeRepository repository,
-    required http.Client client,
+    required _ResilientSyncHttp session,
     bool Function()? isCancelled,
   }) async {
     const letters = 'abcdefghijklmnopqrstuvwxyz';
     final collected = <Recipe>[];
 
-    for (int i = 0; i < letters.length; i += 6) {
+    for (int i = 0; i < letters.length; i += 4) {
       if (isCancelled?.call() == true) break;
-      final chunk = letters.substring(i, (i + 6).clamp(0, letters.length));
+      final chunk = letters.substring(i, (i + 4).clamp(0, letters.length));
       await Future.wait(
         chunk.split('').map((letter) async {
           try {
-            final res = await client
-                .get(
-                  Uri.parse(
-                    'https://www.themealdb.com/api/json/v1/1/search.php?f=$letter',
-                  ),
-                  headers: _requestHeaders,
-                )
-                .timeout(const Duration(seconds: 8));
+            final res = await session.getWithRetry(
+              Uri.parse(
+                'https://www.themealdb.com/api/json/v1/1/search.php?f=$letter',
+              ),
+              headers: _requestHeaders,
+              timeout: const Duration(seconds: 9),
+              maxAttempts: 2,
+            );
             if (res.statusCode != 200) return;
             final decoded = jsonDecode(res.body) as Map<String, dynamic>;
             final meals = decoded['meals'] as List<dynamic>?;
@@ -707,7 +858,7 @@ class RecipeFeedSyncService {
 
   static Future<List<String>> _discoverUrlsForFeed({
     required RecipeFeed feed,
-    required http.Client client,
+    required _ResilientSyncHttp session,
     required bool deepSync,
     required int maxCandidates,
     bool Function()? isCancelled,
@@ -726,9 +877,12 @@ class RecipeFeedSyncService {
       }
     }
 
-    final firstRes = await client
-        .get(Uri.parse(feed.feedUrl), headers: _requestHeaders)
-        .timeout(const Duration(seconds: 10));
+    final firstRes = await session.getWithRetry(
+      Uri.parse(feed.feedUrl),
+      headers: _requestHeaders,
+      timeout: const Duration(seconds: 10),
+      maxAttempts: 2,
+    );
     if (firstRes.statusCode < 200 || firstRes.statusCode >= 300) {
       throw Exception('HTTP ${firstRes.statusCode}');
     }
@@ -747,9 +901,12 @@ class RecipeFeedSyncService {
             break;
           }
           try {
-            final childRes = await client
-                .get(Uri.parse(childUrl), headers: _requestHeaders)
-                .timeout(const Duration(seconds: 10));
+            final childRes = await session.getWithRetry(
+              Uri.parse(childUrl),
+              headers: _requestHeaders,
+              timeout: const Duration(seconds: 10),
+              maxAttempts: 2,
+            );
             if (childRes.statusCode == 200) {
               addAllFiltered(
                 extractFeedLinks(childRes.body, maxLinks: maxCandidates),
@@ -779,9 +936,12 @@ class RecipeFeedSyncService {
         final sep = feed.feedUrl.contains('?') ? '&' : '?';
         final pagedUrl = '${feed.feedUrl}${sep}paged=$page';
         try {
-          final res = await client
-              .get(Uri.parse(pagedUrl), headers: _requestHeaders)
-              .timeout(const Duration(seconds: 8));
+          final res = await session.getWithRetry(
+            Uri.parse(pagedUrl),
+            headers: _requestHeaders,
+            timeout: const Duration(seconds: 8),
+            maxAttempts: 2,
+          );
           if (res.statusCode != 200) break;
           final pageLinks = extractFeedLinks(res.body, maxLinks: 40);
           if (pageLinks.isEmpty) break;

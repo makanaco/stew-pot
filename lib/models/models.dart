@@ -250,6 +250,36 @@ class IngredientProfile {
 
   NutritionInfo get nutritionPerServing =>
       nutritionPer100g.scale(servingGrams / 100.0);
+
+  Map<String, dynamic> toJson() => {
+        'key': key,
+        'name': name,
+        'category': category.name,
+        'defaultUnit': defaultUnit,
+        'typicalShelfLifeDays': typicalShelfLifeDays,
+        'nutritionPer100g': nutritionPer100g.toJson(),
+        'servingGrams': servingGrams,
+        'servingLabel': servingLabel,
+        'aliases': aliases,
+      };
+
+  factory IngredientProfile.fromJson(Map<String, dynamic> json) =>
+      IngredientProfile(
+        key: json['key'] as String,
+        name: json['name'] as String,
+        category: IngredientCategory.values.firstWhere(
+          (c) => c.name == json['category'],
+          orElse: () => IngredientCategory.vegetable,
+        ),
+        defaultUnit: (json['defaultUnit'] as String?) ?? 'item',
+        typicalShelfLifeDays: (json['typicalShelfLifeDays'] as num?)?.toInt() ?? 7,
+        nutritionPer100g: NutritionInfo.fromJson(
+          (json['nutritionPer100g'] as Map<String, dynamic>?) ?? const {},
+        ),
+        servingGrams: (json['servingGrams'] as num?)?.toDouble() ?? 100,
+        servingLabel: (json['servingLabel'] as String?) ?? '100 g',
+        aliases: (json['aliases'] as List<dynamic>?)?.cast<String>() ?? const [],
+      );
 }
 
 class PantryItem {

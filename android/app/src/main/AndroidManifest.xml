@@ -1,6 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Internet access for importing online recipes and opening recipe source links -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Keep Deep Recipe Sync running smoothly if the user switches to another app -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!--
         Health Connect: STRICTLY WRITE-ONLY nutrition permission.
@@ -53,6 +57,12 @@
                 <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
             </intent-filter>
         </activity-alias>
+
+        <!-- Background recipe sync foreground service (dataSync) -->
+        <service
+            android:name=".RecipeSyncForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <meta-data
             android:name="flutterEmbedding"

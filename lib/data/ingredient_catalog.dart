@@ -1,4 +1,6 @@
 import '../models/models.dart';
+import '../services/smart_ingredient_service.dart';
+import 'ingredient_catalog_extended.dart';
 
 /// Compact helper for USDA FoodData Central per-100g nutrition records.
 NutritionInfo _n(
@@ -32,9 +34,9 @@ NutritionInfo _n(
     );
 
 class IngredientCatalog {
-  /// 115+ everyday culinary ingredients organized into logical kitchen categories
-  /// with USDA FoodData Central per-100g and standard-serving macros.
-  static final List<IngredientProfile> items = [
+  /// 300 curated USDA FoodData Central ingredients across all 8 kitchen categories,
+  /// plus any dynamically discovered ingredients persisted from online recipes.
+  static final List<IngredientProfile> _baseItems = [
     // ======================= FRUITS (15) =======================
     IngredientProfile(
       key: 'apple',
@@ -1416,106 +1418,152 @@ class IngredientCatalog {
     ),
   ];
 
-  static final Map<String, IngredientProfile> byKey = {
-    for (final item in items) item.key: item,
-  };
+  static final Map<String, IngredientProfile> _dynamicByKey = {};
+  static List<IngredientProfile>? _cachedItems;
+  static Map<String, IngredientProfile>? _cachedByKey;
+  static List<MapEntry<String, String>>? _cachedPhraseIndex;
+
+  static void _invalidateCache() {
+    _cachedItems = null;
+    _cachedByKey = null;
+    _cachedPhraseIndex = null;
+  }
+
+  /// Registers a newly discovered ingredient profile at runtime so its category,
+  /// icon, and per-100g macros are immediately available everywhere in the app.
+  static void registerDynamicProfile(IngredientProfile profile) {
+    final map = byKey;
+    if (map.containsKey(profile.key) && !_dynamicByKey.containsKey(profile.key)) {
+      return; // Never overwrite a curated USDA built-in profile.
+    }
+    _dynamicByKey[profile.key] = profile;
+    _invalidateCache();
+  }
+
+  static void registerDynamicProfiles(Iterable<IngredientProfile> profiles) {
+    bool changed = false;
+    final builtInKeys = {
+      for (final p in _baseItems) p.key,
+      for (final p in extendedIngredientCatalogItems) p.key,
+    };
+    for (final profile in profiles) {
+      if (!builtInKeys.contains(profile.key)) {
+        _dynamicByKey[profile.key] = profile;
+        changed = true;
+      }
+    }
+    if (changed) _invalidateCache();
+  }
+
+  static List<IngredientProfile> get items {
+    if (_cachedItems != null) return _cachedItems!;
+    final merged = <String, IngredientProfile>{};
+    for (final p in _baseItems) {
+      merged[p.key] = p;
+    }
+    for (final p in extendedIngredientCatalogItems) {
+      merged.putIfAbsent(p.key, () => p);
+    }
+    for (final entry in _dynamicByKey.entries) {
+      merged.putIfAbsent(entry.key, () => entry.value);
+    }
+    _cachedItems = List.unmodifiable(merged.values);
+    return _cachedItems!;
+  }
+
+  static Map<String, IngredientProfile> get byKey {
+    if (_cachedByKey != null) return _cachedByKey!;
+    _cachedByKey = {
+      for (final item in items) item.key: item,
+    };
+    return _cachedByKey!;
+  }
+
+  static List<MapEntry<String, String>> get _phraseIndex {
+    if (_cachedPhraseIndex != null) return _cachedPhraseIndex!;
+    final entries = <MapEntry<String, String>>[];
+    for (final profile in items) {
+      entries.add(MapEntry(profile.name.toLowerCase(), profile.key));
+      for (final alias in profile.aliases) {
+        final a = alias.toLowerCase().trim();
+        if (a.isNotEmpty) entries.add(MapEntry(a, profile.key));
+      }
+    }
+    // Longest phrase first so "chicken broth" matches before "chicken",
+    // "almond milk" before "milk", "sweet potato" before "potato", etc.
+    entries.sort((a, b) => b.key.length.compareTo(a.key.length));
+    _cachedPhraseIndex = entries;
+    return entries;
+  }
 
   static IngredientProfile? findByKey(String key) => byKey[key];
 
   /// Resolves free-form ingredient names (e.g. from web Schema.org recipes or user input)
-  /// to a canonical ingredient key for visual illustrations, macros, and smart substitutions.
+  /// to a canonical ingredient key for visual illustrations, categories, and smart swaps.
   static String matchIngredientKey(String rawName) {
-    final normalized = rawName.toLowerCase().trim();
-    if (byKey.containsKey(normalized)) return normalized;
+    final direct = rawName.toLowerCase().trim();
+    if (byKey.containsKey(direct)) return direct;
 
-    for (final profile in items) {
-      if (normalized == profile.name.toLowerCase()) {
-        return profile.key;
-      }
-      for (final alias in profile.aliases) {
-        if (normalized == alias.toLowerCase()) {
-          return profile.key;
-        }
-      }
-    }
-
-    final sorted = List<IngredientProfile>.from(items)
-      ..sort((a, b) => b.name.length.compareTo(a.name.length));
-    for (final profile in sorted) {
-      if (normalized.contains(profile.name.toLowerCase())) {
-        return profile.key;
-      }
-      for (final alias in profile.aliases) {
-        if (normalized.contains(alias.toLowerCase())) {
-          return profile.key;
-        }
-      }
-    }
-
-    return normalized
+    final cleaned = SmartIngredientService.cleanIngredientPhrase(rawName);
+    final slug = cleaned
         .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
         .replaceAll(RegExp(r'^_+|_+$'), '');
+    if (byKey.containsKey(slug)) return slug;
+
+    // 1. Exact phrase / alias match (on both raw and prep-stripped phrase)
+    for (final entry in _phraseIndex) {
+      if (direct == entry.key || cleaned == entry.key) {
+        return entry.value;
+      }
+    }
+
+    // 2. Word-boundary substring match (longest culinary phrase wins!)
+    final paddedDirect = ' $direct ';
+    final paddedCleaned = ' $cleaned ';
+    for (final entry in _phraseIndex) {
+      if (entry.key.length < 3) continue;
+      final token = ' ${entry.key} ';
+      if (paddedCleaned.contains(token) || paddedDirect.contains(token)) {
+        return entry.value;
+      }
+    }
+
+    // 3. Singular/plural tolerant substring match (e.g., "courgettes", "tomatoes", "berries")
+    final singular = cleaned.endsWith('ies')
+        ? '${cleaned.substring(0, cleaned.length - 3)}y'
+        : cleaned.endsWith('es')
+            ? cleaned.substring(0, cleaned.length - 2)
+            : cleaned.endsWith('s')
+                ? cleaned.substring(0, cleaned.length - 1)
+                : cleaned;
+    if (singular != cleaned && singular.length >= 3) {
+      final paddedSingular = ' $singular ';
+      for (final entry in _phraseIndex) {
+        if (entry.key == singular || paddedSingular.contains(' ${entry.key} ')) {
+          return entry.value;
+        }
+      }
+    }
+
+    // 4. General contains fallback for multi-word aliases
+    for (final entry in _phraseIndex) {
+      if (entry.key.length >= 4 &&
+          (cleaned.contains(entry.key) || direct.contains(entry.key))) {
+        return entry.value;
+      }
+    }
+
+    return slug.isNotEmpty
+        ? slug
+        : direct
+            .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+            .replaceAll(RegExp(r'^_+|_+$'), '');
   }
 
   static IngredientCategory inferCategory(String keyOrName) {
     final profile = byKey[keyOrName] ?? byKey[matchIngredientKey(keyOrName)];
     if (profile != null) return profile.category;
-    final lower = keyOrName.toLowerCase();
-    if (lower.contains('apple') ||
-        lower.contains('berry') ||
-        lower.contains('banana') ||
-        lower.contains('lemon') ||
-        lower.contains('lime') ||
-        lower.contains('mango') ||
-        lower.contains('peach') ||
-        lower.contains('orange')) {
-      return IngredientCategory.fruit;
-    }
-    if (lower.contains('chicken') ||
-        lower.contains('beef') ||
-        lower.contains('fish') ||
-        lower.contains('pork') ||
-        lower.contains('shrimp') ||
-        lower.contains('turkey')) {
-      return IngredientCategory.protein;
-    }
-    if (lower.contains('milk') ||
-        lower.contains('cheese') ||
-        lower.contains('yogurt') ||
-        lower.contains('cream') ||
-        lower.contains('egg')) {
-      return IngredientCategory.dairy;
-    }
-    if (lower.contains('oil') ||
-        lower.contains('butter') ||
-        lower.contains('vinegar') ||
-        lower.contains('sauce') ||
-        lower.contains('honey') ||
-        lower.contains('syrup')) {
-      return IngredientCategory.condiment;
-    }
-    if (lower.contains('broth') || lower.contains('stock')) {
-      return IngredientCategory.liquid;
-    }
-    if (lower.contains('pepper') ||
-        lower.contains('salt') ||
-        lower.contains('spice') ||
-        lower.contains('cumin') ||
-        lower.contains('paprika') ||
-        lower.contains('oregano') ||
-        lower.contains('cinnamon') ||
-        lower.contains('thyme')) {
-      return IngredientCategory.spice;
-    }
-    if (lower.contains('flour') ||
-        lower.contains('rice') ||
-        lower.contains('oat') ||
-        lower.contains('pasta') ||
-        lower.contains('bean') ||
-        lower.contains('bread')) {
-      return IngredientCategory.dryGoods;
-    }
-    return IngredientCategory.vegetable;
+    return SmartIngredientService.classifyCategory(keyOrName);
   }
 
   static List<EquipmentItem> defaultEquipment() => const [

@@ -18,6 +18,7 @@ import 'package:stew_pot/services/meal_suggestion_engine.dart';
 import 'package:stew_pot/services/recipe_feed_sync_service.dart';
 import 'package:stew_pot/services/recipe_repository.dart';
 import 'package:stew_pot/services/recipe_url_importer.dart';
+import 'package:stew_pot/services/smart_ingredient_service.dart';
 import 'package:stew_pot/services/standard_catalog_loader.dart';
 import 'package:stew_pot/state/stew_pot_controller.dart';
 
@@ -212,12 +213,20 @@ void main() {
       expect(meal, isNotNull);
       expect(meal!.title, 'Teriyaki Chicken Casserole');
       expect(meal.ingredients.length, 3);
-      expect(meal.nutritionPerServing.calories, greaterThan(100));
+      // Recipe-first macro policy: TheMealDB omits nutrition, so do not fabricate macros.
+      expect(meal.nutritionPerServing.calories, 0);
       expect(meal.imageUrl, contains('themealdb.com'));
     });
 
-    test('Parses RSS 2.0 & Atom XML, auto-imports new recipes, and deduplicates',
+    test('Handles SocketException cleanly without aborting other feeds and keeps recipe-first macros',
         () async {
+      expect(
+        RecipeFeedSyncService.friendlyError(
+          Exception('ClientException with SocketException: Failed host lookup'),
+        ),
+        isNot(contains('ClientException')),
+      );
+
       const rssXml = '''
       <?xml version="1.0" encoding="UTF-8"?>
       <rss version="2.0">
@@ -276,6 +285,11 @@ void main() {
 
       final mockClient = MockClient((request) async {
         final url = request.url.toString();
+        if (url == 'https://broken.example.com/feed/') {
+          throw Exception(
+            'ClientException with SocketException: Failed host lookup: broken.example.com',
+          );
+        }
         if (url == 'https://blog.example.com/feed/') {
           return http.Response(rssXml, 200);
         }
@@ -289,6 +303,14 @@ void main() {
       await repo.initialize();
       await repo.upsertFeed(
         const RecipeFeed(
+          id: 'broken_feed',
+          name: 'Offline Blog',
+          feedUrl: 'https://broken.example.com/feed/',
+          enabled: true,
+        ),
+      );
+      await repo.upsertFeed(
+        const RecipeFeed(
           id: 'test_feed',
           name: 'Test Food Blog',
           feedUrl: 'https://blog.example.com/feed/',
@@ -300,15 +322,20 @@ void main() {
         repository: repo,
         client: mockClient,
       );
-      expect(firstRun.feedsChecked, 1);
+      // Must survive the broken feed and still import from the working feed!
+      expect(firstRun.feedsChecked, 2);
       expect(firstRun.recipesAdded, 1);
       expect(firstRun.addedTitles, ['Garlic Lemon Shrimp Bowl']);
+      expect(
+        firstRun.errors['Offline Blog'],
+        isNot(contains('SocketException')),
+      );
 
-      // Verify USDA macro fallback filled realistic calories & protein!
+      // Recipe-first macro policy: source omitted nutrition, so calories stay 0
       final imported = await repo.queryRecipes(query: 'garlic lemon shrimp');
       expect(imported.length, 1);
       expect(imported.first.imageUrl, 'https://cdn.example.com/shrimp.jpg');
-      expect(imported.first.nutritionPerServing.proteinGrams, greaterThan(20));
+      expect(imported.first.nutritionPerServing.calories, 0);
 
       // Second sync deduplicates existing source_url -> 0 new recipes added.
       final secondRun = await RecipeFeedSyncService.syncEnabledFeeds(
@@ -592,8 +619,66 @@ void main() {
     });
   });
 
-  group('One-Click Pantry Toggle & Always-On Smart Swaps', () {
-    test('One-click toggleRecipeIngredientInPantry adds and removes cleanly',
+  group('Simplified Duplicate-Free Pantry, Multi-Select & Smart Ingredients', () {
+    test(
+        'Catalog has 290+ ingredients, smartly categorizes unknowns, and persists to SQLite v3',
+        () async {
+      expect(IngredientCatalog.items.length, greaterThanOrEqualTo(290));
+      expect(
+        IngredientCatalog.matchIngredientKey('freshly sliced spring onions'),
+        'green_onion',
+      );
+      expect(
+        IngredientCatalog.matchIngredientKey('double cream'),
+        'heavy_cream',
+      );
+      expect(
+        IngredientCatalog.matchIngredientKey('aubergines'),
+        'eggplant',
+      );
+
+      // Smart categorization for brand-new unknown ingredients
+      expect(
+        SmartIngredientService.classifyCategory('yuzu juice'),
+        IngredientCategory.liquid,
+      );
+      expect(
+        SmartIngredientService.classifyCategory('gochugaru chili flakes'),
+        IngredientCategory.spice,
+      );
+      expect(
+        SmartIngredientService.classifyCategory('persimmon'),
+        IngredientCategory.fruit,
+      );
+      expect(
+        SmartIngredientService.classifyCategory('duck confit'),
+        IngredientCategory.protein,
+      );
+
+      // Dynamic swap-only macro computation for extended catalog pairs
+      final creamSwaps = SubstitutionEngine.findSubstitutions(
+        ingredientKey: 'heavy_cream',
+        pantry: const [],
+      );
+      expect(creamSwaps, isNotEmpty);
+      expect(creamSwaps.first.caloriesDelta, isNot(0));
+
+      // SQLite v3 dynamic_ingredients persistence roundtrip
+      final repo = SqliteRecipeRepository(dbPathOverride: inMemoryDatabasePath);
+      await repo.initialize();
+      final resolved = await SmartIngredientService.resolveAndPersistIngredient(
+        rawName: 'Yuzu Kosho Paste',
+        repository: repo,
+        fetchOnlineMacros: false,
+      );
+      expect(resolved.category, IngredientCategory.condiment);
+      final persisted = await repo.getDynamicIngredients();
+      expect(persisted.any((p) => p.key == resolved.key), isTrue);
+      await repo.close();
+    });
+
+    test(
+        'Prevents duplicate pantry items, supports batch multi-select add, and 1-click toggles cleanly',
         () async {
       final controller = StewPotController(
         healthService: _FakeWriteOnlyHealthSyncService(),
@@ -610,10 +695,31 @@ void main() {
       );
       expect(controller.isIngredientInPantry('tahini'), isFalse);
 
-      // 1st click adds to pantry
+      // 1st click adds to pantry without units
       final added = await controller.toggleRecipeIngredientInPantry(ingredient);
       expect(added, isTrue);
       expect(controller.isIngredientInPantry('tahini'), isTrue);
+      final tahiniItem =
+          controller.pantry.firstWhere((p) => p.ingredientKey == 'tahini');
+      expect(tahiniItem.unit, isEmpty);
+
+      // Attempting to add tahini again must be prevented (no duplicates!)
+      final duplicateAdded = await controller.addPantryItem(tahiniItem);
+      expect(duplicateAdded, isFalse);
+      expect(
+        controller.pantry.where((p) => p.ingredientKey == 'tahini').length,
+        1,
+      );
+
+      // Batch multi-select add adds only new items and skips already-in-pantry items
+      final batchCount = await controller.addPantryItemsBatch([
+        IngredientCatalog.findByKey('tahini')!,
+        IngredientCatalog.findByKey('gochujang')!,
+        IngredientCatalog.findByKey('shallot')!,
+      ]);
+      expect(batchCount, 2);
+      expect(controller.isIngredientInPantry('gochujang'), isTrue);
+      expect(controller.isIngredientInPantry('shallot'), isTrue);
 
       // 2nd click removes from pantry
       final removed =
@@ -625,7 +731,7 @@ void main() {
 
   group('Narrow-Phone Overflow & 3-Tab UI Verification', () {
     testWidgets(
-      'Renders 200 curated Recipes, unified Import & Feeds modal (no paste button), Pantry, Saved & RecipeDetail one-click pantry/swaps with zero overflows on 360dp phone',
+      'Renders 200 curated Recipes, unified Import & Feeds modal, multi-select Pantry, Saved & RecipeDetail compact swap icon + Substitutions modal with zero overflows on 360dp phone',
       (tester) async {
         tester.view.physicalSize = const Size(360, 780);
         tester.view.devicePixelRatio = 1.0;
@@ -656,7 +762,6 @@ void main() {
 
         expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
         expect(find.text('Import & Feeds'), findsOneWidget);
-        // Copied-text paste button must be completely removed
         expect(find.byIcon(Icons.content_paste_go_rounded), findsNothing);
 
         // Open unified Import & Feeds modal
@@ -685,10 +790,17 @@ void main() {
         Navigator.of(tester.element(find.text('Import & Recipe Feeds'))).pop();
         await tester.pumpAndSettle();
 
-        // Tab 2: Pantry (Virtual Shelves + Equipment)
+        // Tab 2: Pantry (Virtual Shelves + Multi-Select Add + Equipment)
         await tester.tap(find.text('Pantry'));
         await tester.pumpAndSettle();
         expect(find.text('Fruits'), findsWidgets);
+
+        await tester.tap(find.text('Add Ingredients'));
+        await tester.pumpAndSettle();
+        expect(find.text('Select Ingredients to Add'), findsOneWidget);
+        Navigator.of(tester.element(find.text('Select Ingredients to Add')))
+            .pop();
+        await tester.pumpAndSettle();
 
         await tester.tap(find.textContaining('Equipment'));
         await tester.pumpAndSettle();
@@ -699,7 +811,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining('2-Wk Plan'), findsOneWidget);
 
-        // Recipe Details: verify one-click pantry toggle & always-on smart swaps
+        // Recipe Details: verify compact swap icon, streamlined Substitutions modal & 1-tap pantry
         final stewMatches = await tester.runAsync(
           () => controller.searchRecipesNow('One-Pot Golden Chicken'),
         );
@@ -734,10 +846,36 @@ void main() {
         await tester.drag(find.byType(ListView).first, const Offset(0, -260));
         await tester.pumpAndSettle();
 
-        // Verify one-click In Pantry pill and always-on Smart swap strip render
-        // even for ingredients already in the pantry (e.g. Chicken Breast).
+        // Text-heavy Smart swap banner must be gone; compact swap icon is shown left of Pantry
+        expect(find.textContaining('Smart swap:'), findsNothing);
+        expect(find.byIcon(Icons.swap_horiz_rounded), findsWidgets);
         expect(find.text('In Pantry'), findsWidgets);
-        expect(find.textContaining('Smart swap:'), findsWidgets);
+
+        // Open Substitutions modal by tapping the first compact swap icon
+        await tester.ensureVisible(find.byIcon(Icons.swap_horiz_rounded).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.swap_horiz_rounded).first);
+        await tester.pumpAndSettle();
+
+        // Modal shows Intended original ingredient at top + Potential Substitutions + 1-tap Pantry
+        expect(find.text('Substitutions'), findsOneWidget);
+        expect(find.text('Intended'), findsOneWidget);
+        expect(find.text('Potential Substitutions'), findsOneWidget);
+
+        // Apply the first substitute (Chicken Thigh replaces Chicken Breast)
+        await tester.tap(find.text('Chicken Thigh'));
+        await tester.pumpAndSettle();
+        // Swapped ingredient is now displayed in the recipe row
+        expect(find.text('Chicken Thigh'), findsOneWidget);
+
+        // Reopen modal -> original ingredient still shown as Intended at top!
+        await tester.tap(find.byIcon(Icons.swap_horiz_rounded).first);
+        await tester.pumpAndSettle();
+        expect(find.text('Intended'), findsOneWidget);
+        expect(find.text('Chicken Breast'), findsOneWidget);
+        expect(find.text('Chicken Thigh'), findsWidgets);
+        Navigator.of(tester.element(find.text('Substitutions'))).pop();
+        await tester.pumpAndSettle();
 
         // Tap first In Pantry pill -> one-click removes from pantry live
         final initialInPantryCount =

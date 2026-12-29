@@ -13,6 +13,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     companion object {
         private const val HEALTH_CONNECT_CHANNEL = "com.stewpot.stew_pot/health_connect"
+        private const val BACKGROUND_SYNC_CHANNEL = "com.stewpot.stew_pot/background_sync"
     }
 
     private lateinit var healthConnectManager: HealthConnectManager
@@ -34,6 +35,35 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            BACKGROUND_SYNC_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "startOrUpdate" -> {
+                    val title = call.argument<String>("title") ?: "Syncing Stew Pot Recipes"
+                    val text = call.argument<String>("text") ?: "Growing your recipe library..."
+                    val progress = call.argument<Int>("progress") ?: 0
+                    val max = call.argument<Int>("max") ?: 0
+                    RecipeSyncForegroundService.startOrUpdate(
+                        applicationContext,
+                        title,
+                        text,
+                        progress,
+                        max,
+                    )
+                    result.success(true)
+                }
+
+                "stop" -> {
+                    RecipeSyncForegroundService.stop(applicationContext)
+                    result.success(true)
+                }
+
+                else -> result.notImplemented()
+            }
+        }
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,

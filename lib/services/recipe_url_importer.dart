@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import '../data/ingredient_catalog.dart';
 import '../models/models.dart';
+import 'smart_ingredient_service.dart';
 
 class RecipeImportException implements Exception {
   RecipeImportException(this.message);
@@ -268,6 +269,12 @@ class RecipeUrlImporter {
     if (namePart.isEmpty) namePart = cleaned;
 
     final key = IngredientCatalog.matchIngredientKey(namePart);
+    if (key.isNotEmpty && IngredientCatalog.findByKey(key) == null) {
+      SmartIngredientService.registerSmartUnknown(
+        rawName: namePart,
+        keyOverride: key,
+      );
+    }
     return RecipeIngredient(
       ingredientKey: key,
       name: namePart,
@@ -371,82 +378,74 @@ class RecipeUrlImporter {
     });
   }
 
+  /// Strictly pulls nutrition/macros directly from the recipe source metadata.
+  /// Never fabricates or calculates recipe macros from ingredient lists on import —
+  /// macro calculations are reserved exclusively for ingredient substitutions.
   static NutritionInfo _parseNutrition(
     dynamic raw, {
     required List<RecipeIngredient> ingredients,
     required int servings,
   }) {
-    if (raw is Map<String, dynamic>) {
-      double parseNum(String key) {
-        final value = raw[key]?.toString() ?? '';
-        final match = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(value);
-        return match != null ? (double.tryParse(match.group(1)!) ?? 0) : 0;
+    final Map<String, dynamic>? node = raw is Map<String, dynamic>
+        ? raw
+        : (raw is List && raw.isNotEmpty && raw.first is Map<String, dynamic>
+            ? raw.first as Map<String, dynamic>
+            : null);
+
+    if (node != null) {
+      double parseNum(List<String> keys) {
+        for (final key in keys) {
+          final value = node[key]?.toString() ?? '';
+          final match = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(value);
+          if (match != null) {
+            final parsed = double.tryParse(match.group(1)!);
+            if (parsed != null && parsed >= 0) return parsed;
+          }
+        }
+        return 0;
       }
 
-      final calories = parseNum('calories');
-      final protein = parseNum('proteinContent');
-      final carbs = parseNum('carbohydrateContent');
-      final fat = parseNum('fatContent');
-      final computedCals =
-          calories > 0 ? calories : (protein * 4 + carbs * 4 + fat * 9);
+      final calories = parseNum(const ['calories', 'calorieContent']);
+      final protein = parseNum(const ['proteinContent', 'protein']);
+      final carbs = parseNum(const ['carbohydrateContent', 'carbohydrates']);
+      final fat = parseNum(const ['fatContent', 'fat']);
+      final satFat = parseNum(const ['saturatedFatContent']);
+      final transFat = parseNum(const ['transFatContent']);
+      final unsatFat = parseNum(const ['unsaturatedFatContent']);
+      final fiber = parseNum(const ['fiberContent', 'fiber']);
+      final sugar = parseNum(const ['sugarContent', 'sugar']);
+      final sodium = parseNum(const ['sodiumContent', 'sodium']);
+      final cholesterol = parseNum(const ['cholesterolContent', 'cholesterol']);
 
-      if (computedCals > 0) {
+      final hasAnySourceMacro = calories > 0 ||
+          protein > 0 ||
+          carbs > 0 ||
+          fat > 0 ||
+          fiber > 0 ||
+          sugar > 0 ||
+          sodium > 0;
+
+      if (hasAnySourceMacro) {
         return NutritionInfo(
-          calories: computedCals,
+          calories: calories > 0
+              ? calories
+              : (protein * 4 + carbs * 4 + fat * 9),
           proteinGrams: protein,
           carbsGrams: carbs,
           fatGrams: fat,
-          saturatedFatGrams: parseNum('saturatedFatContent'),
-          transFatGrams: parseNum('transFatContent'),
-          unsaturatedFatGrams: parseNum('unsaturatedFatContent'),
-          fiberGrams: parseNum('fiberContent'),
-          sugarGrams: parseNum('sugarContent'),
-          sodiumMg: parseNum('sodiumContent'),
-          cholesterolMg: parseNum('cholesterolContent'),
+          saturatedFatGrams: satFat,
+          transFatGrams: transFat,
+          unsaturatedFatGrams: unsatFat,
+          fiberGrams: fiber,
+          sugarGrams: sugar,
+          sodiumMg: sodium,
+          cholesterolMg: cholesterol,
         );
       }
     }
 
-    // Estimate from our 109-item USDA IngredientCatalog when site omits nutrition.
-    var total = NutritionInfo.zero;
-    int matched = 0;
-    for (final ing in ingredients) {
-      final profile = IngredientCatalog.findByKey(ing.ingredientKey);
-      if (profile == null) continue;
-      matched++;
-      final grams = _estimateGrams(profile, ing.quantity, ing.unit);
-      total = total + profile.nutritionPer100g.scale(grams / 100.0);
-    }
-
-    if (matched > 0 && total.calories > 0) {
-      return total.scale(1.0 / (servings > 0 ? servings : 1));
-    }
-
-    return const NutritionInfo(
-      calories: 380,
-      proteinGrams: 22,
-      carbsGrams: 40,
-      fatGrams: 14,
-    );
-  }
-
-  static double _estimateGrams(
-    IngredientProfile profile,
-    double qty,
-    String unit,
-  ) {
-    final u = unit.toLowerCase();
-    return switch (u) {
-      'g' => qty,
-      'oz' => qty * 28.35,
-      'lb' => qty * 453.6,
-      'tbsp' => qty * 14.0,
-      'tsp' => qty * 3.5,
-      'cup' => qty * 145.0,
-      'cloves' => qty * 3.0,
-      'slices' => qty * 32.0,
-      _ => qty * profile.servingGrams,
-    };
+    // Source recipe omitted nutrition metadata: keep zero rather than fabricating macros.
+    return NutritionInfo.zero;
   }
 
   static int _parseServings(dynamic raw) {
