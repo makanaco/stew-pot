@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../data/ingredient_catalog.dart';
 import '../models/models.dart';
 import 'smart_ingredient_service.dart';
+import 'tag_normalizer.dart';
 
 class RecipeImportException implements Exception {
   RecipeImportException(this.message);
@@ -117,7 +118,11 @@ class RecipeUrlImporter {
     );
     final sourceName = _extractSourceName(recipeJson, uri);
     final imageUrl = _extractPrimaryImageUrl(recipeJson, html, uri);
-    final tags = _extractTags(recipeJson);
+    final tags = _extractTags(
+      recipeJson,
+      title: title,
+      totalMinutes: prepMinutes + cookMinutes,
+    );
 
     return Recipe(
       id: 'imp_${DateTime.now().millisecondsSinceEpoch}',
@@ -649,21 +654,34 @@ class RecipeUrlImporter {
     return null;
   }
 
-  static List<String> _extractTags(Map<String, dynamic> json) {
-    final tags = <String>{'Imported'};
-    final keywords = json['keywords'];
-    if (keywords is String) {
-      for (final kw in keywords.split(',').take(3)) {
-        final cleaned = _cleanText(kw);
-        if (cleaned.isNotEmpty && cleaned.length <= 22) tags.add(cleaned);
-      }
-    } else if (keywords is List) {
-      for (final kw in keywords.take(3)) {
-        final cleaned = _cleanText(kw.toString());
-        if (cleaned.isNotEmpty && cleaned.length <= 22) tags.add(cleaned);
+  static List<String> _extractTags(
+    Map<String, dynamic> json, {
+    required String title,
+    required int totalMinutes,
+  }) {
+    final rawTags = <String>[];
+    void addField(dynamic value) {
+      if (value is String && value.trim().isNotEmpty) {
+        rawTags.add(_cleanText(value));
+      } else if (value is List) {
+        for (final item in value) {
+          final cleaned = _cleanText(item.toString());
+          if (cleaned.isNotEmpty) rawTags.add(cleaned);
+        }
       }
     }
-    return tags.toList();
+
+    addField(json['keywords']);
+    final category = _asStringList(json['recipeCategory']).join(', ');
+    final cuisine = _asStringList(json['recipeCuisine']).join(', ');
+
+    return TagNormalizer.normalizeTags(
+      rawTags,
+      title: title,
+      category: category,
+      cuisine: cuisine,
+      totalMinutes: totalMinutes,
+    );
   }
 
   static String _cleanText(String raw) {

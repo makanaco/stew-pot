@@ -7,9 +7,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!--
-        Health Connect: STRICTLY WRITE-ONLY nutrition permission.
-        Stew Pot intentionally declares NO Health Connect READ permissions and never reads health data.
+        Health Connect: Full Nutrition (Food) Read & Write permissions.
+        Allows logging detailed meal nutrition, deleting removed meals from Health Connect,
+        and reading nutrition records to keep meal history in sync.
     -->
+    <uses-permission android:name="android.permission.health.READ_NUTRITION" />
     <uses-permission android:name="android.permission.health.WRITE_NUTRITION" />
 
     <application

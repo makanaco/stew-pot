@@ -20,22 +20,30 @@ import 'package:stew_pot/services/recipe_repository.dart';
 import 'package:stew_pot/services/recipe_url_importer.dart';
 import 'package:stew_pot/services/smart_ingredient_service.dart';
 import 'package:stew_pot/services/standard_catalog_loader.dart';
+import 'package:stew_pot/services/tag_normalizer.dart';
 import 'package:stew_pot/state/stew_pot_controller.dart';
 
-class _FakeWriteOnlyHealthSyncService implements HealthSyncService {
-  bool granted = true;
+class _FakeHealthSyncService implements HealthSyncService {
+  bool writeGranted = true;
+  bool readGranted = true;
   final List<MealLogEntry> writtenEntries = [];
+  final List<MealLogEntry> deletedEntries = [];
+  List<MealLogEntry> externalEntriesToRead = [];
 
   @override
   Future<HealthConnectAvailability> getAvailability() async =>
       HealthConnectAvailability.available;
 
   @override
-  Future<bool> hasWritePermission() async => granted;
+  Future<bool> hasWritePermission() async => writeGranted;
+
+  @override
+  Future<bool> hasReadPermission() async => readGranted;
 
   @override
   Future<bool> requestWritePermission() async {
-    granted = true;
+    writeGranted = true;
+    readGranted = true;
     return true;
   }
 
@@ -48,6 +56,20 @@ class _FakeWriteOnlyHealthSyncService implements HealthSyncService {
       success: true,
       recordId: 'hc_rec_${writtenEntries.length}',
     );
+  }
+
+  @override
+  Future<bool> deleteMealNutrition(MealLogEntry entry) async {
+    deletedEntries.add(entry);
+    return true;
+  }
+
+  @override
+  Future<List<MealLogEntry>> readMealNutrition({
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    return List<MealLogEntry>.from(externalEntriesToRead);
   }
 
   @override
@@ -348,8 +370,9 @@ void main() {
     });
   });
 
-  group('Health Connect Write-Only Guarantee', () {
-    test('AndroidManifest declares WRITE_NUTRITION and zero READ permissions',
+  group('Health Connect Full Nutrition Read/Write/Delete Integration', () {
+    test(
+        'AndroidManifest declares both READ_NUTRITION and WRITE_NUTRITION (food-only scope)',
         () {
       final manifest =
           File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
@@ -358,20 +381,30 @@ void main() {
         isTrue,
       );
       expect(
-        manifest.contains('android.permission.health.READ_'),
+        manifest.contains('android.permission.health.READ_NUTRITION'),
+        isTrue,
+      );
+      expect(
+        manifest.contains('android.permission.health.READ_HEART_RATE'),
+        isFalse,
+      );
+      expect(
+        manifest.contains('android.permission.health.READ_STEPS'),
         isFalse,
       );
     });
 
-    test('Logging a meal sends detailed nutrition with applied swap deltas',
+    test(
+        'Logging writes detailed nutrition, deleting removes that exact meal from Health Connect, and reading pulls external records',
         () async {
-      final fakeHealth = _FakeWriteOnlyHealthSyncService();
+      final fakeHealth = _FakeHealthSyncService();
       final controller = StewPotController(
         healthService: fakeHealth,
         recipeRepository: InMemoryRecipeRepository(),
         enableAutoFeedSyncOnInit: false,
       );
       await controller.initialize();
+      expect(controller.hasFullHealthPermissions, isTrue);
 
       final wrapMatches = await controller.searchRecipesNow('Tangy Herb Chicken');
       final wrapRecipe = wrapMatches.first;
@@ -401,27 +434,146 @@ void main() {
           0.01,
         ),
       );
-      expect(controller.todayMealLogs.first.healthConnectSynced, isTrue);
-      expect(controller.todayMealLogs.first.healthConnectRecordId, 'hc_rec_1');
+      final logged = controller.todayMealLogs.first;
+      expect(logged.healthConnectSynced, isTrue);
+      expect(logged.healthConnectRecordId, 'hc_rec_1');
+
+      // Deleting from meal history deletes that specific meal record from Health Connect
+      await controller.deleteMealLog(logged.id);
+      expect(controller.mealLogs, isEmpty);
+      expect(fakeHealth.deletedEntries.length, 1);
+      expect(fakeHealth.deletedEntries.first.id, logged.id);
+      expect(fakeHealth.deletedEntries.first.healthConnectRecordId, 'hc_rec_1');
+
+      // Reading from Health Connect pulls external nutrition records without duplicating
+      fakeHealth.externalEntriesToRead = [
+        MealLogEntry(
+          id: 'hc_ext_1',
+          recipeId: 'hc_external',
+          recipeTitle: 'External Protein Shake',
+          slot: MealSlot.snack,
+          servings: 1.0,
+          loggedAt: DateTime.now(),
+          nutrition: const NutritionInfo(
+            calories: 240,
+            proteinGrams: 30,
+            carbsGrams: 12,
+            fatGrams: 6,
+          ),
+          healthConnectSynced: true,
+          healthConnectRecordId: 'hc_ext_rec_42',
+        ),
+      ];
+      final imported1 = await controller.syncMealsFromHealthConnect();
+      expect(imported1, 1);
+      expect(
+        controller.mealLogs.any((m) => m.recipeTitle == 'External Protein Shake'),
+        isTrue,
+      );
+      // Second pull deduplicates by healthConnectRecordId
+      final imported2 = await controller.syncMealsFromHealthConnect();
+      expect(imported2, 0);
     });
   });
 
-  group('Expanded Ingredient Catalog & USDA Macros', () {
-    test('Covers 100+ ingredients across all 8 categories with valid macros',
+  group('Recipe Servings Scaling & Kitchen Fraction Formatting', () {
+    test('Intelligently scales measurements with clean kitchen fractions', () {
+      const flour = RecipeIngredient(
+        ingredientKey: 'flour',
+        name: 'All-Purpose Flour',
+        quantity: 0.5,
+        unit: 'cup',
+      );
+      expect(flour.formattedAmountForScale(1.0), '1/2 cup');
+      expect(flour.formattedAmountForScale(2.0), '1 cup');
+      expect(flour.formattedAmountForScale(3.0), '1 1/2 cups');
+      expect(flour.formattedAmountForScale(0.5), '1/4 cup');
+
+      const garlic = RecipeIngredient(
+        ingredientKey: 'garlic',
+        name: 'Garlic',
+        quantity: 1,
+        unit: 'clove',
+      );
+      expect(garlic.formattedAmountForScale(1.0), '1 clove');
+      expect(garlic.formattedAmountForScale(3.0), '3 cloves');
+    });
+  });
+
+  group('Expanded 500+ Ingredient Catalog, Canonical Matching & Swaps', () {
+    test('Covers 500+ USDA-backed ingredients across all 8 categories & aggressively matches canonical keys',
         () {
-      expect(IngredientCatalog.items.length, greaterThanOrEqualTo(100));
+      expect(IngredientCatalog.items.length, greaterThanOrEqualTo(500));
 
       for (final category in IngredientCategory.values) {
         final count = IngredientCatalog.items
             .where((item) => item.category == category)
             .length;
-        expect(count, greaterThanOrEqualTo(5), reason: 'Category $category');
+        expect(count, greaterThanOrEqualTo(15), reason: 'Category $category');
       }
 
       final chicken = IngredientCatalog.findByKey('chicken_breast')!;
       expect(chicken.nutritionPer100g.calories, 120);
       expect(chicken.nutritionPer100g.proteinGrams, 22.5);
       expect(chicken.nutritionPerServing.proteinGrams, closeTo(25.4, 0.2));
+
+      // Aggressive canonical matching prevents single-recipe-specific bloat
+      expect(
+        IngredientCatalog.matchIngredientKey('aged sharp white Vermont cheddar'),
+        'cheddar',
+      );
+      expect(
+        IngredientCatalog.matchIngredientKey('heirloom beefsteak tomatoes'),
+        'tomato',
+      );
+      expect(
+        IngredientCatalog.matchIngredientKey('organic boneless skinless chicken breasts'),
+        'chicken_breast',
+      );
+    });
+
+    test('Returns 1-5 culinary swaps ranked strictly from most similar to least similar',
+        () {
+      final now = DateTime(2026, 12, 29);
+      // Put a LOWER-similarity swap in the pantry to verify strict similarity ordering!
+      final pantry = [
+        PantryItem(
+          id: 'p1',
+          ingredientKey: 'cottage_cheese',
+          name: 'Cottage Cheese',
+          category: IngredientCategory.dairy,
+          quantity: 1,
+          unit: '',
+          addedDate: now,
+          expirationDate: now.add(const Duration(days: 5)),
+        ),
+      ];
+
+      for (final key in [
+        'sour_cream',
+        'heavy_cream',
+        'chicken_breast',
+        'olive_oil',
+        'jasmine_rice',
+        'broccolini',
+        'halloumi',
+        'tamari',
+      ]) {
+        final swaps = SubstitutionEngine.findSubstitutions(
+          ingredientKey: key,
+          pantry: pantry,
+          now: now,
+        );
+        expect(swaps.length, inInclusiveRange(1, 5), reason: 'Swaps for $key');
+        for (int i = 0; i < swaps.length - 1; i++) {
+          expect(
+            swaps[i].compatibilityScore,
+            greaterThanOrEqualTo(swaps[i + 1].compatibilityScore),
+            reason:
+                'Swaps for $key must be ordered most similar -> least similar',
+          );
+        }
+      }
     });
   });
 
@@ -484,6 +636,164 @@ void main() {
       expect(
         dinnerSuggestions.first.matchScore,
         greaterThan(airFryerSuggestion.matchScore),
+      );
+    });
+  });
+
+  group('Standardized Tags, Pantry Ingredient Recipes & 3-Tier Multi-Ingredient Filter',
+      () {
+    test(
+        'TagNormalizer standardizes noisy source tags, filters junk, and preserves truly novel tags',
+        () {
+      final normalized = TagNormalizer.normalizeTags(
+        const [
+          '15-Minute',
+          'High-Protein',
+          'Tex-Mex',
+          'Imported',
+          'Database',
+          'Vietnamese',
+          'Sourdough',
+        ],
+        title: 'Spicy Ramen Soup',
+        totalMinutes: 15,
+      );
+      expect(normalized, contains('Quick & Easy'));
+      expect(normalized, contains('High Protein'));
+      expect(normalized, contains('Mexican'));
+      expect(normalized, contains('Soup & Stew'));
+      expect(normalized, isNot(contains('Imported')));
+      expect(normalized, isNot(contains('Database')));
+
+      final novelOnly = TagNormalizer.normalizeTags(
+        const ['Vietnamese', 'Fermented'],
+      );
+      expect(novelOnly, containsAll(['Vietnamese', 'Fermented']));
+    });
+
+    test('SQLite v4 indexes standardized tags and paginates recipes by ingredient',
+        () async {
+      final repo = SqliteRecipeRepository(dbPathOverride: inMemoryDatabasePath);
+      await repo.initialize();
+      await StandardCatalogLoader.seedIfNeeded(repo);
+
+      final popularTags = await repo.getPopularTags(limit: 20);
+      expect(popularTags, isNotEmpty);
+      expect(popularTags.first.value, greaterThan(5));
+
+      final firstTag = popularTags.first.key;
+      final taggedRecipes = await repo.queryRecipes(tag: firstTag, limit: 20);
+      expect(taggedRecipes, isNotEmpty);
+      expect(taggedRecipes.every((r) => r.tags.contains(firstTag)), isTrue);
+
+      // Paginated ingredient lookup for Pantry modal endless scroll
+      final page1 = await repo.getRecipesUsingIngredient(
+        ingredientKey: 'garlic',
+        limit: 5,
+        offset: 0,
+      );
+      final page2 = await repo.getRecipesUsingIngredient(
+        ingredientKey: 'garlic',
+        limit: 5,
+        offset: 5,
+      );
+      expect(page1.length, 5);
+      expect(page2, isNotEmpty);
+      expect(
+        page1.map((r) => r.id).toSet().intersection(page2.map((r) => r.id).toSet()),
+        isEmpty,
+      );
+      expect(
+        page1.every(
+          (r) => r.ingredients.any((i) => i.ingredientKey == 'garlic'),
+        ),
+        isTrue,
+      );
+
+      await repo.close();
+    });
+
+    test(
+        '3-tier multi-ingredient classifier separates exact-only, smart swaps, and +1/+2 additional buckets',
+        () {
+      Recipe makeRecipe(String id, String title, List<String> keys) => Recipe(
+            id: id,
+            title: title,
+            description: '',
+            mealSlots: const [MealSlot.dinner],
+            servings: 2,
+            prepMinutes: 5,
+            cookMinutes: 10,
+            ingredients: keys
+                .map(
+                  (k) => RecipeIngredient(
+                    ingredientKey: k,
+                    name: k,
+                    quantity: 1,
+                    unit: 'cup',
+                  ),
+                )
+                .toList(),
+            requiredEquipmentIds: const ['skillet'],
+            steps: const [
+              CookingStep(stepNumber: 1, title: 'Cook', instruction: 'Cook.'),
+            ],
+            nutritionPerServing: NutritionInfo.zero,
+            sourceName: 'Test',
+          );
+
+      final exactRecipe = makeRecipe(
+        'r_exact',
+        'Garlic Chicken Skillet',
+        ['chicken_breast', 'garlic'],
+      );
+      final swapRecipe = makeRecipe(
+        'r_swap',
+        'Creamy Sour Cream Chicken',
+        ['chicken_breast', 'sour_cream'],
+      );
+      final plusOneRecipe = makeRecipe(
+        'r_plus1',
+        'Lemon Garlic Chicken',
+        ['chicken_breast', 'garlic', 'lemon'],
+      );
+      final plusTwoRecipe = makeRecipe(
+        'r_plus2',
+        'Hearty Chicken Rice Bowl',
+        ['chicken_breast', 'garlic', 'broccoli', 'jasmine_rice'],
+      );
+      final unrelatedRecipe = makeRecipe(
+        'r_other',
+        'Mango Chia Pudding',
+        ['mango', 'chia_seeds'],
+      );
+
+      final result = IngredientFilterResult.classify(
+        candidates: [
+          exactRecipe,
+          swapRecipe,
+          plusOneRecipe,
+          plusTwoRecipe,
+          unrelatedRecipe,
+        ],
+        // Selected chicken_breast, garlic, and greek_yogurt (swaps for sour_cream!)
+        selectedIngredientKeys: {'chicken_breast', 'garlic', 'greek_yogurt'},
+      );
+
+      expect(result.exactOnlyMatches.map((m) => m.recipe.id), ['r_exact']);
+      expect(result.smartSwapMatches.map((m) => m.recipe.id), ['r_swap']);
+      expect(
+        result.smartSwapMatches.first.swapsUsed['sour_cream']?.substituteKey,
+        'greek_yogurt',
+      );
+      expect(result.additionalMatchesByCount.keys.toList(), [1, 2]);
+      expect(
+        result.additionalMatchesByCount[1]!.map((m) => m.recipe.id),
+        ['r_plus1'],
+      );
+      expect(
+        result.additionalMatchesByCount[2]!.map((m) => m.recipe.id),
+        ['r_plus2'],
       );
     });
   });
@@ -582,7 +892,7 @@ void main() {
   group('Saved Meals, 2-Week Planner & Meal History', () {
     test('Supports saving, 14-day planning limits, and completing into history',
         () async {
-      final fakeHealth = _FakeWriteOnlyHealthSyncService();
+      final fakeHealth = _FakeHealthSyncService();
       final controller = StewPotController(
         healthService: fakeHealth,
         recipeRepository: InMemoryRecipeRepository(),
@@ -621,9 +931,9 @@ void main() {
 
   group('Simplified Duplicate-Free Pantry, Multi-Select & Smart Ingredients', () {
     test(
-        'Catalog has 290+ ingredients, smartly categorizes unknowns, and persists to SQLite v3',
+        'Catalog has 500+ ingredients, smartly categorizes unknowns, and persists to SQLite v4',
         () async {
-      expect(IngredientCatalog.items.length, greaterThanOrEqualTo(290));
+      expect(IngredientCatalog.items.length, greaterThanOrEqualTo(500));
       expect(
         IngredientCatalog.matchIngredientKey('freshly sliced spring onions'),
         'green_onion',
@@ -663,7 +973,7 @@ void main() {
       expect(creamSwaps, isNotEmpty);
       expect(creamSwaps.first.caloriesDelta, isNot(0));
 
-      // SQLite v3 dynamic_ingredients persistence roundtrip
+      // SQLite dynamic_ingredients persistence roundtrip
       final repo = SqliteRecipeRepository(dbPathOverride: inMemoryDatabasePath);
       await repo.initialize();
       final resolved = await SmartIngredientService.resolveAndPersistIngredient(
@@ -681,7 +991,7 @@ void main() {
         'Prevents duplicate pantry items, supports batch multi-select add, and 1-click toggles cleanly',
         () async {
       final controller = StewPotController(
-        healthService: _FakeWriteOnlyHealthSyncService(),
+        healthService: _FakeHealthSyncService(),
         recipeRepository: InMemoryRecipeRepository(),
         enableAutoFeedSyncOnInit: false,
       );
@@ -731,7 +1041,7 @@ void main() {
 
   group('Narrow-Phone Overflow & 3-Tab UI Verification', () {
     testWidgets(
-      'Renders 200 curated Recipes, unified Import & Feeds modal, multi-select Pantry, Saved & RecipeDetail compact swap icon + Substitutions modal with zero overflows on 360dp phone',
+      'Renders tags, 3-tier ingredient filter, Pantry endless recipes modal, Servings scaler, LogMealSheet, and compact Swaps with zero overflows on 360dp phone',
       (tester) async {
         tester.view.physicalSize = const Size(360, 780);
         tester.view.devicePixelRatio = 1.0;
@@ -741,7 +1051,7 @@ void main() {
         });
 
         final controller = StewPotController(
-          healthService: _FakeWriteOnlyHealthSyncService(),
+          healthService: _FakeHealthSyncService(),
           recipeRepository: InMemoryRecipeRepository(),
           enableAutoFeedSyncOnInit: false,
         );
@@ -763,6 +1073,21 @@ void main() {
         expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
         expect(find.text('Import & Feeds'), findsOneWidget);
         expect(find.byIcon(Icons.content_paste_go_rounded), findsNothing);
+        expect(find.byIcon(Icons.tune_rounded), findsOneWidget);
+
+        // Open Multi-Ingredient Filter modal & verify zero overflow
+        await tester.tap(find.byIcon(Icons.tune_rounded));
+        await tester.pumpAndSettle();
+        expect(find.text('Filter by Ingredients'), findsOneWidget);
+        await tester.tap(find.textContaining('Use My Pantry'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.textContaining(RegExp(r'Filter by \d+')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Ingredient Matches'), findsOneWidget);
+
+        // Clear ingredient filter back to normal library
+        await tester.tap(find.text('Clear'));
+        await tester.pumpAndSettle();
 
         // Open unified Import & Feeds modal
         await tester.tap(find.text('Import & Feeds'));
@@ -790,10 +1115,26 @@ void main() {
         Navigator.of(tester.element(find.text('Import & Recipe Feeds'))).pop();
         await tester.pumpAndSettle();
 
-        // Tab 2: Pantry (Virtual Shelves + Multi-Select Add + Equipment)
+        // Tab 2: Pantry (Virtual Shelves + Ingredient Detail Modal with Endless Recipes + Equipment)
         await tester.tap(find.text('Pantry'));
         await tester.pumpAndSettle();
         expect(find.text('Fruits'), findsWidgets);
+
+        // Tap Avocado on the top Fruits shelf to open the endless-scroll recipe modal
+        await tester.ensureVisible(find.text('Avocado').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Avocado').first);
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Recipes Using Avocado'),
+          180,
+          scrollable: find.byType(Scrollable).last,
+        );
+        expect(find.text('Recipes Using Avocado'), findsOneWidget);
+        Navigator.of(
+          tester.element(find.text('Recipes Using Avocado')),
+        ).pop();
+        await tester.pumpAndSettle();
 
         await tester.tap(find.text('Add Ingredients'));
         await tester.pumpAndSettle();
@@ -811,7 +1152,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining('2-Wk Plan'), findsOneWidget);
 
-        // Recipe Details: verify compact swap icon, streamlined Substitutions modal & 1-tap pantry
+        // Recipe Details: Servings scaler replaces Portion & Meal Slot; Log Meal opens LogMealSheet
         final stewMatches = await tester.runAsync(
           () => controller.searchRecipesNow('One-Pot Golden Chicken'),
         );
@@ -831,12 +1172,25 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+
+        // Portion & Meal Slot must NOT appear on RecipeDetailScreen anymore
+        expect(find.text('Portion & Meal Slot'), findsNothing);
+
+        // Servings scaler IS visible and updates ingredient measurements
         await tester.scrollUntilVisible(
-          find.text('Portion & Meal Slot'),
+          find.text('Servings'),
           200,
           scrollable: find.byType(Scrollable).first,
         );
+        expect(find.text('Servings'), findsOneWidget);
+
+        // Tap Log Meal -> opens LogMealSheet with Portion & Meal Slot
+        await tester.tap(find.text('Log Meal'));
+        await tester.pumpAndSettle();
         expect(find.text('Portion & Meal Slot'), findsOneWidget);
+        expect(find.textContaining('Log to '), findsOneWidget);
+        Navigator.of(tester.element(find.text('Portion & Meal Slot'))).pop();
+        await tester.pumpAndSettle();
 
         await tester.scrollUntilVisible(
           find.text('Ingredients'),

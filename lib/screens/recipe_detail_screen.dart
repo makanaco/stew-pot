@@ -9,6 +9,7 @@ import '../models/models.dart';
 import '../state/stew_pot_controller.dart';
 import '../theme/stew_pot_theme.dart';
 import '../widgets/ingredient_picture.dart';
+import '../widgets/log_meal_sheet.dart';
 import '../widgets/plan_meal_sheet.dart';
 import '../widgets/recipe_hero_image.dart';
 import 'cooking_mode_screen.dart';
@@ -32,21 +33,27 @@ class RecipeDetailScreen extends StatefulWidget {
 }
 
 class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
-  late MealSlot _selectedSlot;
-  double _servings = 1.0;
+  late MealSlot _defaultSlot;
+  late int _targetServings;
   late Map<String, SubstitutionOption> _appliedSubstitutions;
+
+  int get _baseServings =>
+      widget.recipe.servings > 0 ? widget.recipe.servings : 2;
+
+  double get _recipeScaleFactor => _targetServings / _baseServings;
 
   @override
   void initState() {
     super.initState();
-    _selectedSlot = widget.initialSlot ??
+    _defaultSlot = widget.initialSlot ??
         (widget.recipe.mealSlots.isNotEmpty
             ? widget.recipe.mealSlots.first
             : MealSlot.lunch);
+    _targetServings = _baseServings;
     _appliedSubstitutions = Map.of(widget.initialSubstitutions);
   }
 
-  NutritionInfo _effectiveNutrition() {
+  NutritionInfo _effectivePerServingNutrition() {
     var base = widget.recipe.nutritionPerServing;
     for (final sub in _appliedSubstitutions.values) {
       base = base.applyDelta(
@@ -56,7 +63,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
         fatDelta: sub.fatDelta,
       );
     }
-    return base.scale(_servings);
+    return base;
   }
 
   Future<void> _openSourceUrl() async {
@@ -446,18 +453,22 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     );
   }
 
-  Future<void> _quickLog() async {
-    final result = await widget.controller.logMeal(
+  Future<void> _openLogMealModal() async {
+    final beforeCount = widget.controller.mealLogs.length;
+    final result = await LogMealSheet.show(
+      context,
+      controller: widget.controller,
       recipe: widget.recipe,
-      slot: _selectedSlot,
-      servings: _servings,
+      initialSlot: _defaultSlot,
       appliedSubstitutions: _appliedSubstitutions,
     );
     if (!mounted) return;
+    if (widget.controller.mealLogs.length <= beforeCount) return;
+
     final msg = result == null
-        ? 'Logged ${widget.recipe.title} (${_selectedSlot.label}).'
+        ? 'Logged ${widget.recipe.title}!'
         : result.success
-            ? 'Logged & sent nutrition to Health Connect!'
+            ? 'Logged & synced nutrition to Health Connect!'
             : 'Logged locally (${result.errorMessage ?? 'sync pending'}).';
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
@@ -466,7 +477,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   Widget build(BuildContext context) {
     final recipe = widget.recipe;
     final ctrl = widget.controller;
-    final nutrition = _effectiveNutrition();
+    final nutrition = _effectivePerServingNutrition();
 
     return AnimatedBuilder(
       animation: ctrl,
@@ -501,7 +512,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                     context,
                     controller: ctrl,
                     recipe: recipe,
-                    initialSlot: _selectedSlot,
+                    initialSlot: _defaultSlot,
                   );
                   if (planned != null && context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -574,49 +585,78 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
           ),
           const SizedBox(height: 16),
 
-          // Servings & Meal Slot Bar
+          // Servings Scaler Bar (intelligently updates all ingredient measurements)
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
                 children: [
-                  const Text(
-                    'Portion & Meal Slot',
-                    style: TextStyle(fontWeight: FontWeight.w800),
+                  const Icon(
+                    Icons.restaurant_menu_rounded,
+                    size: 18,
+                    color: StewPotColors.terracottaDeep,
                   ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: SegmentedButton<double>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(value: 0.5, label: Text('0.5x')),
-                        ButtonSegment(value: 1.0, label: Text('1x')),
-                        ButtonSegment(value: 1.5, label: Text('1.5x')),
-                        ButtonSegment(value: 2.0, label: Text('2x')),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Servings',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
+                        Text(
+                          _targetServings == _baseServings
+                              ? 'Original recipe yield'
+                              : 'Scaled ${_recipeScaleFactor == _recipeScaleFactor.roundToDouble() ? '${_recipeScaleFactor.toInt()}x' : '${_recipeScaleFactor.toStringAsFixed(1)}x'} (was $_baseServings)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: StewPotColors.mutedInk,
+                          ),
+                        ),
                       ],
-                      selected: {_servings},
-                      onSelectionChanged: (s) =>
-                          setState(() => _servings = s.first),
-                      style: const ButtonStyle(
+                    ),
+                  ),
+                  if (_targetServings != _baseServings)
+                    TextButton(
+                      onPressed: () =>
+                          setState(() => _targetServings = _baseServings),
+                      style: TextButton.styleFrom(
                         visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                      ),
+                      child: const Text('Reset'),
+                    ),
+                  IconButton.outlined(
+                    tooltip: 'Decrease servings',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _targetServings > 1
+                        ? () => setState(() => _targetServings--)
+                        : null,
+                    icon: const Icon(Icons.remove, size: 17),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Text(
+                      '$_targetServings',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      for (final slot in MealSlot.values)
-                        ChoiceChip(
-                          label: Text(slot.label),
-                          selected: _selectedSlot == slot,
-                          onSelected: (_) =>
-                              setState(() => _selectedSlot = slot),
-                        ),
-                    ],
+                  IconButton.outlined(
+                    tooltip: 'Increase servings',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _targetServings < 24
+                        ? () => setState(() => _targetServings++)
+                        : null,
+                    icon: const Icon(Icons.add, size: 17),
                   ),
                 ],
               ),
@@ -863,7 +903,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: _quickLog,
+                  onPressed: _openLogMealModal,
                   icon: const Icon(Icons.add_task_rounded, size: 18),
                   label: const Text('Log Meal'),
                 ),
@@ -878,8 +918,9 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                         builder: (_) => CookingModeScreen(
                           controller: widget.controller,
                           recipe: recipe,
-                          mealSlot: _selectedSlot,
-                          servings: _servings,
+                          mealSlot: _defaultSlot,
+                          servings: _targetServings.toDouble(),
+                          scaleFactor: _recipeScaleFactor,
                           appliedSubstitutions: _appliedSubstitutions,
                         ),
                       ),
@@ -911,6 +952,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     final displayKey = appliedSwap?.substituteKey ?? ingredient.ingredientKey;
     final displayName = appliedSwap?.substituteName ?? ingredient.name;
     final inPantry = activePantryKeys.contains(displayKey);
+    final scaledAmount = ingredient.formattedAmountForScale(_recipeScaleFactor);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -936,8 +978,8 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 ),
                 Text(
                   appliedSwap != null
-                      ? '${ingredient.formattedAmount} • replaces ${ingredient.name}'
-                      : '${ingredient.formattedAmount}${ingredient.note.isNotEmpty ? ' • ${ingredient.note}' : ''}',
+                      ? '$scaledAmount • replaces ${ingredient.name}'
+                      : '$scaledAmount${ingredient.note.isNotEmpty ? ' • ${ingredient.note}' : ''}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(

@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../state/stew_pot_controller.dart';
 import '../theme/stew_pot_theme.dart';
 import '../widgets/ingredient_picture.dart';
+import '../widgets/log_meal_sheet.dart';
 
 class CookingModeScreen extends StatefulWidget {
   const CookingModeScreen({
@@ -15,6 +16,7 @@ class CookingModeScreen extends StatefulWidget {
     required this.recipe,
     required this.mealSlot,
     required this.servings,
+    this.scaleFactor = 1.0,
     required this.appliedSubstitutions,
   });
 
@@ -22,6 +24,7 @@ class CookingModeScreen extends StatefulWidget {
   final Recipe recipe;
   final MealSlot mealSlot;
   final double servings;
+  final double scaleFactor;
   final Map<String, SubstitutionOption> appliedSubstitutions;
 
   @override
@@ -93,19 +96,30 @@ class _CookingModeScreenState extends State<CookingModeScreen> {
 
   Future<void> _finishAndLog() async {
     setState(() => _logging = true);
-    final result = await widget.controller.logMeal(
+    final result = await LogMealSheet.show(
+      context,
+      controller: widget.controller,
       recipe: widget.recipe,
-      slot: widget.mealSlot,
-      servings: widget.servings,
+      initialSlot: widget.mealSlot,
       appliedSubstitutions: widget.appliedSubstitutions,
     );
     if (!mounted) return;
     setState(() => _logging = false);
 
+    // If user dismissed sheet without confirming, stay on final step.
+    if (result == null &&
+        !widget.controller.todayMealLogs.any(
+          (e) =>
+              e.recipeId == widget.recipe.id &&
+              DateTime.now().difference(e.loggedAt).inSeconds < 10,
+        )) {
+      return;
+    }
+
     final msg = result == null
-        ? 'Logged ${widget.recipe.title} to ${widget.mealSlot.label}!'
+        ? 'Logged ${widget.recipe.title}!'
         : result.success
-            ? 'Logged & sent nutrition to Health Connect!'
+            ? 'Logged & synced nutrition to Health Connect!'
             : 'Meal logged locally (${result.errorMessage ?? 'Health Connect not synced'}).';
 
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
@@ -113,6 +127,9 @@ class _CookingModeScreenState extends State<CookingModeScreen> {
   }
 
   void _showIngredientsDrawer() {
+    final servingsLabel = widget.servings == widget.servings.roundToDouble()
+        ? widget.servings.toInt().toString()
+        : widget.servings.toStringAsFixed(1);
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: StewPotColors.cream,
@@ -126,7 +143,7 @@ class _CookingModeScreenState extends State<CookingModeScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Ingredients (${widget.servings == widget.servings.roundToDouble() ? widget.servings.toInt() : widget.servings} serving)',
+              'Ingredients ($servingsLabel servings)',
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 12),
@@ -140,6 +157,8 @@ class _CookingModeScreenState extends State<CookingModeScreen> {
                   final swap = widget.appliedSubstitutions[ing.ingredientKey];
                   final displayKey = swap?.substituteKey ?? ing.ingredientKey;
                   final displayName = swap?.substituteName ?? ing.name;
+                  final scaledAmt =
+                      ing.formattedAmountForScale(widget.scaleFactor);
 
                   return Row(
                     children: [
@@ -158,8 +177,8 @@ class _CookingModeScreenState extends State<CookingModeScreen> {
                             ),
                             Text(
                               swap != null
-                                  ? 'Swap for ${ing.name} • ${swap.ratioText}'
-                                  : ing.formattedAmount,
+                                  ? '$scaledAmt • swap for ${ing.name}'
+                                  : scaledAmt,
                               style: const TextStyle(
                                 fontSize: 12.5,
                                 color: StewPotColors.mutedInk,

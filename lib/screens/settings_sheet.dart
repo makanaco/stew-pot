@@ -88,12 +88,16 @@ class _SettingsSheetState extends State<SettingsSheet> {
       builder: (context, _) {
         final ctrl = widget.controller;
         final availability = ctrl.healthAvailability;
-        final hasPerm = ctrl.hasHealthWritePermission;
+        final hasWrite = ctrl.hasHealthWritePermission;
+        final hasRead = ctrl.hasHealthReadPermission;
+        final hasFull = ctrl.hasFullHealthPermissions;
 
         final statusLabel = switch (availability) {
-          HealthConnectAvailability.available => hasPerm
-              ? 'Connected (Write-Only Nutrition)'
-              : 'Available — Permission Needed',
+          HealthConnectAvailability.available => hasFull
+              ? 'Connected (Full Read & Write Nutrition)'
+              : hasWrite
+                  ? 'Connected (Write Only — Grant Read for 2-Way Sync)'
+                  : 'Available — Permission Needed',
           HealthConnectAvailability.updateRequired =>
             'Health Connect Update Required',
           HealthConnectAvailability.unavailable =>
@@ -160,7 +164,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   const Text(
-                                    'Health Connect Integration',
+                                    'Health Connect Food Sync',
                                     style: TextStyle(
                                       fontWeight: FontWeight.w800,
                                       fontSize: 15,
@@ -189,14 +193,14 @@ class _SettingsSheetState extends State<SettingsSheet> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Icon(
-                                Icons.lock_outline_rounded,
+                                Icons.sync_rounded,
                                 size: 18,
                                 color: StewPotColors.sage,
                               ),
                               SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  'Strictly Write-Only: Stew Pot only declares WRITE_NUTRITION to send detailed meal nutrition (calories, macros, fiber, sugar, sodium, vitamins & minerals). It has zero permission to read anything from Health Connect.',
+                                  'Two-Way Nutrition Sync: Stew Pot sends complete meal nutrition (calories, macros, fiber, sugar, fats, sodium, cholesterol, vitamins & minerals), removes deleted meals from Health Connect automatically, and can read food logs back into your daily macro totals.',
                                   style: TextStyle(
                                     fontSize: 12.5,
                                     height: 1.35,
@@ -211,7 +215,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
                         SwitchListTile.adaptive(
                           contentPadding: EdgeInsets.zero,
                           title: const Text(
-                            'Auto-send logged meals to Health Connect',
+                            'Auto-sync logged & deleted meals',
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
@@ -227,7 +231,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
                           children: [
                             if (availability ==
                                     HealthConnectAvailability.available &&
-                                !hasPerm)
+                                !hasFull)
                               FilledButton.icon(
                                 onPressed: _requestingPermission
                                     ? null
@@ -241,12 +245,34 @@ class _SettingsSheetState extends State<SettingsSheet> {
                                               _requestingPermission = false);
                                         }
                                       },
-                                icon: const Icon(Icons.upload_rounded, size: 18),
+                                icon: const Icon(Icons.sync_rounded, size: 18),
                                 label: Text(
                                   _requestingPermission
                                       ? 'Requesting...'
-                                      : 'Grant Write Permission',
+                                      : 'Grant Read & Write Nutrition',
                                 ),
+                              ),
+                            if (availability ==
+                                    HealthConnectAvailability.available &&
+                                hasRead)
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  final imported = await ctrl
+                                      .syncMealsFromHealthConnect(days: 14);
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        imported > 0
+                                            ? 'Synced $imported meal(s) from Health Connect.'
+                                            : 'Meal history is already up to date with Health Connect.',
+                                      ),
+                                    ),
+                                  );
+                                },
+                                icon: const Icon(Icons.download_rounded,
+                                    size: 18),
+                                label: const Text('Pull from Health Connect'),
                               ),
                             if (availability ==
                                     HealthConnectAvailability.available ||

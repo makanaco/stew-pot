@@ -5,9 +5,10 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../models/models.dart';
+import 'tag_normalizer.dart';
 
 /// Platform-agnostic recipe database interface designed for 50,000–100,000+ recipes.
-/// - Android / iOS / Desktop: backed by SQLite + FTS5 full-text search + inverted ingredient index.
+/// - Android / iOS / Desktop: backed by SQLite + FTS5 full-text search + inverted ingredient & tag indexes.
 /// - Web: backed by an indexed in-memory store (ready to swap for IndexedDB/cloud search).
 abstract class RecipeRepository {
   static RecipeRepository createDefault() {
@@ -29,12 +30,33 @@ abstract class RecipeRepository {
   Future<void> upsertRecipesBatch(List<Recipe> recipes);
   Future<void> deleteRecipe(String id);
 
-  /// Paginated FTS5 full-text search with optional meal-slot filter.
+  /// Paginated FTS5 full-text search with optional meal-slot and tag filters.
   Future<List<Recipe>> queryRecipes({
     String query = '',
     MealSlot? slot,
+    String? tag,
     int limit = 40,
     int offset = 0,
+  });
+
+  /// Returns standardized tags sorted by recipe count descending.
+  Future<List<MapEntry<String, int>>> getPopularTags({int limit = 50});
+
+  /// Paginated recipes that use a specific [ingredientKey] (for Pantry ingredient modal).
+  Future<List<Recipe>> getRecipesUsingIngredient({
+    required String ingredientKey,
+    int limit = 20,
+    int offset = 0,
+  });
+
+  /// Uses the inverted `recipe_ingredients` index to fetch recipes containing
+  /// at least one of [ingredientKeys], optionally filtered by text/slot/tag.
+  Future<List<Recipe>> getRecipesContainingAnyIngredients({
+    required Set<String> ingredientKeys,
+    String query = '',
+    MealSlot? slot,
+    String? tag,
+    int limit = 250,
   });
 
   /// Uses the inverted `recipe_ingredients` index to return the highest-overlap
@@ -90,7 +112,7 @@ class SqliteRecipeRepository implements RecipeRepository {
 
     _db = await openDatabase(
       dbPath,
-      version: 3,
+      version: 4,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -114,6 +136,42 @@ class SqliteRecipeRepository implements RecipeRepository {
               payload_json TEXT NOT NULL
             )
           ''');
+        }
+        if (oldVersion < 4) {
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS recipe_tags (
+              recipe_id TEXT NOT NULL,
+              tag TEXT NOT NULL,
+              PRIMARY KEY (recipe_id, tag),
+              FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE
+            )
+          ''');
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_recipe_tags_tag ON recipe_tags(tag)',
+          );
+          // Backfill standardized tags for existing stored recipes
+          final rows = await db.query('recipes', columns: ['id', 'payload_json']);
+          if (rows.isNotEmpty) {
+            final batch = db.batch();
+            for (final row in rows) {
+              try {
+                final recipe = _decodeRecipe(row['payload_json'] as String);
+                final normalized = TagNormalizer.normalizeTags(
+                  recipe.tags,
+                  title: recipe.title,
+                  totalMinutes: recipe.totalMinutes,
+                );
+                for (final tag in normalized) {
+                  batch.insert(
+                    'recipe_tags',
+                    {'recipe_id': recipe.id, 'tag': tag},
+                    conflictAlgorithm: ConflictAlgorithm.replace,
+                  );
+                }
+              } catch (_) {}
+            }
+            await batch.commit(noResult: true);
+          }
         }
       },
       onCreate: (db, version) async {
@@ -163,6 +221,18 @@ class SqliteRecipeRepository implements RecipeRepository {
         ''');
         await db.execute(
           'CREATE INDEX idx_recipe_slots_slot ON recipe_slots(slot)',
+        );
+
+        await db.execute('''
+          CREATE TABLE recipe_tags (
+            recipe_id TEXT NOT NULL,
+            tag TEXT NOT NULL,
+            PRIMARY KEY (recipe_id, tag),
+            FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE
+          )
+        ''');
+        await db.execute(
+          'CREATE INDEX idx_recipe_tags_tag ON recipe_tags(tag)',
         );
 
         await db.execute('''
@@ -302,10 +372,35 @@ class SqliteRecipeRepository implements RecipeRepository {
     if (recipes.isEmpty) return;
     await _requireDb.transaction((txn) async {
       final batch = txn.batch();
-      for (final recipe in recipes) {
+      for (final rawRecipe in recipes) {
+        final normalizedTags = TagNormalizer.normalizeTags(
+          rawRecipe.tags,
+          title: rawRecipe.title,
+          totalMinutes: rawRecipe.totalMinutes,
+        );
+        final recipe = Recipe(
+          id: rawRecipe.id,
+          title: rawRecipe.title,
+          description: rawRecipe.description,
+          mealSlots: rawRecipe.mealSlots,
+          servings: rawRecipe.servings,
+          prepMinutes: rawRecipe.prepMinutes,
+          cookMinutes: rawRecipe.cookMinutes,
+          ingredients: rawRecipe.ingredients,
+          requiredEquipmentIds: rawRecipe.requiredEquipmentIds,
+          steps: rawRecipe.steps,
+          nutritionPerServing: rawRecipe.nutritionPerServing,
+          sourceName: rawRecipe.sourceName,
+          sourceUrl: rawRecipe.sourceUrl,
+          imageUrl: rawRecipe.imageUrl,
+          tags: normalizedTags,
+          isUserCreated: rawRecipe.isUserCreated,
+          createdAt: rawRecipe.createdAt,
+        );
+
         final ingredientsText =
             recipe.ingredients.map((i) => i.name).join(' ');
-        final tagsText = recipe.tags.join(' ');
+        final tagsText = normalizedTags.join(' ');
         final searchBlob =
             '${recipe.title} ${recipe.description} $tagsText $ingredientsText ${recipe.sourceName}'
                 .toLowerCase();
@@ -364,6 +459,19 @@ class SqliteRecipeRepository implements RecipeRepository {
           );
         }
 
+        batch.delete(
+          'recipe_tags',
+          where: 'recipe_id = ?',
+          whereArgs: [recipe.id],
+        );
+        for (final tag in normalizedTags.toSet()) {
+          batch.insert(
+            'recipe_tags',
+            {'recipe_id': recipe.id, 'tag': tag},
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+
         if (_ftsEnabled) {
           batch.delete(
             'recipes_fts',
@@ -402,10 +510,13 @@ class SqliteRecipeRepository implements RecipeRepository {
   Future<List<Recipe>> queryRecipes({
     String query = '',
     MealSlot? slot,
+    String? tag,
     int limit = 40,
     int offset = 0,
   }) async {
     final trimmed = query.trim();
+    final cleanTag = tag?.trim();
+    final hasTag = cleanTag != null && cleanTag.isNotEmpty;
 
     // Fast FTS5 prefix search path
     if (trimmed.isNotEmpty && _ftsEnabled) {
@@ -415,17 +526,22 @@ class SqliteRecipeRepository implements RecipeRepository {
           final slotJoin = slot != null
               ? 'INNER JOIN recipe_slots s ON s.recipe_id = r.id AND s.slot = ?'
               : '';
+          final tagJoin = hasTag
+              ? 'INNER JOIN recipe_tags t ON t.recipe_id = r.id AND t.tag = ?'
+              : '';
 
           final rows = await _requireDb.rawQuery('''
             SELECT r.payload_json
             FROM recipes_fts f
             INNER JOIN recipes r ON r.id = f.recipe_id
             $slotJoin
+            $tagJoin
             WHERE recipes_fts MATCH ?
             ORDER BY bm25(recipes_fts), r.is_user_created DESC, r.created_at DESC
             LIMIT ? OFFSET ?
           ''', [
             if (slot != null) slot.wireName,
+            if (hasTag) cleanTag,
             ftsExpr,
             limit,
             offset,
@@ -449,6 +565,13 @@ class SqliteRecipeRepository implements RecipeRepository {
       args.add(slot.wireName);
     }
 
+    String tagJoin = '';
+    if (hasTag) {
+      tagJoin = 'INNER JOIN recipe_tags t ON t.recipe_id = r.id';
+      whereClauses.add('t.tag = ?');
+      args.add(cleanTag);
+    }
+
     if (trimmed.isNotEmpty) {
       whereClauses.add('r.search_blob LIKE ?');
       args.add('%${trimmed.toLowerCase()}%');
@@ -462,9 +585,112 @@ class SqliteRecipeRepository implements RecipeRepository {
       SELECT r.payload_json
       FROM recipes r
       $slotJoin
+      $tagJoin
       $whereSql
       ORDER BY r.is_user_created DESC, r.created_at DESC, r.title ASC
       LIMIT ? OFFSET ?
+    ''', args);
+
+    return rows.map((r) => _decodeRecipe(r['payload_json'] as String)).toList();
+  }
+
+  @override
+  Future<List<MapEntry<String, int>>> getPopularTags({int limit = 50}) async {
+    final rows = await _requireDb.rawQuery('''
+      SELECT tag, COUNT(*) AS recipe_count
+      FROM recipe_tags
+      GROUP BY tag
+      ORDER BY recipe_count DESC, tag ASC
+      LIMIT ?
+    ''', [limit]);
+    return rows
+        .map(
+          (row) => MapEntry(
+            row['tag'] as String,
+            (row['recipe_count'] as num).toInt(),
+          ),
+        )
+        .toList();
+  }
+
+  @override
+  Future<List<Recipe>> getRecipesUsingIngredient({
+    required String ingredientKey,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    final cleanKey = ingredientKey.trim().toLowerCase();
+    if (cleanKey.isEmpty) return [];
+
+    final rows = await _requireDb.rawQuery('''
+      SELECT r.payload_json
+      FROM recipes r
+      INNER JOIN recipe_ingredients ri
+        ON ri.recipe_id = r.id AND ri.ingredient_key = ?
+      ORDER BY ri.optional ASC, r.is_user_created DESC, r.created_at DESC, r.title ASC
+      LIMIT ? OFFSET ?
+    ''', [cleanKey, limit, offset]);
+
+    return rows.map((r) => _decodeRecipe(r['payload_json'] as String)).toList();
+  }
+
+  @override
+  Future<List<Recipe>> getRecipesContainingAnyIngredients({
+    required Set<String> ingredientKeys,
+    String query = '',
+    MealSlot? slot,
+    String? tag,
+    int limit = 250,
+  }) async {
+    if (ingredientKeys.isEmpty) return [];
+    final keys = ingredientKeys.take(250).toList();
+    final placeholders = List.filled(keys.length, '?').join(',');
+    final trimmed = query.trim().toLowerCase();
+    final cleanTag = tag?.trim();
+    final hasTag = cleanTag != null && cleanTag.isNotEmpty;
+
+    final whereClauses = <String>[];
+    final args = <Object?>[...keys];
+
+    String slotJoin = '';
+    if (slot != null) {
+      slotJoin = 'INNER JOIN recipe_slots s ON s.recipe_id = r.id';
+      whereClauses.add('s.slot = ?');
+      args.add(slot.wireName);
+    }
+
+    String tagJoin = '';
+    if (hasTag) {
+      tagJoin = 'INNER JOIN recipe_tags t ON t.recipe_id = r.id';
+      whereClauses.add('t.tag = ?');
+      args.add(cleanTag);
+    }
+
+    if (trimmed.isNotEmpty) {
+      whereClauses.add('r.search_blob LIKE ?');
+      args.add('%$trimmed%');
+    }
+
+    final whereSql =
+        whereClauses.isEmpty ? '' : 'WHERE ${whereClauses.join(' AND ')}';
+    args.add(limit);
+
+    final rows = await _requireDb.rawQuery('''
+      SELECT r.payload_json, m.match_count, m.total_req
+      FROM recipes r
+      INNER JOIN (
+        SELECT recipe_id,
+               SUM(CASE WHEN ingredient_key IN ($placeholders) THEN 1 ELSE 0 END) AS match_count,
+               SUM(CASE WHEN optional = 0 THEN 1 ELSE 0 END) AS total_req
+        FROM recipe_ingredients
+        GROUP BY recipe_id
+        HAVING match_count > 0
+      ) m ON m.recipe_id = r.id
+      $slotJoin
+      $tagJoin
+      $whereSql
+      ORDER BY (m.total_req - m.match_count) ASC, m.match_count DESC, r.title ASC
+      LIMIT ?
     ''', args);
 
     return rows.map((r) => _decodeRecipe(r['payload_json'] as String)).toList();
@@ -648,15 +874,42 @@ class InMemoryRecipeRepository implements RecipeRepository {
     };
   }
 
+  Recipe _withNormalizedTags(Recipe raw) {
+    final normalized = TagNormalizer.normalizeTags(
+      raw.tags,
+      title: raw.title,
+      totalMinutes: raw.totalMinutes,
+    );
+    return Recipe(
+      id: raw.id,
+      title: raw.title,
+      description: raw.description,
+      mealSlots: raw.mealSlots,
+      servings: raw.servings,
+      prepMinutes: raw.prepMinutes,
+      cookMinutes: raw.cookMinutes,
+      ingredients: raw.ingredients,
+      requiredEquipmentIds: raw.requiredEquipmentIds,
+      steps: raw.steps,
+      nutritionPerServing: raw.nutritionPerServing,
+      sourceName: raw.sourceName,
+      sourceUrl: raw.sourceUrl,
+      imageUrl: raw.imageUrl,
+      tags: normalized,
+      isUserCreated: raw.isUserCreated,
+      createdAt: raw.createdAt,
+    );
+  }
+
   @override
   Future<void> upsertRecipe(Recipe recipe) async {
-    _recipes[recipe.id] = recipe;
+    _recipes[recipe.id] = _withNormalizedTags(recipe);
   }
 
   @override
   Future<void> upsertRecipesBatch(List<Recipe> recipes) async {
     for (final r in recipes) {
-      _recipes[r.id] = r;
+      _recipes[r.id] = _withNormalizedTags(r);
     }
   }
 
@@ -669,12 +922,16 @@ class InMemoryRecipeRepository implements RecipeRepository {
   Future<List<Recipe>> queryRecipes({
     String query = '',
     MealSlot? slot,
+    String? tag,
     int limit = 40,
     int offset = 0,
   }) async {
     final q = query.trim().toLowerCase();
+    final cleanTag = tag?.trim();
+    final hasTag = cleanTag != null && cleanTag.isNotEmpty;
     final matches = _recipes.values.where((r) {
       if (slot != null && !r.mealSlots.contains(slot)) return false;
+      if (hasTag && !r.tags.contains(cleanTag)) return false;
       if (q.isNotEmpty) {
         final hitTitle = r.title.toLowerCase().contains(q);
         final hitIng =
@@ -696,6 +953,83 @@ class InMemoryRecipeRepository implements RecipeRepository {
     if (offset >= matches.length) return [];
     final end = (offset + limit).clamp(0, matches.length);
     return matches.sublist(offset, end);
+  }
+
+  @override
+  Future<List<MapEntry<String, int>>> getPopularTags({int limit = 50}) async {
+    final counts = <String, int>{};
+    for (final r in _recipes.values) {
+      for (final t in r.tags.toSet()) {
+        counts[t] = (counts[t] ?? 0) + 1;
+      }
+    }
+    final sorted = counts.entries.toList()
+      ..sort((a, b) {
+        final cmp = b.value.compareTo(a.value);
+        return cmp != 0 ? cmp : a.key.compareTo(b.key);
+      });
+    return sorted.take(limit).toList();
+  }
+
+  @override
+  Future<List<Recipe>> getRecipesUsingIngredient({
+    required String ingredientKey,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    final cleanKey = ingredientKey.trim().toLowerCase();
+    if (cleanKey.isEmpty) return [];
+    final matches = _recipes.values
+        .where((r) => r.ingredients.any((i) => i.ingredientKey == cleanKey))
+        .toList()
+      ..sort((a, b) {
+        if (a.isUserCreated != b.isUserCreated) {
+          return a.isUserCreated ? -1 : 1;
+        }
+        return a.title.compareTo(b.title);
+      });
+    if (offset >= matches.length) return [];
+    final end = (offset + limit).clamp(0, matches.length);
+    return matches.sublist(offset, end);
+  }
+
+  @override
+  Future<List<Recipe>> getRecipesContainingAnyIngredients({
+    required Set<String> ingredientKeys,
+    String query = '',
+    MealSlot? slot,
+    String? tag,
+    int limit = 250,
+  }) async {
+    if (ingredientKeys.isEmpty) return [];
+    final q = query.trim().toLowerCase();
+    final cleanTag = tag?.trim();
+    final hasTag = cleanTag != null && cleanTag.isNotEmpty;
+
+    final matches = _recipes.values.where((r) {
+      if (!r.ingredients.any((i) => ingredientKeys.contains(i.ingredientKey))) {
+        return false;
+      }
+      if (slot != null && !r.mealSlots.contains(slot)) return false;
+      if (hasTag && !r.tags.contains(cleanTag)) return false;
+      if (q.isNotEmpty) {
+        final hitTitle = r.title.toLowerCase().contains(q);
+        final hitIng =
+            r.ingredients.any((i) => i.name.toLowerCase().contains(q));
+        final hitTag = r.tags.any((t) => t.toLowerCase().contains(q));
+        final hitSrc = r.sourceName.toLowerCase().contains(q);
+        if (!hitTitle && !hitIng && !hitTag && !hitSrc) return false;
+      }
+      return true;
+    }).toList()
+      ..sort((a, b) {
+        int missing(Recipe r) => r.ingredients
+            .where((i) => !i.optional && !ingredientKeys.contains(i.ingredientKey))
+            .length;
+        final cmp = missing(a).compareTo(missing(b));
+        return cmp != 0 ? cmp : a.title.compareTo(b.title);
+      });
+    return matches.take(limit).toList();
   }
 
   @override

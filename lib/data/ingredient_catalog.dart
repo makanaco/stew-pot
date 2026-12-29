@@ -1,5 +1,6 @@
 import '../models/models.dart';
 import '../services/smart_ingredient_service.dart';
+import 'ingredient_catalog_expanded_500.dart';
 import 'ingredient_catalog_extended.dart';
 
 /// Compact helper for USDA FoodData Central per-100g nutrition records.
@@ -1445,6 +1446,7 @@ class IngredientCatalog {
     final builtInKeys = {
       for (final p in _baseItems) p.key,
       for (final p in extendedIngredientCatalogItems) p.key,
+      for (final p in expanded500IngredientCatalogItems) p.key,
     };
     for (final profile in profiles) {
       if (!builtInKeys.contains(profile.key)) {
@@ -1462,6 +1464,9 @@ class IngredientCatalog {
       merged[p.key] = p;
     }
     for (final p in extendedIngredientCatalogItems) {
+      merged.putIfAbsent(p.key, () => p);
+    }
+    for (final p in expanded500IngredientCatalogItems) {
       merged.putIfAbsent(p.key, () => p);
     }
     for (final entry in _dynamicByKey.entries) {
@@ -1498,8 +1503,23 @@ class IngredientCatalog {
 
   static IngredientProfile? findByKey(String key) => byKey[key];
 
+  static String _singularizeToken(String token) {
+    if (token.length <= 3) return token;
+    if (token.endsWith('ies')) {
+      return '${token.substring(0, token.length - 3)}y';
+    }
+    if (token.endsWith('oes') || token.endsWith('ses') || token.endsWith('ches')) {
+      return token.substring(0, token.length - 2);
+    }
+    if (token.endsWith('s') && !token.endsWith('ss')) {
+      return token.substring(0, token.length - 1);
+    }
+    return token;
+  }
+
   /// Resolves free-form ingredient names (e.g. from web Schema.org recipes or user input)
-  /// to a canonical ingredient key for visual illustrations, categories, and smart swaps.
+  /// aggressively into the 500+ canonical ingredient catalog so single-recipe-specific
+  /// ingredients are avoided whenever a standard match exists.
   static String matchIngredientKey(String rawName) {
     final direct = rawName.toLowerCase().trim();
     if (byKey.containsKey(direct)) return direct;
@@ -1528,18 +1548,18 @@ class IngredientCatalog {
       }
     }
 
-    // 3. Singular/plural tolerant substring match (e.g., "courgettes", "tomatoes", "berries")
-    final singular = cleaned.endsWith('ies')
-        ? '${cleaned.substring(0, cleaned.length - 3)}y'
-        : cleaned.endsWith('es')
-            ? cleaned.substring(0, cleaned.length - 2)
-            : cleaned.endsWith('s')
-                ? cleaned.substring(0, cleaned.length - 1)
-                : cleaned;
-    if (singular != cleaned && singular.length >= 3) {
-      final paddedSingular = ' $singular ';
+    // 3. Singular/plural tolerant phrase match (e.g., "courgettes", "tomatoes", "berries")
+    final singularWords = cleaned
+        .split(' ')
+        .where((w) => w.isNotEmpty)
+        .map(_singularizeToken)
+        .join(' ');
+    if (singularWords != cleaned && singularWords.length >= 3) {
+      final paddedSingular = ' $singularWords ';
       for (final entry in _phraseIndex) {
-        if (entry.key == singular || paddedSingular.contains(' ${entry.key} ')) {
+        if (entry.key == singularWords ||
+            (entry.key.length >= 3 &&
+                paddedSingular.contains(' ${entry.key} '))) {
           return entry.value;
         }
       }
@@ -1551,6 +1571,41 @@ class IngredientCatalog {
           (cleaned.contains(entry.key) || direct.contains(entry.key))) {
         return entry.value;
       }
+    }
+
+    // 5. Head-noun & token-overlap canonical matcher against the 500+ library:
+    // Matches phrases like "aged sharp white Vermont cheddar" -> "cheddar",
+    // "heirloom beefsteak tomato" -> "tomato", "pure dark amber maple syrup" -> "maple_syrup".
+    final queryTokens = singularWords
+        .split(RegExp(r'[^a-z0-9]+'))
+        .where((t) => t.length >= 3)
+        .toList();
+    if (queryTokens.isNotEmpty) {
+      final headNoun = queryTokens.last;
+      final querySet = queryTokens.toSet();
+      String? bestKey;
+      double bestScore = 0;
+
+      for (final profile in items) {
+        final keyTokens = profile.key
+            .split('_')
+            .where((t) => t.length >= 3)
+            .map(_singularizeToken)
+            .toSet();
+        if (keyTokens.isEmpty) continue;
+        final overlap = querySet.intersection(keyTokens).length;
+        if (overlap == 0) continue;
+
+        final headMatches = keyTokens.contains(headNoun) ? 1.5 : 0.0;
+        final coverage = overlap / keyTokens.length;
+        final score = overlap + coverage + headMatches;
+        if (score > bestScore &&
+            (overlap >= 2 || (headMatches > 0 && coverage >= 1.0))) {
+          bestScore = score;
+          bestKey = profile.key;
+        }
+      }
+      if (bestKey != null) return bestKey;
     }
 
     return slug.isNotEmpty

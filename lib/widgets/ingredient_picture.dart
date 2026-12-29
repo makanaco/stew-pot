@@ -633,18 +633,180 @@ class _IngredientVectorPainter extends CustomPainter {
         _drawSpiceJar(canvas, w, h, cx, IngredientPicture.spiceColorForKey(ingredientKey));
 
       default:
-        // Smart category-specific vector icon for ANY newly discovered ingredient!
-        if (category == IngredientCategory.spice) {
-          _drawSpiceJar(
-            canvas,
-            w,
-            h,
-            cx,
-            IngredientPicture.spiceColorForKey(ingredientKey),
-          );
-        } else {
-          _drawCategoryFallback(canvas, w, h, cx, cy, category);
-        }
+        _drawSmartPatternOrFallback(canvas, w, h, cx, cy, ingredientKey, category);
+    }
+  }
+
+  void _drawSmartPatternOrFallback(
+    Canvas canvas,
+    double w,
+    double h,
+    double cx,
+    double cy,
+    String key,
+    IngredientCategory cat,
+  ) {
+    if (cat == IngredientCategory.spice ||
+        key.contains('salt') ||
+        key.contains('spice') ||
+        key.contains('seasoning') ||
+        key.contains('peppercorn') ||
+        key.contains('paprika') ||
+        key.contains('dried_')) {
+      _drawSpiceJar(canvas, w, h, cx, IngredientPicture.spiceColorForKey(key));
+      return;
+    }
+    if (key.contains('mushroom') || key.contains('porcini')) {
+      _drawMushroom(canvas, w, h, cx);
+    } else if (key.contains('cheese') ||
+        key.contains('burrata') ||
+        key.contains('provolone') ||
+        key.contains('gouda') ||
+        key.contains('fontina') ||
+        key.contains('jack') ||
+        key.contains('manchego') ||
+        key.contains('paneer') ||
+        key.contains('oaxaca') ||
+        key.contains('ricotta')) {
+      _drawCheese(
+        canvas,
+        w,
+        h,
+        key.contains('burrata') || key.contains('paneer') || key.contains('ricotta'),
+      );
+    } else if (key.contains('milk') || key.contains('cream') || key.contains('labneh')) {
+      if (key.contains('labneh') || key.contains('neufchatel')) {
+        _drawBowlDairy(canvas, w, h, cx);
+      } else {
+        _drawCarton(canvas, w, h, const Color(0xFF5D9BD1));
+      }
+    } else if (key.contains('butter') && !key.contains('nut') && !key.contains('cashew') && !key.contains('seed') && !key.contains('apple')) {
+      _drawButter(canvas, w, h);
+    } else if (key.contains('oil') ||
+        key.contains('vinegar') ||
+        key.contains('wine') ||
+        key.contains('sherry') ||
+        key.contains('brandy') ||
+        key.contains('beer') ||
+        key.contains('glaze') ||
+        key.contains('sauce') ||
+        key.contains('dressing') ||
+        key.contains('smoke') ||
+        key.contains('brine') ||
+        key.contains('water')) {
+      _drawBottle(canvas, w, h, cx, key);
+    } else if (key.contains('paste') ||
+        key.contains('butter') ||
+        key.contains('chutney') ||
+        key.contains('kimchi') ||
+        key.contains('sauerkraut') ||
+        key.contains('agave') ||
+        key.contains('molasses') ||
+        key.contains('sambal') ||
+        key.contains('chimichurri') ||
+        key.contains('applesauce')) {
+      _drawJar(canvas, w, h, cx, key);
+    } else if (key.contains('broth') ||
+        key.contains('stock') ||
+        key.contains('juice') ||
+        key.contains('cider') ||
+        key.contains('tea') ||
+        key.contains('soup')) {
+      _drawBrothPot(canvas, w, h, cx, key);
+    } else if (key.contains('bean') ||
+        key.contains('lentil') ||
+        key.contains('pea')) {
+      _drawBeans(canvas, w, h, const Color(0xFFD16638));
+    } else if (key.contains('nut') || key.contains('seed') || key.contains('hemp')) {
+      _drawNutsSeeds(canvas, w, h, key);
+    } else if (key.contains('bread') ||
+        key.contains('brioche') ||
+        key.contains('muffin') ||
+        key.contains('naan') ||
+        key.contains('tortilla') ||
+        key.contains('pastry') ||
+        key.contains('wrapper') ||
+        key.contains('crouton') ||
+        key.contains('cracker')) {
+      _drawBread(canvas, w, h, cx, key.contains('tortilla') || key.contains('naan'));
+    } else if (key.contains('chocolate') || key.contains('cacao') || key.contains('espresso')) {
+      _drawChocolate(canvas, w, h);
+    } else if (key.contains('flour') ||
+        key.contains('starch') ||
+        key.contains('sugar') ||
+        key.contains('rice') ||
+        key.contains('oat') ||
+        key.contains('barley') ||
+        key.contains('bulgur') ||
+        key.contains('buckwheat') ||
+        key.contains('spaghetti') ||
+        key.contains('penne') ||
+        key.contains('lasagna') ||
+        key.contains('ravioli') ||
+        key.contains('noodle') ||
+        key.contains('wakame') ||
+        key.contains('tartar')) {
+      _drawGrainBowl(canvas, w, h, cx, key);
+    } else if (key.contains('salmon') ||
+        key.contains('trout') ||
+        key.contains('mackerel') ||
+        key.contains('bass') ||
+        key.contains('snapper') ||
+        key.contains('catfish') ||
+        key.contains('flounder') ||
+        key.contains('swordfish')) {
+      _drawFish(canvas, w, h, cx, cy, const Color(0xFFE8ECEE));
+    } else if (key.contains('lobster') ||
+        key.contains('clam') ||
+        key.contains('oyster') ||
+        key.contains('crawfish') ||
+        key.contains('octopus')) {
+      _drawShrimp(canvas, w, h, cx, cy);
+    } else if (cat == IngredientCategory.protein) {
+      _drawProteinCut(
+        canvas,
+        w,
+        h,
+        cx,
+        cy,
+        key.contains('beef') ||
+            key.contains('steak') ||
+            key.contains('rib') ||
+            key.contains('brisket') ||
+            key.contains('bison') ||
+            key.contains('bacon') ||
+            key.contains('sausage'),
+      );
+    } else if (key.contains('lettuce') ||
+        key.contains('chard') ||
+        key.contains('green') ||
+        key.contains('cabbage') ||
+        key.contains('radicchio') ||
+        key.contains('basil') ||
+        key.contains('thyme') ||
+        key.contains('oregano') ||
+        key.contains('tarragon') ||
+        key.contains('leaves') ||
+        key.contains('sea_beans')) {
+      _drawLeafyGreen(canvas, w, h, false);
+    } else if (key.contains('broccolini')) {
+      _drawBroccoli(canvas, w, h, cx, const Color(0xFF337A42));
+    } else if (key.contains('pepper') || key.contains('chili')) {
+      _drawBellPepper(canvas, w, h, cx, const Color(0xFFE04C38));
+    } else if (key.contains('tomato') || key.contains('tomatillo')) {
+      _drawTomato(canvas, w, h, cx, cy);
+    } else if (key.contains('squash') || key.contains('taro') || key.contains('turnip') || key.contains('kohlrabi')) {
+      _drawSweetPotato(canvas, w, h, cx, cy, const Color(0xFFCA6231));
+    } else if (key.contains('onion') || key.contains('garlic') || key.contains('galangal') || key.contains('horseradish')) {
+      _drawOnion(canvas, w, h, cx, cy, const Color(0xFFD99A4E));
+    } else if (key.contains('orange') || key.contains('lemon') || key.contains('lime') || key.contains('kumquat')) {
+      _drawCitrus(canvas, w, h, cx, cy, const Color(0xFFEF8B24));
+    } else if (key.contains('berr') || key.contains('prune') || key.contains('fig')) {
+      _drawBerries(canvas, w, h, const Color(0xFF7B3F6E));
+    } else if (cat == IngredientCategory.fruit) {
+      _drawApple(canvas, w, h, cx, cy, const Color(0xFFF29B67));
+    } else {
+      _drawCategoryFallback(canvas, w, h, cx, cy, cat);
     }
   }
 

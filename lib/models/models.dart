@@ -435,11 +435,100 @@ class RecipeIngredient {
   final String note;
   final bool optional;
 
-  String get formattedAmount {
-    final qtyText = quantity == quantity.roundToDouble()
-        ? quantity.toInt().toString()
-        : quantity.toStringAsFixed(1);
-    return unit.isEmpty ? qtyText : '$qtyText $unit';
+  String get formattedAmount => formattedAmountForScale(1.0);
+
+  /// Intelligently scales ingredient measurements using kitchen-friendly fractions
+  /// (`1/4`, `1/3`, `1/2`, `2/3`, `3/4`, `1 1/2`) and clean singular/plural units.
+  String formattedAmountForScale(double scale) {
+    final scaled = quantity * scale;
+    if (scaled <= 0) return unit;
+
+    final qtyText = _formatKitchenQuantity(scaled);
+    if (unit.isEmpty) return qtyText;
+    final formattedUnit = _pluralizeKitchenUnit(unit, scaled);
+    return '$qtyText $formattedUnit';
+  }
+
+  static String _formatKitchenQuantity(double value) {
+    final whole = value.floor();
+    final frac = value - whole;
+
+    // Snap close to standard kitchen fractions
+    const fractions = [
+      (0.0, ''),
+      (0.125, '1/8'),
+      (0.25, '1/4'),
+      (1 / 3, '1/3'),
+      (0.5, '1/2'),
+      (2 / 3, '2/3'),
+      (0.75, '3/4'),
+      (1.0, 'WHOLE'),
+    ];
+
+    String? bestFrac;
+    double bestDiff = 0.045;
+    for (final (target, label) in fractions) {
+      final diff = (frac - target).abs();
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestFrac = label;
+      }
+    }
+
+    if (bestFrac != null) {
+      if (bestFrac == 'WHOLE') return '${whole + 1}';
+      if (bestFrac.isEmpty) return whole == 0 ? '1/8' : '$whole';
+      return whole == 0 ? bestFrac : '$whole $bestFrac';
+    }
+
+    final rounded = (value * 10).round() / 10.0;
+    return rounded == rounded.roundToDouble()
+        ? rounded.toInt().toString()
+        : rounded.toStringAsFixed(1);
+  }
+
+  static String _pluralizeKitchenUnit(String rawUnit, double qty) {
+    final trimmed = rawUnit.trim();
+    final lower = trimmed.toLowerCase();
+    final plural = qty > 1.001;
+    const countable = {
+      'cup': 'cups',
+      'cups': 'cups',
+      'clove': 'cloves',
+      'cloves': 'cloves',
+      'slice': 'slices',
+      'slices': 'slices',
+      'can': 'cans',
+      'cans': 'cans',
+      'stalk': 'stalks',
+      'stalks': 'stalks',
+      'sprig': 'sprigs',
+      'sprigs': 'sprigs',
+      'leaf': 'leaves',
+      'leaves': 'leaves',
+      'fillet': 'fillets',
+      'fillets': 'fillets',
+      'sheet': 'sheets',
+      'sheets': 'sheets',
+    };
+    const singularOf = {
+      'cups': 'cup',
+      'cloves': 'clove',
+      'slices': 'slice',
+      'cans': 'can',
+      'stalks': 'stalk',
+      'sprigs': 'sprig',
+      'leaves': 'leaf',
+      'fillets': 'fillet',
+      'sheets': 'sheet',
+    };
+    if (plural && countable.containsKey(lower)) {
+      return countable[lower]!;
+    }
+    if (!plural && singularOf.containsKey(lower)) {
+      return singularOf[lower]!;
+    }
+    return trimmed;
   }
 
   Map<String, dynamic> toJson() => {

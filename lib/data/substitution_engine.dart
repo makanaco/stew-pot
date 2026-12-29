@@ -978,13 +978,346 @@ class SubstitutionEngine {
     ],
   };
 
-  /// Returns ranked substitution options for [ingredientKey], putting options
-  /// currently available in the user's non-expired pantry (and expiring soon!) first.
-  /// Computes macro deltas strictly at substitution time from rules or IngredientCatalog.
+  /// Culinary cooking-role clusters ordered by proximity so virtually every
+  /// ingredient in the 534-item library surfaces 1–5 practical cooking swaps,
+  /// ranked strictly from most similar at the top to least similar at the bottom.
+  static const List<({String ratio, String note, List<String> members})>
+      _culinaryClusters = [
+    // --- Dairy & Cheeses ---
+    (
+      ratio: '1:1 swap',
+      note: 'Similar melting cheese role for sauces, bakes, and sandwiches.',
+      members: [
+        'cheddar', 'colby_jack', 'monterey_jack', 'gouda', 'gruyere',
+        'swiss_cheese', 'fontina', 'provolone', 'pepper_jack', 'mozzarella',
+        'oaxaca_cheese', 'american_cheese',
+      ],
+    ),
+    (
+      ratio: '1:1 crumbled',
+      note: 'Tangy, crumbly finishing cheese for salads, bowls, and pastas.',
+      members: ['feta', 'goat_cheese', 'queso_fresco', 'ricotta_salata', 'blue_cheese', 'halloumi', 'paneer'],
+    ),
+    (
+      ratio: '1:1 finely grated',
+      note: 'Aged savory grating cheese for pastas, risottos, and dressings.',
+      members: ['parmesan', 'pecorino', 'manchego', 'gruyere', 'cheddar'],
+    ),
+    (
+      ratio: '1:1 creamy swap',
+      note: 'Rich cultured dairy for dips, soups, sauces, and toppings.',
+      members: ['sour_cream', 'creme_fraiche', 'greek_yogurt', 'labneh', 'kefir', 'cottage_cheese', 'ricotta', 'cream_cheese', 'mascarpone', 'neufchatel', 'burrata'],
+    ),
+    (
+      ratio: '1:1 liquid swap',
+      note: 'Interchangeable milk or cream base for baking, oats, and sauces.',
+      members: ['milk', 'whole_milk', 'goat_milk', 'half_and_half', 'heavy_cream', 'buttermilk', 'evaporated_milk', 'oat_milk', 'soy_milk', 'almond_milk', 'rice_milk', 'coconut_milk', 'coconut_cream', 'cashew_cream'],
+    ),
+
+    // --- Fats & Oils ---
+    (
+      ratio: '1:1 swap',
+      note: 'Everyday cooking fat with compatible sauté, roast, or baking role.',
+      members: ['olive_oil', 'avocado_oil', 'grapeseed_oil', 'vegetable_oil', 'peanut_oil', 'butter', 'ghee', 'vegan_butter', 'coconut_oil', 'duck_fat'],
+    ),
+    (
+      ratio: '1:1 finishing drizzle',
+      note: 'Aromatic finishing oil for dressings, bowls, and stir-fries.',
+      members: ['sesame_oil', 'walnut_oil', 'olive_oil', 'avocado_oil'],
+    ),
+
+    // --- Proteins (Poultry, Meats, Seafood, Plant) ---
+    (
+      ratio: '1:1 swap',
+      note: 'Similar poultry cooking cut for roasting, pan-searing, or stewing.',
+      members: ['chicken_breast', 'chicken_tenders', 'turkey_breast', 'chicken_thigh', 'chicken_drumsticks', 'cornish_hen', 'duck_breast', 'pork_tenderloin'],
+    ),
+    (
+      ratio: '1:1 ground protein',
+      note: 'Interchangeable ground meat or plant protein for tacos, sauces, and skillets.',
+      members: ['ground_beef', 'bison', 'ground_turkey', 'ground_chicken', 'ground_pork', 'ground_veal', 'lamb', 'tvp', 'lentils'],
+    ),
+    (
+      ratio: '1:1 searing cut',
+      note: 'High-heat searing or grilling steak cut.',
+      members: ['sirloin_steak', 'ribeye_steak', 'flank_steak', 'beef_tenderloin', 'pork_chop', 'lamb'],
+    ),
+    (
+      ratio: '1:1 braising cut',
+      note: 'Slow-braising meat ideal for stews, roasts, and pulled dishes.',
+      members: ['beef_chuck', 'beef_brisket', 'pork_shoulder', 'pork_belly', 'lamb', 'chicken_thigh'],
+    ),
+    (
+      ratio: '1:1 savory pork/sausage',
+      note: 'Savory cured or seasoned protein for pastas, scrambles, and soups.',
+      members: ['bacon', 'turkey_bacon', 'canadian_bacon', 'prosciutto', 'italian_sausage', 'breakfast_sausage', 'chorizo', 'andouille_sausage', 'bratwurst', 'pepperoni', 'corned_beef', 'deli_roast_beef'],
+    ),
+    (
+      ratio: '1:1 fillet swap',
+      note: 'Flaky white fish fillet with similar bake, pan-sear, or taco cook time.',
+      members: ['cod', 'halibut', 'sea_bass', 'red_snapper', 'tilapia', 'catfish', 'flounder', 'swordfish'],
+    ),
+    (
+      ratio: '1:1 oily fish swap',
+      note: 'Rich omega-3 fish for roasting, bowls, or salads.',
+      members: ['salmon', 'trout', 'mackerel', 'smoked_salmon', 'canned_salmon', 'tuna', 'sardines'],
+    ),
+    (
+      ratio: '1:1 seafood swap',
+      note: 'Quick-cooking shellfish for pastas, curries, and sautés.',
+      members: ['shrimp', 'prawn', 'scallops', 'lobster', 'crab', 'crawfish', 'clams', 'mussels', 'calamari', 'oysters', 'octopus'],
+    ),
+    (
+      ratio: '1:1 plant protein',
+      note: 'Hearty plant-based protein for stir-fries, bowls, and curries.',
+      members: ['tofu', 'tempeh', 'seitan', 'edamame', 'tvp', 'chickpeas', 'lentils', 'paneer'],
+    ),
+
+    // --- Leafy Greens & Herbs ---
+    (
+      ratio: '1:1 swap',
+      note: 'Tender cooking green that wilts cleanly into soups, pastas, and sautés.',
+      members: ['spinach', 'swiss_chard', 'kale', 'bok_choy', 'collard_greens', 'arugula'],
+    ),
+    (
+      ratio: '1:1 salad base',
+      note: 'Crisp fresh salad green with similar raw crunch.',
+      members: ['romaine_lettuce', 'butter_lettuce', 'iceberg_lettuce', 'arugula', 'radicchio', 'spinach', 'microgreens'],
+    ),
+    (
+      ratio: '1:1 fresh herb',
+      note: 'Bright tender culinary herb for garnishing, dressings, and sauces.',
+      members: ['parsley', 'cilantro', 'fresh_basil', 'thai_basil', 'fresh_mint', 'fresh_dill', 'fresh_tarragon', 'chives'],
+    ),
+    (
+      ratio: '1:1 woody herb',
+      note: 'Aromatic woody herb for roasting, braising, and pan sauces.',
+      members: ['fresh_thyme', 'fresh_rosemary', 'fresh_oregano', 'fresh_sage', 'thyme', 'oregano', 'dried_rosemary', 'dried_sage'],
+    ),
+
+    // --- Vegetables ---
+    (
+      ratio: '1:1 aromatic base',
+      note: 'Savory allium base for sautés, stocks, and dressings.',
+      members: ['onion', 'pearl_onion', 'red_onion', 'shallot', 'leek', 'green_onion', 'chives', 'garlic_scapes', 'fennel'],
+    ),
+    (
+      ratio: '1:1 swap',
+      note: 'Crisp-tender cruciferous veg for roasting, steaming, or stir-fries.',
+      members: ['broccoli', 'broccolini', 'cauliflower', 'brussels_sprouts', 'cabbage', 'napa_cabbage', 'red_cabbage'],
+    ),
+    (
+      ratio: '1:1 swap',
+      note: 'Tender sauté or roasting summer vegetable.',
+      members: ['zucchini', 'yellow_squash', 'eggplant', 'bell_pepper', 'cucumber', 'asparagus', 'green_beans', 'snap_peas', 'okra'],
+    ),
+    (
+      ratio: '1:1 mushroom swap',
+      note: 'Earthy umami mushroom for sautés, pastas, and risottos.',
+      members: ['mushroom', 'portobello_mushroom', 'shiitake_mushroom', 'dried_porcini'],
+    ),
+    (
+      ratio: '1:1 starchy veg',
+      note: 'Hearty roasting, mashing, or soup root/squash.',
+      members: ['russet_potato', 'yukon_potato', 'sweet_potato', 'butternut_squash', 'acorn_squash', 'spaghetti_squash', 'pumpkin_puree', 'carrot', 'parsnip', 'turnip', 'beet', 'taro', 'kohlrabi'],
+    ),
+    (
+      ratio: '1:1 tomato swap',
+      note: 'Juicy fresh or concentrated tomato base.',
+      members: ['tomato', 'roma_tomato', 'cherry_tomatoes', 'sun_dried_tomatoes', 'tomatillo', 'crushed_tomatoes', 'tomato_sauce', 'roasted_red_pepper'],
+    ),
+    (
+      ratio: '1:1 chili heat',
+      note: 'Fresh chili pepper for adjustable heat in salsas, curries, and stir-fries.',
+      members: ['jalapeno', 'serrano_pepper', 'poblano_pepper', 'anaheim_pepper', 'bell_pepper'],
+    ),
+    (
+      ratio: '1:1 crunchy veg',
+      note: 'Crisp texture addition for stir-fries, slaws, and salads.',
+      members: ['celery', 'radish', 'cucumber', 'jicama', 'water_chestnuts', 'bamboo_shoots', 'bean_sprouts', 'hearts_of_palm', 'fennel'],
+    ),
+
+    // --- Fruits ---
+    (
+      ratio: '1:1 citrus swap',
+      note: 'Bright fresh citrus juice or zest.',
+      members: ['lemon', 'meyer_lemon', 'lime', 'key_lime', 'orange', 'blood_orange', 'clementine', 'grapefruit', 'kumquat'],
+    ),
+    (
+      ratio: '1:1 citrus juice',
+      note: 'Acidic citrus juice for dressings, marinades, and baking.',
+      members: ['lemon_juice', 'lime_juice', 'orange_juice', 'white_wine_vinegar', 'apple_cider_vinegar'],
+    ),
+    (
+      ratio: '1:1 berry swap',
+      note: 'Juicy berries for oats, smoothies, salads, and baking.',
+      members: ['blueberries', 'blackberries', 'raspberries', 'strawberries', 'frozen_mixed_berries', 'cherries', 'pomegranate', 'grapes'],
+    ),
+    (
+      ratio: '1:1 orchard/stone fruit',
+      note: 'Sweet crisp or juicy fruit for baking, salads, and bowls.',
+      members: ['apple', 'pear', 'peach', 'nectarine', 'apricot', 'plum', 'fig', 'persimmon', 'quince', 'canned_peaches'],
+    ),
+    (
+      ratio: '1:1 tropical fruit',
+      note: 'Sweet tropical fruit for smoothies, salsas, and desserts.',
+      members: ['mango', 'pineapple', 'canned_pineapple', 'papaya', 'guava', 'kiwi', 'passion_fruit', 'dragon_fruit', 'lychee', 'banana', 'plantain'],
+    ),
+    (
+      ratio: '1:1 dried fruit',
+      note: 'Chewy sweet dried fruit for baking, salads, and tagines.',
+      members: ['raisins', 'dried_cranberries', 'dates', 'dried_apricots', 'dried_figs', 'prunes', 'dried_mango'],
+    ),
+    (
+      ratio: '1:1 melon swap',
+      note: 'Refreshing sweet melon for fruit salads and snacks.',
+      members: ['watermelon', 'cantaloupe', 'honeydew_melon'],
+    ),
+
+    // --- Grains, Pastas, Flours, Breads & Legumes ---
+    (
+      ratio: '1:1 pasta shape',
+      note: 'Interchangeable dried pasta or noodle for sauces, soups, and bakes.',
+      members: ['pasta', 'spaghetti', 'penne', 'orzo', 'lasagna_sheets', 'gnocchi', 'ravioli', 'egg_noodles', 'ramen_noodles', 'udon_noodles', 'soba_noodles', 'rice_noodles'],
+    ),
+    (
+      ratio: '1:1 grain base',
+      note: 'Hearty cooked grain for bowls, pilafs, and sides.',
+      members: ['rice', 'jasmine_rice', 'brown_rice', 'arborio_rice', 'sushi_rice', 'wild_rice', 'quinoa', 'couscous', 'farro', 'barley', 'bulgur_wheat', 'buckwheat_groats', 'cornmeal'],
+    ),
+    (
+      ratio: '1:1 flour swap',
+      note: 'Baking or thickening flour with similar structure.',
+      members: ['all_purpose_flour', 'bread_flour', 'cake_flour', 'whole_wheat_flour', 'rye_flour', 'semolina_flour', 'rice_flour', 'almond_flour', 'coconut_flour'],
+    ),
+    (
+      ratio: '1:1 thickener',
+      note: 'Smooth starch thickener for sauces, gravies, and stir-fries.',
+      members: ['cornstarch', 'tapioca_starch', 'all_purpose_flour', 'rice_flour'],
+    ),
+    (
+      ratio: '1:1 bread/wrap',
+      note: 'Everyday bread, flatbread, or wrap base.',
+      members: ['sourdough_bread', 'whole_wheat_bread', 'baguette', 'brioche', 'english_muffin', 'pita_bread', 'naan', 'tortilla', 'corn_tortilla'],
+    ),
+    (
+      ratio: '1:1 legume swap',
+      note: 'Creamy protein-rich bean or lentil for soups, chilis, and bowls.',
+      members: ['chickpeas', 'white_beans', 'navy_beans', 'pinto_beans', 'black_beans', 'kidney_beans', 'lentils', 'red_lentils', 'black_lentils', 'split_peas', 'refried_beans'],
+    ),
+    (
+      ratio: '1:1 crunchy nut',
+      note: 'Toasted nut swap for salads, pestos, stir-fries, and baking.',
+      members: ['almonds', 'walnuts', 'pecans', 'cashews', 'hazelnuts', 'pistachios', 'pine_nuts', 'peanuts', 'macadamia_nuts'],
+    ),
+    (
+      ratio: '1:1 seed swap',
+      note: 'Nut-free seed crunch for bowls, smoothies, and breads.',
+      members: ['pumpkin_seeds', 'sunflower_seeds', 'sesame_seeds', 'hemp_hearts', 'chia_seeds', 'flax_seeds', 'poppy_seeds'],
+    ),
+    (
+      ratio: '1:1 oat/breakfast grain',
+      note: 'Hearty breakfast grain or crunchy topping.',
+      members: ['oats', 'steel_cut_oats', 'granola', 'quinoa'],
+    ),
+
+    // --- Sweeteners & Chocolate ---
+    (
+      ratio: '1:1 sweetener',
+      note: 'Dry or liquid sweetener with similar baking/glazing role.',
+      members: ['sugar', 'turbinado_sugar', 'brown_sugar', 'powdered_sugar', 'honey', 'maple_syrup', 'agave_nectar', 'molasses'],
+    ),
+    (
+      ratio: '1:1 chocolate',
+      note: 'Rich chocolate swap for baking and desserts.',
+      members: ['dark_chocolate', 'chocolate_chips', 'white_chocolate', 'cocoa_powder', 'cacao_nibs'],
+    ),
+
+    // --- Vinegars, Sauces, Nut Butters & Condiments ---
+    (
+      ratio: '1:1 acid swap',
+      note: 'Crisp culinary vinegar for vinaigrettes, glazes, and braises.',
+      members: ['apple_cider_vinegar', 'white_wine_vinegar', 'red_wine_vinegar', 'sherry_vinegar', 'rice_vinegar', 'balsamic_vinegar', 'balsamic_glaze', 'pomegranate_molasses'],
+    ),
+    (
+      ratio: '1:1 umami sauce',
+      note: 'Savory Asian/fermented umami sauce for marinades and stir-fries.',
+      members: ['soy_sauce', 'tamari', 'teriyaki_sauce', 'worcestershire_sauce', 'fish_sauce', 'oyster_sauce', 'hoisin_sauce', 'miso_paste', 'black_bean_sauce', 'liquid_smoke'],
+    ),
+    (
+      ratio: '1:1 spicy condiment',
+      note: 'Chili-forward condiment for heat and depth.',
+      members: ['hot_sauce', 'sriracha', 'buffalo_sauce', 'sambal_oelek', 'chili_crisp', 'gochujang', 'harissa_paste', 'sweet_chili_sauce', 'salsa'],
+    ),
+    (
+      ratio: '1:1 nut/seed butter',
+      note: 'Creamy spread or sauce thickener.',
+      members: ['peanut_butter', 'almond_butter', 'cashew_butter', 'tahini'],
+    ),
+    (
+      ratio: '1:1 mustard/spread',
+      note: 'Tangy emulsion for sandwiches, glazes, and dressings.',
+      members: ['dijon_mustard', 'yellow_mustard', 'mayonnaise', 'hummus', 'pesto', 'chimichurri', 'caesar_dressing', 'ranch_dressing'],
+    ),
+    (
+      ratio: '1:1 briny/fermented accent',
+      note: 'Tangy salty pop for salads, bowls, and sandwiches.',
+      members: ['olives', 'capers', 'pickles', 'pickled_red_onion', 'kimchi', 'sauerkraut'],
+    ),
+
+    // --- Spices & Seasonings ---
+    (
+      ratio: '1:1 warm baking spice',
+      note: 'Warm aromatic spice for baking, oats, and stews.',
+      members: ['cinnamon', 'cinnamon_stick', 'nutmeg', 'allspice', 'pumpkin_pie_spice', 'cloves', 'cardamom', 'ground_ginger', 'star_anise', 'chinese_five_spice'],
+    ),
+    (
+      ratio: '1:1 chili/smoky spice',
+      note: 'Warm smoky or spicy dried pepper.',
+      members: ['smoked_paprika', 'sweet_paprika', 'chili_powder', 'chipotle_powder', 'gochugaru', 'cayenne_pepper', 'red_pepper_flakes', 'ancho_chili'],
+    ),
+    (
+      ratio: '1:1 savory spice blend',
+      note: 'Aromatic savory spice for curries, roasts, and bowls.',
+      members: ['cumin', 'ground_coriander', 'turmeric', 'curry_powder', 'garam_masala', 'ras_el_hanout', 'zaatar', 'sumac', 'fenugreek', 'taco_seasoning', 'cajun_seasoning', 'old_bay'],
+    ),
+    (
+      ratio: '1:1 dried herb',
+      note: 'Everyday dried Mediterranean culinary herb.',
+      members: ['oregano', 'italian_seasoning', 'herbes_de_provence', 'basil_dried', 'thyme', 'dried_thyme', 'dried_rosemary', 'dried_sage', 'dried_parsley', 'dried_dill', 'bay_leaf'],
+    ),
+    (
+      ratio: '1:1 seasoning salt/pepper',
+      note: 'Core pantry seasoning.',
+      members: ['kosher_salt', 'sea_salt', 'celery_salt', 'black_pepper', 'white_pepper', 'sichuan_peppercorns', 'garlic_powder', 'onion_powder'],
+    ),
+
+    // --- Broths, Stocks & Cooking Liquids ---
+    (
+      ratio: '1:1 liquid swap',
+      note: 'Savory broth or stock base for soups, grains, and braises.',
+      members: ['chicken_broth', 'bone_broth', 'vegetable_broth', 'mushroom_broth', 'beef_broth', 'fish_stock', 'clam_juice', 'bouillon', 'water'],
+    ),
+    (
+      ratio: '1:1 cooking wine',
+      note: 'Deglazing wine or aromatic spirit for pan sauces and stews.',
+      members: ['white_wine', 'dry_sherry', 'shaoxing_wine', 'mirin', 'red_wine', 'beer', 'stout_beer', 'brandy', 'chicken_broth', 'vegetable_broth'],
+    ),
+    (
+      ratio: '1:1 fruit juice',
+      note: 'Bright juice base for marinades, glazes, and smoothies.',
+      members: ['orange_juice', 'apple_cider', 'pineapple_juice', 'cranberry_juice', 'tomato_juice', 'coconut_water'],
+    ),
+  ];
+
+  /// Returns 1–5 ranked substitution options for [ingredientKey], ordered strictly
+  /// from most culinarily similar at the top to least similar at the bottom.
+  /// Macro deltas are computed dynamically from IngredientCatalog ONLY during swaps.
   static List<SubstitutionOption> findSubstitutions({
     required String ingredientKey,
     required List<PantryItem> pantry,
     DateTime? now,
+    int maxResults = 5,
   }) {
     final activePantry = <String, PantryItem>{};
     for (final item in pantry) {
@@ -998,10 +1331,13 @@ class SubstitutionEngine {
     }
 
     final matches = <SubstitutionOption>[];
-    final seenTargets = <String>{};
+    final seenTargets = <String>{ingredientKey};
+    final origProfile = IngredientCatalog.findByKey(ingredientKey);
+    final origServing = origProfile?.nutritionPerServing ?? NutritionInfo.zero;
 
+    // 1. Hand-curated high-precision rules
     for (final rule in _rules.where((r) => r.fromKey == ingredientKey)) {
-      seenTargets.add(rule.toKey);
+      if (!seenTargets.add(rule.toKey)) continue;
       final pantryMatch = activePantry[rule.toKey];
       matches.add(
         SubstitutionOption(
@@ -1021,17 +1357,14 @@ class SubstitutionEngine {
       );
     }
 
-    // Dynamic swap-time macro delta calculation for extended catalog pairs
+    // 2. Curated catalog swap pairs (macro deltas computed strictly at swap time)
     final pairs = _catalogSwapPairs[ingredientKey];
     if (pairs != null) {
-      final origProfile = IngredientCatalog.findByKey(ingredientKey);
-      for (final (toKey, ratio, note) in pairs) {
-        if (seenTargets.contains(toKey)) continue;
+      for (int i = 0; i < pairs.length; i++) {
+        final (toKey, ratio, note) = pairs[i];
+        if (!seenTargets.add(toKey)) continue;
         final subProfile = IngredientCatalog.findByKey(toKey);
         if (subProfile == null) continue;
-        seenTargets.add(toKey);
-
-        final origServing = origProfile?.nutritionPerServing ?? NutritionInfo.zero;
         final subServing = subProfile.nutritionPerServing;
         final pantryMatch = activePantry[toKey];
 
@@ -1042,11 +1375,15 @@ class SubstitutionEngine {
             substituteName: subProfile.name,
             ratioText: ratio,
             culinaryNote: note,
-            caloriesDelta: (subServing.calories - origServing.calories).roundToDouble(),
-            proteinDelta: (subServing.proteinGrams - origServing.proteinGrams).roundToDouble(),
-            carbsDelta: (subServing.carbsGrams - origServing.carbsGrams).roundToDouble(),
-            fatDelta: (subServing.fatGrams - origServing.fatGrams).roundToDouble(),
-            compatibilityScore: 0.88,
+            caloriesDelta:
+                (subServing.calories - origServing.calories).roundToDouble(),
+            proteinDelta: (subServing.proteinGrams - origServing.proteinGrams)
+                .roundToDouble(),
+            carbsDelta: (subServing.carbsGrams - origServing.carbsGrams)
+                .roundToDouble(),
+            fatDelta:
+                (subServing.fatGrams - origServing.fatGrams).roundToDouble(),
+            compatibilityScore: (0.93 - (i * 0.04)).clamp(0.75, 0.95),
             inPantry: pantryMatch != null,
             expiringSoon: pantryMatch?.isExpiringSoon(now) ?? false,
           ),
@@ -1054,16 +1391,62 @@ class SubstitutionEngine {
       }
     }
 
+    // 3. Culinary cooking-role cluster neighbors (scored by proximity in cluster!)
+    for (final cluster in _culinaryClusters) {
+      final idx = cluster.members.indexOf(ingredientKey);
+      if (idx == -1) continue;
+
+      final neighbors = <(String key, int distance)>[];
+      for (int j = 0; j < cluster.members.length; j++) {
+        if (j == idx) continue;
+        neighbors.add((cluster.members[j], (j - idx).abs()));
+      }
+      neighbors.sort((a, b) => a.$2.compareTo(b.$2));
+
+      for (final (toKey, dist) in neighbors) {
+        if (!seenTargets.add(toKey)) continue;
+        final subProfile = IngredientCatalog.findByKey(toKey);
+        if (subProfile == null) continue;
+        final subServing = subProfile.nutritionPerServing;
+        final pantryMatch = activePantry[toKey];
+        final similarity = (0.91 - ((dist - 1) * 0.055)).clamp(0.62, 0.91);
+
+        matches.add(
+          SubstitutionOption(
+            originalKey: ingredientKey,
+            substituteKey: toKey,
+            substituteName: subProfile.name,
+            ratioText: cluster.ratio,
+            culinaryNote: cluster.note,
+            caloriesDelta:
+                (subServing.calories - origServing.calories).roundToDouble(),
+            proteinDelta: (subServing.proteinGrams - origServing.proteinGrams)
+                .roundToDouble(),
+            carbsDelta: (subServing.carbsGrams - origServing.carbsGrams)
+                .roundToDouble(),
+            fatDelta:
+                (subServing.fatGrams - origServing.fatGrams).roundToDouble(),
+            compatibilityScore: similarity,
+            inPantry: pantryMatch != null,
+            expiringSoon: pantryMatch?.isExpiringSoon(now) ?? false,
+          ),
+        );
+      }
+    }
+
+    // Strictly rank by culinary similarity FIRST (most similar at top -> least similar at bottom)
     matches.sort((a, b) {
+      final simCmp = b.compatibilityScore.compareTo(a.compatibilityScore);
+      if (simCmp != 0) return simCmp;
       if (a.inPantry != b.inPantry) return a.inPantry ? -1 : 1;
       if (a.expiringSoon != b.expiringSoon) return a.expiringSoon ? -1 : 1;
-      return b.compatibilityScore.compareTo(a.compatibilityScore);
+      return a.substituteName.compareTo(b.substituteName);
     });
 
-    return matches;
+    return matches.take(maxResults).toList();
   }
 
-  /// Picks the single best in-pantry substitution for a missing ingredient, if available.
+  /// Picks the highest-similarity substitution currently available in the user's pantry.
   static SubstitutionOption? bestInPantrySubstitution({
     required String ingredientKey,
     required List<PantryItem> pantry,
@@ -1073,6 +1456,7 @@ class SubstitutionEngine {
       ingredientKey: ingredientKey,
       pantry: pantry,
       now: now,
+      maxResults: 5,
     );
     for (final option in options) {
       if (option.inPantry) return option;

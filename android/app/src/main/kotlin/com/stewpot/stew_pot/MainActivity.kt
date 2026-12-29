@@ -27,8 +27,13 @@ class MainActivity : FlutterFragmentActivity() {
         requestPermissionLauncher = registerForActivityResult(
             PermissionController.createRequestPermissionResultContract()
         ) { granted ->
-            val hasWrite = granted.containsAll(HealthConnectManager.WRITE_ONLY_PERMISSIONS)
-            pendingPermissionResult?.success(hasWrite)
+            val hasFull = granted.containsAll(HealthConnectManager.NUTRITION_PERMISSIONS)
+            val hasWrite = granted.contains(
+                androidx.health.connect.client.permission.HealthPermission.getWritePermission(
+                    androidx.health.connect.client.records.NutritionRecord::class
+                )
+            )
+            pendingPermissionResult?.success(hasFull || hasWrite)
             pendingPermissionResult = null
         }
     }
@@ -75,10 +80,20 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(
                         mapOf(
                             "status" to status,
-                            "writeOnly" to true,
-                            "permissions" to HealthConnectManager.WRITE_ONLY_PERMISSIONS.toList(),
+                            "writeOnly" to false,
+                            "permissions" to HealthConnectManager.NUTRITION_PERMISSIONS.toList(),
                         )
                     )
+                }
+
+                "getPermissionState" -> {
+                    lifecycleScope.launch {
+                        try {
+                            result.success(healthConnectManager.getPermissionState())
+                        } catch (e: Exception) {
+                            result.error("HEALTH_CONNECT_ERROR", e.message, null)
+                        }
+                    }
                 }
 
                 "hasWritePermission" -> {
@@ -91,7 +106,17 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
 
-                "requestWritePermission" -> {
+                "hasReadPermission" -> {
+                    lifecycleScope.launch {
+                        try {
+                            result.success(healthConnectManager.hasReadPermission())
+                        } catch (e: Exception) {
+                            result.error("HEALTH_CONNECT_ERROR", e.message, null)
+                        }
+                    }
+                }
+
+                "requestPermissions", "requestWritePermission" -> {
                     if (healthConnectManager.getSdkStatus() != "available") {
                         result.success(false)
                         return@setMethodCallHandler
@@ -101,7 +126,7 @@ class MainActivity : FlutterFragmentActivity() {
                         return@setMethodCallHandler
                     }
                     pendingPermissionResult = result
-                    requestPermissionLauncher.launch(HealthConnectManager.WRITE_ONLY_PERMISSIONS)
+                    requestPermissionLauncher.launch(HealthConnectManager.NUTRITION_PERMISSIONS)
                 }
 
                 "writeNutrition" -> {
@@ -119,6 +144,39 @@ class MainActivity : FlutterFragmentActivity() {
                             result.error("PERMISSION_DENIED", e.message, null)
                         } catch (e: Exception) {
                             result.error("WRITE_FAILED", e.message, null)
+                        }
+                    }
+                }
+
+                "deleteNutrition" -> {
+                    val recordId = call.argument<String>("recordId")
+                    val clientRecordId = call.argument<String>("clientRecordId")
+                    lifecycleScope.launch {
+                        try {
+                            val deleted = healthConnectManager.deleteNutritionRecord(
+                                recordId = recordId,
+                                clientRecordId = clientRecordId,
+                            )
+                            result.success(deleted)
+                        } catch (e: Exception) {
+                            result.error("DELETE_FAILED", e.message, null)
+                        }
+                    }
+                }
+
+                "readNutrition" -> {
+                    val startMs = (call.argument<Number>("startTimeMillis"))?.toLong()
+                        ?: (System.currentTimeMillis() - 14L * 24 * 60 * 60 * 1000)
+                    val endMs = (call.argument<Number>("endTimeMillis"))?.toLong()
+                        ?: System.currentTimeMillis()
+                    lifecycleScope.launch {
+                        try {
+                            val records = healthConnectManager.readNutritionRecords(startMs, endMs)
+                            result.success(records)
+                        } catch (e: SecurityException) {
+                            result.error("PERMISSION_DENIED", e.message, null)
+                        } catch (e: Exception) {
+                            result.error("READ_FAILED", e.message, null)
                         }
                     }
                 }

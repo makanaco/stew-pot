@@ -15,11 +15,12 @@ class PermissionsRationaleActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Stew Pot & Health Connect")
             .setMessage(
-                "Stew Pot uses Health Connect exclusively to WRITE detailed nutrition " +
-                    "information (calories, macros, fiber, sugar, sodium, and micronutrients) " +
-                    "for meals you choose to log.\n\n" +
-                    "Write-only guarantee: Stew Pot does NOT request or hold permission to " +
-                    "read any data from Health Connect."
+                "Stew Pot connects with Health Connect for Nutrition (food) records only:\n\n" +
+                    "• Write & Delete: Sends full meal nutrition (calories, macros, fiber, sugar, fats, " +
+                    "sodium, cholesterol, vitamins & minerals) when you log a meal, and removes that exact " +
+                    "record from Health Connect if you delete it from your meal history.\n" +
+                    "• Read: Reads your Nutrition records so meals logged in Health Connect stay synced " +
+                    "with your Stew Pot daily macro dashboard."
             )
             .setPositiveButton("Got it") { dialog, _ ->
                 dialog.dismiss()

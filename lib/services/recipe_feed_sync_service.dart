@@ -10,6 +10,7 @@ import 'recipe_repository.dart';
 import 'recipe_url_importer.dart';
 import 'resilient_http_client.dart';
 import 'smart_ingredient_service.dart';
+import 'tag_normalizer.dart';
 
 class FeedSyncReport {
   const FeedSyncReport({
@@ -564,11 +565,17 @@ class RecipeFeedSyncService {
       sourceName: 'TheMealDB',
       sourceUrl: sourceUrl,
       imageUrl: (imageUrl != null && imageUrl.startsWith('http')) ? imageUrl : null,
-      tags: [
-        if (area.isNotEmpty) area,
-        if (category.isNotEmpty) category,
-        'Database',
-      ],
+      tags: TagNormalizer.normalizeTags(
+        [
+          if (meal['strTags'] != null) meal['strTags'].toString(),
+          if (area.isNotEmpty) area,
+          if (category.isNotEmpty) category,
+        ],
+        title: title,
+        category: category,
+        cuisine: area,
+        totalMinutes: 34,
+      ),
       isUserCreated: false,
       createdAt: DateTime.now(),
     );
@@ -747,7 +754,11 @@ class RecipeFeedSyncService {
                         : recipe.sourceName,
                     sourceUrl: articleUrl,
                     imageUrl: recipe.imageUrl,
-                    tags: {...recipe.tags, feed.category}.toList(),
+                    tags: TagNormalizer.normalizeTags(
+                      [...recipe.tags, feed.category],
+                      title: recipe.title,
+                      totalMinutes: recipe.totalMinutes,
+                    ),
                     isUserCreated: false,
                     createdAt: DateTime.now(),
                   );

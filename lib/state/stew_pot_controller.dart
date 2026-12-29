@@ -14,6 +14,157 @@ import '../services/smart_ingredient_service.dart';
 import '../services/standard_catalog_loader.dart';
 import '../services/storage_service.dart';
 
+/// A recipe match produced by the multi-ingredient search filter.
+class IngredientFilterMatch {
+  const IngredientFilterMatch({
+    required this.recipe,
+    required this.directMatchCount,
+    required this.swapsUsed,
+    required this.additionalIngredients,
+  });
+
+  final Recipe recipe;
+  final int directMatchCount;
+  final Map<String, SubstitutionOption> swapsUsed;
+  final List<RecipeIngredient> additionalIngredients;
+
+  int get additionalCount => additionalIngredients.length;
+}
+
+/// 3-tier grouped result for multi-ingredient recipe filtering:
+/// 1. [exactOnlyMatches]: recipes using ONLY the selected ingredients
+/// 2. [smartSwapMatches]: recipes using the selected ingredients + smart swap ingredients
+/// 3. [additionalMatchesByCount]: recipes using the selected ingredients + additional
+///    ingredients, grouped ascending by the number of additional ingredients needed (+1, +2, ...).
+class IngredientFilterResult {
+  const IngredientFilterResult({
+    this.exactOnlyMatches = const [],
+    this.smartSwapMatches = const [],
+    this.additionalMatchesByCount = const {},
+  });
+
+  final List<IngredientFilterMatch> exactOnlyMatches;
+  final List<IngredientFilterMatch> smartSwapMatches;
+  final Map<int, List<IngredientFilterMatch>> additionalMatchesByCount;
+
+  bool get isEmpty =>
+      exactOnlyMatches.isEmpty &&
+      smartSwapMatches.isEmpty &&
+      additionalMatchesByCount.isEmpty;
+
+  int get totalCount {
+    int count = exactOnlyMatches.length + smartSwapMatches.length;
+    for (final bucket in additionalMatchesByCount.values) {
+      count += bucket.length;
+    }
+    return count;
+  }
+
+  /// Pure classifier for 3-tier multi-ingredient recipe matching.
+  static IngredientFilterResult classify({
+    required Iterable<Recipe> candidates,
+    required Set<String> selectedIngredientKeys,
+  }) {
+    if (selectedIngredientKeys.isEmpty) {
+      return const IngredientFilterResult();
+    }
+
+    final now = DateTime.now();
+    final virtualPantry = selectedIngredientKeys.map((key) {
+      final profile = IngredientCatalog.findByKey(key);
+      return PantryItem(
+        id: 'vp_$key',
+        ingredientKey: key,
+        name: profile?.name ?? key.replaceAll('_', ' '),
+        category: profile?.category ?? IngredientCategory.dryGoods,
+        quantity: 1,
+        unit: '',
+        addedDate: now,
+        expirationDate: now.add(const Duration(days: 30)),
+      );
+    }).toList();
+
+    final exactOnly = <IngredientFilterMatch>[];
+    final smartSwap = <IngredientFilterMatch>[];
+    final additionalBuckets = <int, List<IngredientFilterMatch>>{};
+
+    for (final recipe in candidates) {
+      final requiredIngs =
+          recipe.ingredients.where((i) => !i.optional).toList();
+      final effectiveIngs =
+          requiredIngs.isNotEmpty ? requiredIngs : recipe.ingredients;
+      if (effectiveIngs.isEmpty) continue;
+
+      int directMatches = 0;
+      final swapsUsed = <String, SubstitutionOption>{};
+      final additional = <RecipeIngredient>[];
+
+      for (final ing in effectiveIngs) {
+        if (selectedIngredientKeys.contains(ing.ingredientKey)) {
+          directMatches++;
+        } else {
+          final subs = SubstitutionEngine.findSubstitutions(
+            ingredientKey: ing.ingredientKey,
+            pantry: virtualPantry,
+            maxResults: 5,
+          );
+          final matchedSub = subs.cast<SubstitutionOption?>().firstWhere(
+                (s) => s != null && selectedIngredientKeys.contains(s.substituteKey),
+                orElse: () => null,
+              );
+          if (matchedSub != null) {
+            swapsUsed[ing.ingredientKey] = matchedSub;
+          } else {
+            additional.add(ing);
+          }
+        }
+      }
+
+      // Skip recipes that don't actually use any selected ingredient (direct or swapped)
+      if (directMatches == 0 && swapsUsed.isEmpty) continue;
+
+      final match = IngredientFilterMatch(
+        recipe: recipe,
+        directMatchCount: directMatches,
+        swapsUsed: swapsUsed,
+        additionalIngredients: additional,
+      );
+
+      if (additional.isEmpty && swapsUsed.isEmpty) {
+        exactOnly.add(match);
+      } else if (additional.isEmpty && swapsUsed.isNotEmpty) {
+        smartSwap.add(match);
+      } else {
+        additionalBuckets.putIfAbsent(additional.length, () => []).add(match);
+      }
+    }
+
+    int compareMatches(IngredientFilterMatch a, IngredientFilterMatch b) {
+      final directCmp = b.directMatchCount.compareTo(a.directMatchCount);
+      if (directCmp != 0) return directCmp;
+      final swapCmp = a.swapsUsed.length.compareTo(b.swapsUsed.length);
+      if (swapCmp != 0) return swapCmp;
+      return a.recipe.title.compareTo(b.recipe.title);
+    }
+
+    exactOnly.sort(compareMatches);
+    smartSwap.sort(compareMatches);
+
+    final sortedCounts = additionalBuckets.keys.toList()..sort();
+    final orderedAdditional = <int, List<IngredientFilterMatch>>{};
+    for (final count in sortedCounts) {
+      final list = additionalBuckets[count]!..sort(compareMatches);
+      orderedAdditional[count] = list;
+    }
+
+    return IngredientFilterResult(
+      exactOnlyMatches: exactOnly,
+      smartSwapMatches: smartSwap,
+      additionalMatchesByCount: orderedAdditional,
+    );
+  }
+}
+
 class StewPotController extends ChangeNotifier {
   StewPotController({
     StorageService? storage,
@@ -56,6 +207,23 @@ class StewPotController extends ChangeNotifier {
 
   MealSlot? _searchSlot;
   MealSlot? get searchSlot => _searchSlot;
+
+  String? _selectedTag;
+  String? get selectedTag => _selectedTag;
+
+  List<MapEntry<String, int>> _availableTags = [];
+  List<MapEntry<String, int>> get availableTags =>
+      List.unmodifiable(_availableTags);
+
+  Set<String> _selectedIngredientKeys = {};
+  Set<String> get selectedIngredientKeys =>
+      Set.unmodifiable(_selectedIngredientKeys);
+
+  IngredientFilterResult _ingredientFilterResult =
+      const IngredientFilterResult();
+  IngredientFilterResult get ingredientFilterResult => _ingredientFilterResult;
+
+  bool get isIngredientFilterActive => _selectedIngredientKeys.isNotEmpty;
 
   bool _onlyReadyFilter = false;
   bool get onlyReadyFilter => _onlyReadyFilter;
@@ -118,6 +286,12 @@ class StewPotController extends ChangeNotifier {
   bool _hasHealthWritePermission = false;
   bool get hasHealthWritePermission => _hasHealthWritePermission;
 
+  bool _hasHealthReadPermission = false;
+  bool get hasHealthReadPermission => _hasHealthReadPermission;
+
+  bool get hasFullHealthPermissions =>
+      _hasHealthWritePermission && _hasHealthReadPermission;
+
   Future<void> initialize() async {
     await _recipeRepo.initialize();
     final snapshot = await _storage.load();
@@ -160,6 +334,7 @@ class StewPotController extends ChangeNotifier {
     _totalRecipeCount = await _recipeRepo.countRecipes();
 
     await _hydrateReferencedRecipes();
+    await _refreshAvailableTags();
     await _refreshVisibleRecipes(reset: true);
     await _recomputeSuggestions();
     await refreshHealthConnectStatus();
@@ -206,13 +381,21 @@ class StewPotController extends ChangeNotifier {
     }
   }
 
-  // --- Search & Pagination (SQLite FTS5) ---
+  Future<void> _refreshAvailableTags() async {
+    _availableTags = await _recipeRepo.getPopularTags(limit: 60);
+  }
+
+  // --- Search, Tags, Multi-Ingredient Filter & Pagination (SQLite FTS5) ---
 
   Future<void> updateRecipeFilter({
     String? query,
     MealSlot? slot,
     bool clearSlot = false,
+    String? tag,
+    bool clearTag = false,
     bool? onlyReady,
+    Set<String>? ingredientKeys,
+    bool clearIngredients = false,
   }) async {
     if (query != null) _searchQuery = query.trim();
     if (clearSlot) {
@@ -220,12 +403,32 @@ class StewPotController extends ChangeNotifier {
     } else if (slot != null) {
       _searchSlot = slot;
     }
+    if (clearTag) {
+      _selectedTag = null;
+    } else if (tag != null) {
+      _selectedTag = tag.trim().isEmpty ? null : tag.trim();
+    }
     if (onlyReady != null) _onlyReadyFilter = onlyReady;
+    if (clearIngredients) {
+      _selectedIngredientKeys = {};
+    } else if (ingredientKeys != null) {
+      _selectedIngredientKeys = Set<String>.from(ingredientKeys);
+    }
     await _refreshVisibleRecipes(reset: true);
   }
 
+  Future<void> toggleFilterIngredient(String ingredientKey) async {
+    final next = Set<String>.from(_selectedIngredientKeys);
+    if (!next.remove(ingredientKey)) {
+      next.add(ingredientKey);
+    }
+    await updateRecipeFilter(ingredientKeys: next);
+  }
+
   Future<void> loadMoreRecipes() async {
-    if (_isLoadingRecipes || !_hasMoreRecipes) return;
+    if (_isLoadingRecipes || !_hasMoreRecipes || isIngredientFilterActive) {
+      return;
+    }
     await _refreshVisibleRecipes(reset: false);
   }
 
@@ -236,10 +439,75 @@ class StewPotController extends ChangeNotifier {
     }
     notifyListeners();
 
+    if (_selectedIngredientKeys.isNotEmpty) {
+      final now = DateTime.now();
+      final virtualPantry = _selectedIngredientKeys.map((key) {
+        final profile = IngredientCatalog.findByKey(key);
+        return PantryItem(
+          id: 'vp_$key',
+          ingredientKey: key,
+          name: profile?.name ?? key.replaceAll('_', ' '),
+          category: profile?.category ?? IngredientCategory.dryGoods,
+          quantity: 1,
+          unit: '',
+          addedDate: now,
+          expirationDate: now.add(const Duration(days: 30)),
+        );
+      }).toList();
+
+      final expandedKeys = Set<String>.from(_selectedIngredientKeys);
+      for (final profile in IngredientCatalog.items) {
+        if (!expandedKeys.contains(profile.key)) {
+          final subs = SubstitutionEngine.findSubstitutions(
+            ingredientKey: profile.key,
+            pantry: virtualPantry,
+            maxResults: 5,
+          );
+          if (subs.any(
+            (s) => _selectedIngredientKeys.contains(s.substituteKey),
+          )) {
+            expandedKeys.add(profile.key);
+          }
+        }
+      }
+
+      var candidates = await _recipeRepo.getRecipesContainingAnyIngredients(
+        ingredientKeys: expandedKeys,
+        query: _searchQuery,
+        slot: _searchSlot,
+        tag: _selectedTag,
+        limit: 250,
+      );
+      if (_onlyReadyFilter) {
+        candidates =
+            candidates.where((r) => evaluateRecipe(r).isReadyToCook).toList();
+      }
+      _cacheRecipes(candidates);
+
+      _ingredientFilterResult = IngredientFilterResult.classify(
+        candidates: candidates,
+        selectedIngredientKeys: _selectedIngredientKeys,
+      );
+      _visibleRecipes = [
+        for (final m in _ingredientFilterResult.exactOnlyMatches) m.recipe,
+        for (final m in _ingredientFilterResult.smartSwapMatches) m.recipe,
+        for (final bucket
+            in _ingredientFilterResult.additionalMatchesByCount.values)
+          for (final m in bucket) m.recipe,
+      ];
+      _hasMoreRecipes = false;
+      _isLoadingRecipes = false;
+      notifyListeners();
+      return;
+    }
+
+    _ingredientFilterResult = const IngredientFilterResult();
+
     final fetchLimit = _onlyReadyFilter ? 100 : pageSize;
     final batch = await _recipeRepo.queryRecipes(
       query: _searchQuery,
       slot: _searchSlot,
+      tag: _selectedTag,
       limit: fetchLimit,
       offset: _loadedOffset,
     );
@@ -271,12 +539,29 @@ class StewPotController extends ChangeNotifier {
   Future<List<Recipe>> searchRecipesNow(
     String query, {
     MealSlot? slot,
+    String? tag,
     int limit = 40,
   }) async {
     final results = await _recipeRepo.queryRecipes(
       query: query,
       slot: slot,
+      tag: tag,
       limit: limit,
+    );
+    _cacheRecipes(results);
+    return results;
+  }
+
+  /// Paginated lookup of recipes featuring a specific [ingredientKey] (used in Pantry modal).
+  Future<List<Recipe>> getRecipesUsingIngredient(
+    String ingredientKey, {
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    final results = await _recipeRepo.getRecipesUsingIngredient(
+      ingredientKey: ingredientKey,
+      limit: limit,
+      offset: offset,
     );
     _cacheRecipes(results);
     return results;
@@ -410,6 +695,7 @@ class StewPotController extends ChangeNotifier {
       _lastFeedAutoSync = DateTime.now();
 
       if (report.recipesAdded > 0) {
+        await _refreshAvailableTags();
         await _refreshVisibleRecipes(reset: true);
         await _recomputeSuggestions();
       }
@@ -483,17 +769,58 @@ class StewPotController extends ChangeNotifier {
     _healthAvailability = await _healthService.getAvailability();
     if (_healthAvailability == HealthConnectAvailability.available) {
       _hasHealthWritePermission = await _healthService.hasWritePermission();
+      _hasHealthReadPermission = await _healthService.hasReadPermission();
     } else {
       _hasHealthWritePermission = false;
+      _hasHealthReadPermission = false;
     }
     notifyListeners();
   }
 
   Future<bool> requestHealthConnectWritePermission() async {
     final granted = await _healthService.requestWritePermission();
-    _hasHealthWritePermission = granted;
+    await refreshHealthConnectStatus();
+    return granted || _hasHealthWritePermission;
+  }
+
+  /// Reads recent Nutrition records from Health Connect (default last 14 days)
+  /// and imports any meals not already in Stew Pot's meal log.
+  Future<int> syncMealsFromHealthConnect({int days = 14}) async {
+    if (_healthAvailability != HealthConnectAvailability.available ||
+        !_hasHealthReadPermission) {
+      return 0;
+    }
+    final end = DateTime.now();
+    final start = end.subtract(Duration(days: days));
+    final externalRecords = await _healthService.readMealNutrition(
+      start: start,
+      end: end,
+    );
+    if (externalRecords.isEmpty) return 0;
+
+    final existingRecordIds = {
+      for (final m in _mealLogs)
+        if (m.healthConnectRecordId != null) m.healthConnectRecordId!,
+    };
+    final existingIds = {for (final m in _mealLogs) m.id};
+
+    final additions = <MealLogEntry>[];
+    for (final rec in externalRecords) {
+      if (rec.healthConnectRecordId != null &&
+          existingRecordIds.contains(rec.healthConnectRecordId)) {
+        continue;
+      }
+      if (existingIds.contains(rec.id)) continue;
+      additions.add(rec);
+    }
+
+    if (additions.isEmpty) return 0;
+    _mealLogs = [...additions, ..._mealLogs]
+      ..sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
+    await _storage.saveMealLogs(_mealLogs);
+    await _recomputeSuggestions();
     notifyListeners();
-    return granted;
+    return additions.length;
   }
 
   Future<void> openHealthConnectSettings() async {
@@ -827,8 +1154,18 @@ class StewPotController extends ChangeNotifier {
   }
 
   Future<void> deleteMealLog(String id) async {
+    final removed = _mealLogs
+        .cast<MealLogEntry?>()
+        .firstWhere((m) => m?.id == id, orElse: () => null);
     _mealLogs = _mealLogs.where((m) => m.id != id).toList();
     await _storage.saveMealLogs(_mealLogs);
+
+    if (removed != null &&
+        _healthAvailability == HealthConnectAvailability.available &&
+        _hasHealthWritePermission) {
+      await _healthService.deleteMealNutrition(removed);
+    }
+
     await _recomputeSuggestions();
     notifyListeners();
   }
@@ -844,12 +1181,14 @@ class StewPotController extends ChangeNotifier {
 
   Future<void> addRecipe(Recipe recipe, {bool saveToFavorites = false}) async {
     await _recipeRepo.upsertRecipe(recipe);
-    _recipeCache[recipe.id] = recipe;
+    final persisted = await _recipeRepo.getRecipeById(recipe.id);
+    _recipeCache[recipe.id] = persisted ?? recipe;
     _totalRecipeCount = await _recipeRepo.countRecipes();
     if (saveToFavorites && !_savedRecipeIds.contains(recipe.id)) {
       _savedRecipeIds = [recipe.id, ..._savedRecipeIds];
       await _storage.saveSavedRecipeIds(_savedRecipeIds);
     }
+    await _refreshAvailableTags();
     await _refreshVisibleRecipes(reset: true);
     await _recomputeSuggestions();
     notifyListeners();
@@ -865,6 +1204,7 @@ class StewPotController extends ChangeNotifier {
       _storage.saveSavedRecipeIds(_savedRecipeIds),
       _storage.savePlannedMeals(_plannedMeals),
     ]);
+    await _refreshAvailableTags();
     await _refreshVisibleRecipes(reset: true);
     await _recomputeSuggestions();
     notifyListeners();
