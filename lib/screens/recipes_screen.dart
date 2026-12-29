@@ -7,12 +7,12 @@ import '../data/ingredient_catalog.dart';
 import '../models/models.dart';
 import '../state/stew_pot_controller.dart';
 import '../theme/stew_pot_theme.dart';
+import '../widgets/ingredient_detail_modal.dart';
 import '../widgets/ingredient_picture.dart';
 import '../widgets/plan_meal_sheet.dart';
 import '../widgets/recipe_hero_image.dart';
 import 'create_recipe_screen.dart';
 import 'recipe_detail_screen.dart';
-import 'recipe_feeds_sheet.dart';
 
 class RecipesScreen extends StatefulWidget {
   const RecipesScreen({super.key, required this.controller});
@@ -256,6 +256,12 @@ class _RecipesScreenState extends State<RecipesScreen> {
                               }
                             });
                           },
+                          onLongPress: () => IngredientDetailModal.show(
+                            context,
+                            controller: ctrl,
+                            ingredientKey: profile.key,
+                            fallbackName: profile.name,
+                          ),
                           borderRadius: BorderRadius.circular(14),
                           child: Container(
                             padding: const EdgeInsets.all(6),
@@ -488,8 +494,6 @@ class _RecipesScreenState extends State<RecipesScreen> {
     final isIngredientFilter = ctrl.isIngredientFilterActive;
     final filterResult = ctrl.ingredientFilterResult;
     final onlyReady = ctrl.onlyReadyFilter;
-    final formattedTotal =
-        NumberFormat.decimalPattern().format(ctrl.totalRecipeCount);
     final showSuggestions =
         query.isEmpty && selectedTag == null && !isIngredientFilter;
 
@@ -511,7 +515,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                         decoration: InputDecoration(
                           prefixIcon: const Icon(Icons.search_rounded),
                           hintText:
-                              'Search $formattedTotal recipes, tags, or cuisines...',
+                              'Search recipes, ingredients, tags, or cuisines...',
                           suffixIcon: query.isNotEmpty
                               ? IconButton(
                                   icon: const Icon(Icons.clear),
@@ -634,98 +638,22 @@ class _RecipesScreenState extends State<RecipesScreen> {
                 ],
                 const SizedBox(height: 10),
 
-                // Streamlined 2-button bar: Create + Unified Import & Feeds modal
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  CreateRecipeScreen(controller: ctrl),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.add_rounded, size: 18),
-                        label: const Text('Create'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => RecipeFeedsSheet.show(context, ctrl),
-                        icon: ctrl.isSyncingFeeds
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: StewPotColors.terracotta,
-                                ),
-                              )
-                            : const Icon(Icons.rss_feed_rounded, size: 18),
-                        label: Text(
-                          ctrl.isSyncingFeeds
-                              ? 'Syncing...'
-                              : 'Import & Feeds',
+                // Clean Create Recipe action (Import & Feeds lives exclusively in Settings)
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              CreateRecipeScreen(controller: ctrl),
                         ),
-                      ),
-                    ),
-                  ],
-                ),
-
-                // Live subtle sync banner when background 10K sync is running
-                if (ctrl.isSyncingFeeds && ctrl.feedSyncProgress != null) ...[
-                  const SizedBox(height: 10),
-                  InkWell(
-                    onTap: () => RecipeFeedsSheet.show(context, ctrl),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 9,
-                      ),
-                      decoration: BoxDecoration(
-                        color: StewPotColors.terracottaSoft,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        children: [
-                          const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: StewPotColors.terracottaDeep,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'Growing library: ${ctrl.feedSyncProgress!.feedName} • $formattedTotal recipes',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: StewPotColors.terracottaDeep,
-                              ),
-                            ),
-                          ),
-                          const Text(
-                            'Manage',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              color: StewPotColors.terracottaDeep,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                      );
+                    },
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Create Recipe'),
                   ),
-                ],
+                ),
 
                 // Expiring Pantry Alert + Smart Suggestions when not filtering
                 if (showSuggestions) ...[
@@ -827,7 +755,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                     Expanded(
                       child: Text(
                         isIngredientFilter
-                            ? 'Ingredient Matches (${filterResult.totalCount})'
+                            ? 'Ingredient Matches'
                             : 'Recipe Library',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -838,15 +766,16 @@ class _RecipesScreenState extends State<RecipesScreen> {
                         ),
                       ),
                     ),
-                    TextButton.icon(
-                      onPressed: () => RecipeFeedsSheet.show(context, ctrl),
-                      icon: const Icon(Icons.auto_awesome_rounded, size: 15),
-                      label: Text('$formattedTotal recipes'),
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        foregroundColor: StewPotColors.terracottaDeep,
+                    if (ctrl.isDefaultUnfilteredFeed)
+                      TextButton.icon(
+                        onPressed: () => ctrl.reshuffleDefaultFeed(),
+                        icon: const Icon(Icons.shuffle_rounded, size: 16),
+                        label: const Text('Shuffle'),
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          foregroundColor: StewPotColors.terracottaDeep,
+                        ),
                       ),
-                    ),
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -1110,9 +1039,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                   : ctrl.hasMoreRecipes
                       ? OutlinedButton(
                           onPressed: () => ctrl.loadMoreRecipes(),
-                          child: Text(
-                            'Load More Recipes (showing ${visible.length} of $formattedTotal)',
-                          ),
+                          child: const Text('Load More Recipes'),
                         )
                       : const SizedBox.shrink(),
             ),
@@ -1491,7 +1418,7 @@ class _RecipeLibraryCard extends StatelessWidget {
                   if (match != null && match.swapsUsed.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(
-                      'Smart swaps: ${match.swapsUsed.entries.map((e) {
+                      '${match.swapsUsed.length} ${match.swapsUsed.length == 1 ? 'swap' : 'swaps'}: ${match.swapsUsed.entries.map((e) {
                         final orig = IngredientCatalog.findByKey(e.key)?.name ?? e.key.replaceAll('_', ' ');
                         return '$orig → ${e.value.substituteName}';
                       }).take(2).join(', ')}',
@@ -1502,6 +1429,32 @@ class _RecipeLibraryCard extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                         color: StewPotColors.terracottaDeep,
                       ),
+                    ),
+                  ] else if (controller.dietaryPreferences.isNotEmpty) ...[
+                    Builder(
+                      builder: (context) {
+                        final dietEval =
+                            controller.evaluateDietaryForRecipe(recipe);
+                        if (!dietEval.requiresSwaps) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            'Diet swap: ${dietEval.requiredSwaps.entries.map((e) {
+                              final orig = IngredientCatalog.findByKey(e.key)?.name ?? e.key.replaceAll('_', ' ');
+                              return '$orig → ${e.value.substituteName}';
+                            }).take(2).join(', ')}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: StewPotColors.sage,
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ],
                   if (match != null &&
@@ -1557,10 +1510,21 @@ class _RecipeLibraryCard extends StatelessWidget {
                       scrollDirection: Axis.horizontal,
                       itemCount: recipe.ingredients.length,
                       separatorBuilder: (_, _) => const SizedBox(width: 6),
-                      itemBuilder: (_, i) => IngredientPicture(
-                        ingredientKey: recipe.ingredients[i].ingredientKey,
-                        size: 34,
-                      ),
+                      itemBuilder: (context, i) {
+                        final ing = recipe.ingredients[i];
+                        return GestureDetector(
+                          onLongPress: () => IngredientDetailModal.show(
+                            context,
+                            controller: controller,
+                            ingredientKey: ing.ingredientKey,
+                            fallbackName: ing.name,
+                          ),
+                          child: IngredientPicture(
+                            ingredientKey: ing.ingredientKey,
+                            size: 34,
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ],

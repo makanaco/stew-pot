@@ -1622,30 +1622,75 @@ class IngredientCatalog {
   }
 
   static List<EquipmentItem> defaultEquipment() => const [
+        // Cookware & Stovetop (11)
         EquipmentItem(
           id: 'stew_pot',
           name: 'Stew Pot / Dutch Oven',
-          category: 'Stovetop',
+          category: 'Stovetop & Cookware',
           isOwned: true,
         ),
         EquipmentItem(
           id: 'skillet',
           name: 'Skillet / Frying Pan',
-          category: 'Stovetop',
+          category: 'Stovetop & Cookware',
+          isOwned: true,
+        ),
+        EquipmentItem(
+          id: 'cast_iron_skillet',
+          name: 'Cast Iron Skillet',
+          category: 'Stovetop & Cookware',
           isOwned: true,
         ),
         EquipmentItem(
           id: 'saucepan',
           name: 'Saucepan',
-          category: 'Stovetop',
+          category: 'Stovetop & Cookware',
           isOwned: true,
         ),
         EquipmentItem(
-          id: 'knife_board',
-          name: 'Knife & Cutting Board',
-          category: 'Prep',
+          id: 'stockpot',
+          name: 'Large Stockpot',
+          category: 'Stovetop & Cookware',
           isOwned: true,
         ),
+        EquipmentItem(
+          id: 'saute_pan',
+          name: 'Deep Sauté Pan',
+          category: 'Stovetop & Cookware',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'wok',
+          name: 'Wok',
+          category: 'Stovetop & Cookware',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'grill_pan',
+          name: 'Stovetop Grill Pan',
+          category: 'Stovetop & Cookware',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'griddle',
+          name: 'Flat Griddle',
+          category: 'Stovetop & Cookware',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'braiser',
+          name: 'Braiser Pan',
+          category: 'Stovetop & Cookware',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'double_boiler',
+          name: 'Double Boiler',
+          category: 'Stovetop & Cookware',
+          isOwned: false,
+        ),
+
+        // Baking & Roasting (11)
         EquipmentItem(
           id: 'oven',
           name: 'Oven',
@@ -1654,21 +1699,89 @@ class IngredientCatalog {
         ),
         EquipmentItem(
           id: 'baking_sheet',
-          name: 'Baking Sheet',
+          name: 'Rimmed Baking Sheet',
           category: 'Baking & Roasting',
           isOwned: true,
         ),
         EquipmentItem(
-          id: 'blender',
-          name: 'Blender',
-          category: 'Appliances',
+          id: 'casserole_dish',
+          name: '9×13 Baking / Casserole Dish',
+          category: 'Baking & Roasting',
           isOwned: true,
         ),
+        EquipmentItem(
+          id: 'loaf_pan',
+          name: 'Loaf Pan',
+          category: 'Baking & Roasting',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'muffin_tin',
+          name: 'Muffin / Cupcake Tin',
+          category: 'Baking & Roasting',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'cake_pan',
+          name: 'Round Cake Pans',
+          category: 'Baking & Roasting',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'springform_pan',
+          name: 'Springform Pan',
+          category: 'Baking & Roasting',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'pie_dish',
+          name: 'Pie / Tart Dish',
+          category: 'Baking & Roasting',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'roasting_pan',
+          name: 'Roasting Pan & Rack',
+          category: 'Baking & Roasting',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'cooling_rack',
+          name: 'Wire Cooling Rack',
+          category: 'Baking & Roasting',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'pizza_stone',
+          name: 'Pizza Stone / Baking Steel',
+          category: 'Baking & Roasting',
+          isOwned: false,
+        ),
+
+        // Countertop Appliances (15)
         EquipmentItem(
           id: 'microwave',
           name: 'Microwave',
           category: 'Appliances',
           isOwned: true,
+        ),
+        EquipmentItem(
+          id: 'blender',
+          name: 'Countertop Blender',
+          category: 'Appliances',
+          isOwned: true,
+        ),
+        EquipmentItem(
+          id: 'immersion_blender',
+          name: 'Immersion / Stick Blender',
+          category: 'Appliances',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'food_processor',
+          name: 'Food Processor',
+          category: 'Appliances',
+          isOwned: false,
         ),
         EquipmentItem(
           id: 'air_fryer',
@@ -1678,7 +1791,13 @@ class IngredientCatalog {
         ),
         EquipmentItem(
           id: 'slow_cooker',
-          name: 'Slow Cooker',
+          name: 'Slow Cooker / Crock-Pot',
+          category: 'Appliances',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'instant_pot',
+          name: 'Instant Pot / Pressure Cooker',
           category: 'Appliances',
           isOwned: false,
         ),
@@ -1689,9 +1808,139 @@ class IngredientCatalog {
           isOwned: false,
         ),
         EquipmentItem(
+          id: 'stand_mixer',
+          name: 'Stand Mixer',
+          category: 'Appliances',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'hand_mixer',
+          name: 'Electric Hand Mixer',
+          category: 'Appliances',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'toaster_oven',
+          name: 'Toaster / Convection Oven',
+          category: 'Appliances',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'waffle_maker',
+          name: 'Waffle Maker',
+          category: 'Appliances',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'panini_press',
+          name: 'Panini Press / Contact Grill',
+          category: 'Appliances',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'sous_vide',
+          name: 'Sous Vide Immersion Circulator',
+          category: 'Appliances',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'espresso_maker',
+          name: 'Coffee / Espresso Maker',
+          category: 'Appliances',
+          isOwned: true,
+        ),
+
+        // Prep Tools & Utensils (12)
+        EquipmentItem(
+          id: 'knife_board',
+          name: 'Chef Knife & Cutting Board',
+          category: 'Prep & Tools',
+          isOwned: true,
+        ),
+        EquipmentItem(
+          id: 'mixing_bowls',
+          name: 'Mixing Bowls',
+          category: 'Prep & Tools',
+          isOwned: true,
+        ),
+        EquipmentItem(
+          id: 'measuring_set',
+          name: 'Measuring Cups & Spoons',
+          category: 'Prep & Tools',
+          isOwned: true,
+        ),
+        EquipmentItem(
+          id: 'colander',
+          name: 'Colander / Fine-Mesh Strainer',
+          category: 'Prep & Tools',
+          isOwned: true,
+        ),
+        EquipmentItem(
+          id: 'whisk',
+          name: 'Wire Whisk',
+          category: 'Prep & Tools',
+          isOwned: true,
+        ),
+        EquipmentItem(
+          id: 'tongs_spatula',
+          name: 'Kitchen Tongs & Spatula',
+          category: 'Prep & Tools',
+          isOwned: true,
+        ),
+        EquipmentItem(
+          id: 'box_grater',
+          name: 'Box Grater & Microplane',
+          category: 'Prep & Tools',
+          isOwned: true,
+        ),
+        EquipmentItem(
+          id: 'kitchen_scale',
+          name: 'Digital Kitchen Scale',
+          category: 'Prep & Tools',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'meat_thermometer',
+          name: 'Instant-Read Thermometer',
+          category: 'Prep & Tools',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'rolling_pin',
+          name: 'Rolling Pin',
+          category: 'Prep & Tools',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'mandoline',
+          name: 'Mandoline Slicer',
+          category: 'Prep & Tools',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'mortar_pestle',
+          name: 'Mortar & Pestle',
+          category: 'Prep & Tools',
+          isOwned: false,
+        ),
+
+        // Outdoor & Specialty (3)
+        EquipmentItem(
           id: 'grill',
           name: 'Outdoor / Indoor Grill',
-          category: 'Cooking',
+          category: 'Outdoor & Specialty',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'smoker',
+          name: 'BBQ Smoker',
+          category: 'Outdoor & Specialty',
+          isOwned: false,
+        ),
+        EquipmentItem(
+          id: 'steamer_basket',
+          name: 'Steamer Basket / Bamboo Steamer',
+          category: 'Outdoor & Specialty',
           isOwned: false,
         ),
       ];

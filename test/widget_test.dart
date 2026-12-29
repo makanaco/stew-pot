@@ -7,12 +7,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:stew_pot/data/ingredient_catalog.dart';
+import 'package:stew_pot/data/ingredient_micronutrients.dart';
 import 'package:stew_pot/data/starter_recipes.dart';
 import 'package:stew_pot/data/substitution_engine.dart';
 import 'package:stew_pot/main.dart';
 import 'package:stew_pot/models/models.dart';
 import 'package:stew_pot/screens/recipe_detail_screen.dart';
 import 'package:stew_pot/screens/recipe_feeds_sheet.dart';
+import 'package:stew_pot/services/dietary_engine.dart';
 import 'package:stew_pot/services/health_connect_service.dart';
 import 'package:stew_pot/services/meal_suggestion_engine.dart';
 import 'package:stew_pot/services/recipe_feed_sync_service.dart';
@@ -1039,9 +1041,375 @@ void main() {
     });
   });
 
+  group(
+      '52 Equipment Items, Unique 2-Wk Auto-Fill, Randomized Feed, Least-Swaps Sort, Diets & 42 Health Connect Nutrients',
+      () {
+    test('Expands default equipment list to ~50 items (<=100) across 5 categories',
+        () {
+      final equipment = IngredientCatalog.defaultEquipment();
+      expect(equipment.length, inInclusiveRange(45, 65));
+      expect(equipment.length, lessThanOrEqualTo(100));
+      final ids = equipment.map((e) => e.id).toSet();
+      expect(ids.length, equipment.length);
+      final categories = equipment.map((e) => e.category).toSet();
+      expect(categories.length, greaterThanOrEqualTo(5));
+    });
+
+    test('Every recipe has a default meal slot even when source omits mealSlots',
+        () async {
+      final parsed = Recipe.fromJson({
+        'id': 'rec_no_slot',
+        'title': 'Blueberry Pancake Stack',
+        'description': 'Fluffy morning pancakes.',
+        'mealSlots': const <String>[],
+        'servings': 2,
+        'prepMinutes': 5,
+        'cookMinutes': 10,
+        'ingredients': const [],
+        'requiredEquipmentIds': const [],
+        'steps': const [
+          {'stepNumber': 1, 'title': 'Cook', 'instruction': 'Cook on griddle.'},
+        ],
+        'nutritionPerServing': const {'calories': 320},
+        'sourceName': 'Test',
+      });
+      expect(parsed.mealSlots, isNotEmpty);
+      expect(parsed.defaultMealSlot, MealSlot.breakfast);
+
+      final repo = SqliteRecipeRepository(dbPathOverride: inMemoryDatabasePath);
+      await repo.initialize();
+      await StandardCatalogLoader.seedIfNeeded(repo);
+      final all = await repo.queryRecipes(limit: 250);
+      expect(all.length, 200);
+      expect(all.every((r) => r.mealSlots.isNotEmpty), isTrue);
+      await repo.close();
+    });
+
+    test(
+        'Randomized default feed changes order across seeds without duplicating pages',
+        () async {
+      final repo = SqliteRecipeRepository(dbPathOverride: inMemoryDatabasePath);
+      await repo.initialize();
+      await StandardCatalogLoader.seedIfNeeded(repo);
+
+      final page1SeedA = await repo.queryRecipes(
+        limit: 20,
+        offset: 0,
+        randomSeed: 101,
+      );
+      final page2SeedA = await repo.queryRecipes(
+        limit: 20,
+        offset: 20,
+        randomSeed: 101,
+      );
+      final page1SeedB = await repo.queryRecipes(
+        limit: 20,
+        offset: 0,
+        randomSeed: 909,
+      );
+
+      expect(page1SeedA.length, 20);
+      expect(page2SeedA.length, 20);
+      expect(
+        page1SeedA
+            .map((r) => r.id)
+            .toSet()
+            .intersection(page2SeedA.map((r) => r.id).toSet()),
+        isEmpty,
+      );
+      expect(
+        page1SeedA.map((r) => r.id).toList(),
+        isNot(equals(page1SeedB.map((r) => r.id).toList())),
+      );
+      await repo.close();
+    });
+
+    test(
+        'Multi-ingredient filter sorts least substitutions first within each additional-ingredients bucket',
+        () {
+      Recipe makeRecipe(String id, String title, List<String> keys) => Recipe(
+            id: id,
+            title: title,
+            description: '',
+            mealSlots: const [MealSlot.dinner],
+            servings: 2,
+            prepMinutes: 5,
+            cookMinutes: 10,
+            ingredients: keys
+                .map(
+                  (k) => RecipeIngredient(
+                    ingredientKey: k,
+                    name: k,
+                    quantity: 1,
+                    unit: 'cup',
+                  ),
+                )
+                .toList(),
+            requiredEquipmentIds: const ['skillet'],
+            steps: const [
+              CookingStep(stepNumber: 1, title: 'Cook', instruction: 'Cook.'),
+            ],
+            nutritionPerServing: NutritionInfo.zero,
+            sourceName: 'Test',
+          );
+
+      // Selected: chicken_breast, garlic, greek_yogurt (swaps sour_cream), olive_oil (swaps butter)
+      // All 3 recipes need exactly +1 additional ingredient (lemon):
+      final zeroSwapsPlus1 = makeRecipe(
+        'r_0swaps',
+        'Zebra Zero-Swap Chicken',
+        ['chicken_breast', 'garlic', 'lemon'],
+      );
+      final oneSwapPlus1 = makeRecipe(
+        'r_1swap',
+        'Mid One-Swap Chicken',
+        ['chicken_breast', 'sour_cream', 'lemon'],
+      );
+      final twoSwapsPlus1 = makeRecipe(
+        'r_2swaps',
+        'Alpha Two-Swap Chicken',
+        ['chicken_breast', 'sour_cream', 'butter', 'lemon'],
+      );
+
+      final result = IngredientFilterResult.classify(
+        candidates: [twoSwapsPlus1, oneSwapPlus1, zeroSwapsPlus1],
+        selectedIngredientKeys: {
+          'chicken_breast',
+          'garlic',
+          'greek_yogurt',
+          'olive_oil',
+        },
+      );
+
+      final bucket1 = result.additionalMatchesByCount[1]!;
+      expect(bucket1.map((m) => m.recipe.id).toList(), [
+        'r_0swaps',
+        'r_1swap',
+        'r_2swaps',
+      ]);
+      expect(bucket1[0].swapsUsed.length, 0);
+      expect(bucket1[1].swapsUsed.length, 1);
+      expect(bucket1[2].swapsUsed.length, 2);
+    });
+
+    test(
+        '2-week autoFillDayPlan never duplicates already-planned recipes across days',
+        () async {
+      final controller = StewPotController(
+        healthService: _FakeHealthSyncService(),
+        recipeRepository: InMemoryRecipeRepository(),
+        enableAutoFeedSyncOnInit: false,
+      );
+      await controller.initialize();
+
+      final d0 = controller.plannerDates[0];
+      final d1 = controller.plannerDates[1];
+      final d2 = controller.plannerDates[2];
+
+      await controller.autoFillDayPlan(d0);
+      await controller.autoFillDayPlan(d1);
+      await controller.autoFillDayPlan(d2);
+
+      final allPlanned = [
+        ...controller.plannedMealsForDate(d0),
+        ...controller.plannedMealsForDate(d1),
+        ...controller.plannedMealsForDate(d2),
+      ];
+      expect(allPlanned.length, greaterThanOrEqualTo(9));
+      final uniqueRecipeIds = allPlanned.map((m) => m.recipeId).toSet();
+      expect(
+        uniqueRecipeIds.length,
+        allPlanned.length,
+        reason: 'Auto-fill must never plan an already-planned recipe',
+      );
+    });
+
+    test(
+        'DietaryEngine covers medical, religious, and lifestyle diets and rescues recipes via smart swaps',
+        () {
+      expect(DietaryPreference.values.length, greaterThanOrEqualTo(20));
+      for (final group in DietaryPreferenceGroup.values) {
+        expect(
+          DietaryPreference.values.where((p) => p.group == group).length,
+          greaterThanOrEqualTo(5),
+        );
+      }
+
+      // Ingredient profiling across medical, religious & lifestyle flags
+      expect(DietaryEngine.attributesFor('bacon').isPork, isTrue);
+      expect(DietaryEngine.attributesFor('bacon').isMeat, isTrue);
+      expect(DietaryEngine.attributesFor('shrimp').isShellfish, isTrue);
+      expect(DietaryEngine.attributesFor('cheddar').isDairy, isTrue);
+      expect(DietaryEngine.attributesFor('flour').isGluten, isTrue);
+      expect(DietaryEngine.attributesFor('garlic').isAllium, isTrue);
+
+      Recipe makeSimple(String id, List<String> keys) => Recipe(
+            id: id,
+            title: id,
+            description: '',
+            mealSlots: const [MealSlot.dinner],
+            servings: 2,
+            prepMinutes: 5,
+            cookMinutes: 10,
+            ingredients: keys
+                .map(
+                  (k) => RecipeIngredient(
+                    ingredientKey: k,
+                    name: k,
+                    quantity: 1,
+                    unit: 'cup',
+                  ),
+                )
+                .toList(),
+            requiredEquipmentIds: const ['skillet'],
+            steps: const [
+              CookingStep(stepNumber: 1, title: 'Cook', instruction: 'Cook.'),
+            ],
+            nutritionPerServing: const NutritionInfo(
+              calories: 400,
+              proteinGrams: 28,
+              carbsGrams: 30,
+              fatGrams: 16,
+            ),
+            sourceName: 'Test',
+          );
+
+      // Dairy-Free rescues a butter + chicken + broccoli recipe via olive oil / plant butter swap!
+      final butteryChicken = makeSimple(
+        'butter_chicken',
+        ['chicken_breast', 'butter', 'broccoli'],
+      );
+      final dairyFreeEval = DietaryEngine.evaluateRecipe(
+        butteryChicken,
+        const {DietaryPreference.dairyFree},
+      );
+      expect(dairyFreeEval.isCompatible, isTrue);
+      expect(dairyFreeEval.requiresSwaps, isTrue);
+      expect(dairyFreeEval.requiredSwaps.containsKey('butter'), isTrue);
+      expect(
+        DietaryEngine.isIngredientAllowed(
+          dairyFreeEval.requiredSwaps['butter']!.substituteKey,
+          const {DietaryPreference.dairyFree},
+        ),
+        isTrue,
+      );
+
+      // Kosher rescues meat + dairy conflict by swapping dairy to a pareve substitute!
+      final kosherEval = DietaryEngine.evaluateRecipe(
+        butteryChicken,
+        const {DietaryPreference.kosher},
+      );
+      expect(kosherEval.isCompatible, isTrue);
+      expect(kosherEval.requiresSwaps, isTrue);
+      expect(kosherEval.requiredSwaps.containsKey('butter'), isTrue);
+
+      // Halal rejects bacon if no compliant pork-free swap exists, or rescues only with halal swap
+      final porkDish = makeSimple('pork_dish', ['pork_chop', 'rice']);
+      final halalEval = DietaryEngine.evaluateRecipe(
+        porkDish,
+        const {DietaryPreference.halal},
+      );
+      if (halalEval.isCompatible) {
+        expect(halalEval.requiresSwaps, isTrue);
+        final subKey = halalEval.requiredSwaps['pork_chop']!.substituteKey;
+        expect(DietaryEngine.attributesFor(subKey).isPork, isFalse);
+      }
+
+      // Jain rejects root veggies / alliums when no jain-compliant swap exists
+      final jainSafe = makeSimple('jain_dal', ['lentils', 'tomato', 'spinach']);
+      expect(
+        DietaryEngine.evaluateRecipe(
+          jainSafe,
+          const {DietaryPreference.jain},
+        ).isCompatible,
+        isTrue,
+      );
+    });
+
+    test(
+        '42-nutrient Health Connect schema roundtrips JSON and enriches ingredients/recipes while respecting recipe-first zero macros',
+        () async {
+      final chickenProfile = IngredientCatalog.findByKey('chicken_breast')!;
+      final enrichedChicken =
+          HealthConnectNutrientEnricher.fullNutritionPer100g(
+        chickenProfile,
+      );
+      expect(enrichedChicken.calories, chickenProfile.nutritionPer100g.calories);
+      expect(enrichedChicken.niacinMg, greaterThan(0));
+      expect(enrichedChicken.vitaminB6Mg, greaterThan(0));
+      expect(enrichedChicken.seleniumMcg, greaterThan(0));
+      expect(enrichedChicken.phosphorusMg, greaterThan(0));
+      expect(enrichedChicken.effectiveEnergyFromFatKcal, greaterThan(0));
+
+      // Full 42-field JSON roundtrip
+      final roundtrip = NutritionInfo.fromJson(enrichedChicken.toJson());
+      expect(roundtrip.magnesiumMg, closeTo(enrichedChicken.magnesiumMg, 0.001));
+      expect(roundtrip.zincMg, closeTo(enrichedChicken.zincMg, 0.001));
+      expect(roundtrip.vitaminB12Mcg,
+          closeTo(enrichedChicken.vitaminB12Mcg, 0.001));
+      expect(roundtrip.vitaminKMcg, closeTo(enrichedChicken.vitaminKMcg, 0.001));
+      expect(roundtrip.folateMcg, closeTo(enrichedChicken.folateMcg, 0.001));
+      expect(
+        roundtrip.monounsaturatedFatGrams,
+        closeTo(enrichedChicken.monounsaturatedFatGrams, 0.001),
+      );
+      expect(
+        roundtrip.polyunsaturatedFatGrams,
+        closeTo(enrichedChicken.polyunsaturatedFatGrams, 0.001),
+      );
+
+      // Recipe-first guarantee: recipe with zero source macros stays NutritionInfo.zero
+      final noMacroRecipe = Recipe(
+        id: 'no_macros',
+        title: 'Online No-Macro Recipe',
+        description: '',
+        mealSlots: const [MealSlot.dinner],
+        servings: 2,
+        prepMinutes: 5,
+        cookMinutes: 10,
+        ingredients: const [
+          RecipeIngredient(
+            ingredientKey: 'chicken_breast',
+            name: 'Chicken Breast',
+            quantity: 12,
+            unit: 'oz',
+          ),
+        ],
+        requiredEquipmentIds: const ['skillet'],
+        steps: const [
+          CookingStep(stepNumber: 1, title: 'Cook', instruction: 'Cook.'),
+        ],
+        nutritionPerServing: NutritionInfo.zero,
+        sourceName: 'Blog',
+      );
+      expect(
+        HealthConnectNutrientEnricher.enrichRecipeNutrition(noMacroRecipe)
+            .calories,
+        0,
+      );
+
+      // Logging a meal with published macros sends enriched Health Connect micronutrients!
+      final fakeHealth = _FakeHealthSyncService();
+      final controller = StewPotController(
+        healthService: fakeHealth,
+        recipeRepository: InMemoryRecipeRepository(),
+        enableAutoFeedSyncOnInit: false,
+      );
+      await controller.initialize();
+      final stew = (await controller.searchRecipesNow('One-Pot Golden Chicken'))
+          .first;
+      await controller.logMeal(recipe: stew, slot: MealSlot.dinner);
+      final written = fakeHealth.writtenEntries.first.nutrition;
+      expect(written.calories, closeTo(stew.nutritionPerServing.calories, 0.01));
+      expect(written.hasExtendedMicronutrients, isTrue);
+      expect(written.magnesiumMg, greaterThan(0));
+      expect(written.vitaminAMcg, greaterThan(0));
+    });
+  });
+
   group('Narrow-Phone Overflow & 3-Tab UI Verification', () {
     testWidgets(
-      'Renders tags, 3-tier ingredient filter, Pantry endless recipes modal, Servings scaler, LogMealSheet, and compact Swaps with zero overflows on 360dp phone',
+      'Hides Import & Feeds/counts from Recipes tab, manages Diets & Feeds in Settings, supports long-press ingredient details everywhere, and renders with zero overflows on 360dp phone',
       (tester) async {
         tester.view.physicalSize = const Size(360, 780);
         tester.view.devicePixelRatio = 1.0;
@@ -1070,8 +1438,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        // Main Recipes tab must NOT show Import & Feeds or recipe counts
         expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
-        expect(find.text('Import & Feeds'), findsOneWidget);
+        expect(find.text('Import & Feeds'), findsNothing);
+        expect(find.textContaining('200 recipes'), findsNothing);
         expect(find.byIcon(Icons.content_paste_go_rounded), findsNothing);
         expect(find.byIcon(Icons.tune_rounded), findsOneWidget);
 
@@ -1089,8 +1459,29 @@ void main() {
         await tester.tap(find.text('Clear'));
         await tester.pumpAndSettle();
 
-        // Open unified Import & Feeds modal
-        await tester.tap(find.text('Import & Feeds'));
+        // Open Settings -> check Dietary Preferences + exclusive Import & Recipe Feeds entry
+        await tester.tap(find.byIcon(Icons.settings_outlined));
+        await tester.pumpAndSettle();
+        expect(find.text('Dietary Preferences'), findsOneWidget);
+        expect(find.text('Import & Recipe Feeds'), findsOneWidget);
+        expect(find.text('Health Connect'), findsOneWidget);
+
+        // Toggle a dietary preference from Settings
+        await tester.tap(find.text('Edit'));
+        await tester.pumpAndSettle();
+        expect(find.text('Medical & Allergens'), findsOneWidget);
+        await tester.tap(find.text(DietaryPreference.dairyFree.label));
+        await tester.pumpAndSettle();
+        expect(controller.dietaryPreferences, contains(DietaryPreference.dairyFree));
+        await tester.tap(find.textContaining('Apply'));
+        await tester.pumpAndSettle();
+
+        // Clear dietary preference so subsequent steps see the full starter library
+        await tester.runAsync(() => controller.clearDietaryPreferences());
+        await tester.pumpAndSettle();
+
+        // Open Import & Recipe Feeds exclusively from Settings
+        await tester.tap(find.text('Import & Recipe Feeds'));
         await tester.pumpAndSettle();
         expect(find.text('Import & Recipe Feeds'), findsOneWidget);
         await tester.scrollUntilVisible(
@@ -1115,15 +1506,15 @@ void main() {
         Navigator.of(tester.element(find.text('Import & Recipe Feeds'))).pop();
         await tester.pumpAndSettle();
 
-        // Tab 2: Pantry (Virtual Shelves + Ingredient Detail Modal with Endless Recipes + Equipment)
+        // Tab 2: Pantry (Virtual Shelves + Long-Press Ingredient Detail Modal + Add Ingredients Long-Press + 52 Equipment)
         await tester.tap(find.text('Pantry'));
         await tester.pumpAndSettle();
         expect(find.text('Fruits'), findsWidgets);
 
-        // Tap Avocado on the top Fruits shelf to open the endless-scroll recipe modal
+        // Long-press Avocado on the top Fruits shelf -> opens endless-scroll IngredientDetailModal
         await tester.ensureVisible(find.text('Avocado').first);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Avocado').first);
+        await tester.longPress(find.text('Avocado').first);
         await tester.pumpAndSettle();
         await tester.scrollUntilVisible(
           find.text('Recipes Using Avocado'),
@@ -1136,9 +1527,24 @@ void main() {
         ).pop();
         await tester.pumpAndSettle();
 
+        // Open Add Ingredients search & long-press an ingredient card -> opens IngredientDetailModal
         await tester.tap(find.text('Add Ingredients'));
         await tester.pumpAndSettle();
         expect(find.text('Select Ingredients to Add'), findsOneWidget);
+        await tester.enterText(find.byType(TextField).last, 'almond butter');
+        await tester.pumpAndSettle();
+        await tester.longPress(find.text('Almond Butter').first);
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Recipes Using Almond Butter'),
+          180,
+          scrollable: find.byType(Scrollable).last,
+        );
+        expect(find.text('Recipes Using Almond Butter'), findsOneWidget);
+        Navigator.of(
+          tester.element(find.text('Recipes Using Almond Butter')),
+        ).pop();
+        await tester.pumpAndSettle();
         Navigator.of(tester.element(find.text('Select Ingredients to Add')))
             .pop();
         await tester.pumpAndSettle();
@@ -1152,7 +1558,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining('2-Wk Plan'), findsOneWidget);
 
-        // Recipe Details: Servings scaler replaces Portion & Meal Slot; Log Meal opens LogMealSheet
+        // Recipe Details: Servings scaler, LogMealSheet, Compact Swaps, & Long-Press Ingredient Details
         final stewMatches = await tester.runAsync(
           () => controller.searchRecipesNow('One-Pot Golden Chicken'),
         );
@@ -1198,6 +1604,17 @@ void main() {
           scrollable: find.byType(Scrollable).first,
         );
         await tester.drag(find.byType(ListView).first, const Offset(0, -260));
+        await tester.pumpAndSettle();
+
+        // Long-press a recipe ingredient -> opens IngredientDetailModal
+        await tester.ensureVisible(find.text('Chicken Breast').first);
+        await tester.pumpAndSettle();
+        await tester.longPress(find.text('Chicken Breast').first);
+        await tester.pumpAndSettle();
+        expect(find.text('USDA & Health Connect Nutrition'), findsOneWidget);
+        Navigator.of(
+          tester.element(find.text('USDA & Health Connect Nutrition')),
+        ).pop();
         await tester.pumpAndSettle();
 
         // Text-heavy Smart swap banner must be gone; compact swap icon is shown left of Pantry

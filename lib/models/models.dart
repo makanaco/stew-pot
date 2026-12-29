@@ -63,25 +63,205 @@ enum IngredientCategory {
   }
 }
 
+enum DietaryPreferenceGroup {
+  medical('Medical & Allergens'),
+  religious('Religious & Cultural'),
+  lifestyle('Named & Lifestyle Diets');
+
+  const DietaryPreferenceGroup(this.label);
+  final String label;
+}
+
+/// Comprehensive dietary preferences covering medical/allergen needs,
+/// religious & cultural rules, and named lifestyle diets.
+enum DietaryPreference {
+  // Medical & Allergens
+  glutenFree(
+    'Gluten-Free (Celiac)',
+    DietaryPreferenceGroup.medical,
+    'Excludes wheat, barley, rye, and gluten-containing sauces',
+  ),
+  dairyFree(
+    'Dairy-Free / Lactose-Free',
+    DietaryPreferenceGroup.medical,
+    'Excludes milk, butter, cream, cheese, yogurt, and whey',
+  ),
+  nutFree(
+    'Tree Nut-Free',
+    DietaryPreferenceGroup.medical,
+    'Excludes almonds, walnuts, cashews, pecans, pistachios, hazelnuts',
+  ),
+  peanutFree(
+    'Peanut-Free',
+    DietaryPreferenceGroup.medical,
+    'Excludes peanuts and peanut butter',
+  ),
+  eggFree(
+    'Egg-Free',
+    DietaryPreferenceGroup.medical,
+    'Excludes eggs and egg-based mayonnaise or dressings',
+  ),
+  soyFree(
+    'Soy-Free',
+    DietaryPreferenceGroup.medical,
+    'Excludes tofu, tempeh, edamame, soy sauce, and miso',
+  ),
+  shellfishFree(
+    'Shellfish-Free',
+    DietaryPreferenceGroup.medical,
+    'Excludes shrimp, crab, lobster, clams, mussels, oysters, scallops',
+  ),
+  fishFree(
+    'Fish-Free',
+    DietaryPreferenceGroup.medical,
+    'Excludes finfish, anchovies, and fish sauce',
+  ),
+  sesameFree(
+    'Sesame-Free',
+    DietaryPreferenceGroup.medical,
+    'Excludes sesame seeds, sesame oil, and tahini',
+  ),
+  lowSodium(
+    'Low-Sodium',
+    DietaryPreferenceGroup.medical,
+    'Avoids high-sodium sauces/cured meats and caps sodium per serving',
+  ),
+  diabeticFriendly(
+    'Diabetic-Friendly / Low-Sugar',
+    DietaryPreferenceGroup.medical,
+    'Avoids added sugars, syrups, and high-sugar desserts',
+  ),
+  lowFodmap(
+    'Low-FODMAP',
+    DietaryPreferenceGroup.medical,
+    'Excludes onion, garlic, wheat, high-fructose fruits, and legumes',
+  ),
+
+  // Religious & Cultural
+  halal(
+    'Halal',
+    DietaryPreferenceGroup.religious,
+    'Excludes pork, bacon, ham, lard, gelatin, and alcohol',
+  ),
+  kosher(
+    'Kosher',
+    DietaryPreferenceGroup.religious,
+    'Excludes pork and shellfish, and avoids mixing meat with dairy',
+  ),
+  hinduNoBeef(
+    'Hindu (No Beef)',
+    DietaryPreferenceGroup.religious,
+    'Excludes beef, veal, and beef broths',
+  ),
+  jain(
+    'Jain Vegetarian',
+    DietaryPreferenceGroup.religious,
+    'Excludes meat, fish, eggs, honey, and root vegetables (onion, garlic, potato)',
+  ),
+  buddhistVegetarian(
+    'Buddhist Vegetarian',
+    DietaryPreferenceGroup.religious,
+    'Excludes meat, seafood, eggs, alcohol, and pungent alliums (onion, garlic)',
+  ),
+
+  // Named & Lifestyle Diets
+  vegetarian(
+    'Vegetarian',
+    DietaryPreferenceGroup.lifestyle,
+    'Excludes meat, poultry, seafood, and meat-based broths',
+  ),
+  vegan(
+    'Vegan',
+    DietaryPreferenceGroup.lifestyle,
+    'Plant-based only: excludes meat, seafood, dairy, eggs, and honey',
+  ),
+  pescatarian(
+    'Pescatarian',
+    DietaryPreferenceGroup.lifestyle,
+    'Excludes meat and poultry while allowing fish and shellfish',
+  ),
+  keto(
+    'Keto / Low-Carb',
+    DietaryPreferenceGroup.lifestyle,
+    'Excludes grains, bread, pasta, rice, potatoes, and added sugars',
+  ),
+  paleo(
+    'Paleo',
+    DietaryPreferenceGroup.lifestyle,
+    'Excludes grains, legumes, soy, dairy, and refined sugars',
+  ),
+  whole30(
+    'Whole30',
+    DietaryPreferenceGroup.lifestyle,
+    'Excludes grains, legumes, soy, dairy, alcohol, and all sweeteners',
+  ),
+  mediterranean(
+    'Mediterranean',
+    DietaryPreferenceGroup.lifestyle,
+    'Prioritizes plants, seafood & olive oil; avoids red & processed meats',
+  );
+
+  const DietaryPreference(this.label, this.group, this.description);
+
+  final String label;
+  final DietaryPreferenceGroup group;
+  final String description;
+
+  static DietaryPreference? fromName(String? raw) {
+    if (raw == null) return null;
+    for (final pref in DietaryPreference.values) {
+      if (pref.name == raw) return pref;
+    }
+    return null;
+  }
+}
+
+/// Complete 42-nutrient model aligned 1:1 with Android Google Health Connect
+/// `androidx.health.connect.client.records.NutritionRecord`.
 class NutritionInfo {
   const NutritionInfo({
     required this.calories,
     required this.proteinGrams,
     required this.carbsGrams,
     required this.fatGrams,
+    this.energyFromFatKcal = 0,
     this.saturatedFatGrams = 0,
     this.transFatGrams = 0,
     this.unsaturatedFatGrams = 0,
+    this.monounsaturatedFatGrams = 0,
+    this.polyunsaturatedFatGrams = 0,
     this.fiberGrams = 0,
     this.sugarGrams = 0,
-    this.sodiumMg = 0,
     this.cholesterolMg = 0,
+    this.sodiumMg = 0,
     this.potassiumMg = 0,
     this.calciumMg = 0,
     this.ironMg = 0,
+    this.magnesiumMg = 0,
+    this.phosphorusMg = 0,
+    this.zincMg = 0,
+    this.seleniumMcg = 0,
+    this.copperMg = 0,
+    this.manganeseMg = 0,
+    this.chlorideMg = 0,
+    this.chromiumMcg = 0,
+    this.iodineMcg = 0,
+    this.molybdenumMcg = 0,
     this.vitaminAMcg = 0,
+    this.thiaminMg = 0,
+    this.riboflavinMg = 0,
+    this.niacinMg = 0,
+    this.pantothenicAcidMg = 0,
+    this.vitaminB6Mg = 0,
+    this.biotinMcg = 0,
+    this.folateMcg = 0,
+    this.folicAcidMcg = 0,
+    this.vitaminB12Mcg = 0,
     this.vitaminCMg = 0,
     this.vitaminDMcg = 0,
+    this.vitaminEMg = 0,
+    this.vitaminKMcg = 0,
+    this.caffeineMg = 0,
   });
 
   static const NutritionInfo zero = NutritionInfo(
@@ -91,66 +271,165 @@ class NutritionInfo {
     fatGrams: 0,
   );
 
+  // Energy & Macros
   final double calories;
+  final double energyFromFatKcal;
   final double proteinGrams;
   final double carbsGrams;
   final double fatGrams;
   final double saturatedFatGrams;
   final double transFatGrams;
   final double unsaturatedFatGrams;
+  final double monounsaturatedFatGrams;
+  final double polyunsaturatedFatGrams;
   final double fiberGrams;
   final double sugarGrams;
-  final double sodiumMg;
   final double cholesterolMg;
+
+  // Minerals (Health Connect)
+  final double sodiumMg;
   final double potassiumMg;
   final double calciumMg;
   final double ironMg;
+  final double magnesiumMg;
+  final double phosphorusMg;
+  final double zincMg;
+  final double seleniumMcg;
+  final double copperMg;
+  final double manganeseMg;
+  final double chlorideMg;
+  final double chromiumMcg;
+  final double iodineMcg;
+  final double molybdenumMcg;
+
+  // Vitamins (Health Connect)
   final double vitaminAMcg;
+  final double thiaminMg; // B1
+  final double riboflavinMg; // B2
+  final double niacinMg; // B3
+  final double pantothenicAcidMg; // B5
+  final double vitaminB6Mg; // B6
+  final double biotinMcg; // B7
+  final double folateMcg; // B9
+  final double folicAcidMcg;
+  final double vitaminB12Mcg; // B12
   final double vitaminCMg;
   final double vitaminDMcg;
+  final double vitaminEMg;
+  final double vitaminKMcg;
+
+  // Other
+  final double caffeineMg;
+
+  double get effectiveEnergyFromFatKcal =>
+      energyFromFatKcal > 0 ? energyFromFatKcal : (fatGrams * 9.0);
+
+  bool get hasExtendedMicronutrients =>
+      magnesiumMg > 0 ||
+      phosphorusMg > 0 ||
+      zincMg > 0 ||
+      vitaminB6Mg > 0 ||
+      vitaminB12Mcg > 0 ||
+      vitaminEMg > 0 ||
+      vitaminKMcg > 0 ||
+      folateMcg > 0 ||
+      monounsaturatedFatGrams > 0 ||
+      polyunsaturatedFatGrams > 0;
 
   NutritionInfo scale(double multiplier) {
     final factor = multiplier < 0 ? 0.0 : multiplier;
     return NutritionInfo(
       calories: calories * factor,
+      energyFromFatKcal: energyFromFatKcal * factor,
       proteinGrams: proteinGrams * factor,
       carbsGrams: carbsGrams * factor,
       fatGrams: fatGrams * factor,
       saturatedFatGrams: saturatedFatGrams * factor,
       transFatGrams: transFatGrams * factor,
       unsaturatedFatGrams: unsaturatedFatGrams * factor,
+      monounsaturatedFatGrams: monounsaturatedFatGrams * factor,
+      polyunsaturatedFatGrams: polyunsaturatedFatGrams * factor,
       fiberGrams: fiberGrams * factor,
       sugarGrams: sugarGrams * factor,
-      sodiumMg: sodiumMg * factor,
       cholesterolMg: cholesterolMg * factor,
+      sodiumMg: sodiumMg * factor,
       potassiumMg: potassiumMg * factor,
       calciumMg: calciumMg * factor,
       ironMg: ironMg * factor,
+      magnesiumMg: magnesiumMg * factor,
+      phosphorusMg: phosphorusMg * factor,
+      zincMg: zincMg * factor,
+      seleniumMcg: seleniumMcg * factor,
+      copperMg: copperMg * factor,
+      manganeseMg: manganeseMg * factor,
+      chlorideMg: chlorideMg * factor,
+      chromiumMcg: chromiumMcg * factor,
+      iodineMcg: iodineMcg * factor,
+      molybdenumMcg: molybdenumMcg * factor,
       vitaminAMcg: vitaminAMcg * factor,
+      thiaminMg: thiaminMg * factor,
+      riboflavinMg: riboflavinMg * factor,
+      niacinMg: niacinMg * factor,
+      pantothenicAcidMg: pantothenicAcidMg * factor,
+      vitaminB6Mg: vitaminB6Mg * factor,
+      biotinMcg: biotinMcg * factor,
+      folateMcg: folateMcg * factor,
+      folicAcidMcg: folicAcidMcg * factor,
+      vitaminB12Mcg: vitaminB12Mcg * factor,
       vitaminCMg: vitaminCMg * factor,
       vitaminDMcg: vitaminDMcg * factor,
+      vitaminEMg: vitaminEMg * factor,
+      vitaminKMcg: vitaminKMcg * factor,
+      caffeineMg: caffeineMg * factor,
     );
   }
 
   NutritionInfo operator +(NutritionInfo other) {
     return NutritionInfo(
       calories: calories + other.calories,
+      energyFromFatKcal: energyFromFatKcal + other.energyFromFatKcal,
       proteinGrams: proteinGrams + other.proteinGrams,
       carbsGrams: carbsGrams + other.carbsGrams,
       fatGrams: fatGrams + other.fatGrams,
       saturatedFatGrams: saturatedFatGrams + other.saturatedFatGrams,
       transFatGrams: transFatGrams + other.transFatGrams,
       unsaturatedFatGrams: unsaturatedFatGrams + other.unsaturatedFatGrams,
+      monounsaturatedFatGrams:
+          monounsaturatedFatGrams + other.monounsaturatedFatGrams,
+      polyunsaturatedFatGrams:
+          polyunsaturatedFatGrams + other.polyunsaturatedFatGrams,
       fiberGrams: fiberGrams + other.fiberGrams,
       sugarGrams: sugarGrams + other.sugarGrams,
-      sodiumMg: sodiumMg + other.sodiumMg,
       cholesterolMg: cholesterolMg + other.cholesterolMg,
+      sodiumMg: sodiumMg + other.sodiumMg,
       potassiumMg: potassiumMg + other.potassiumMg,
       calciumMg: calciumMg + other.calciumMg,
       ironMg: ironMg + other.ironMg,
+      magnesiumMg: magnesiumMg + other.magnesiumMg,
+      phosphorusMg: phosphorusMg + other.phosphorusMg,
+      zincMg: zincMg + other.zincMg,
+      seleniumMcg: seleniumMcg + other.seleniumMcg,
+      copperMg: copperMg + other.copperMg,
+      manganeseMg: manganeseMg + other.manganeseMg,
+      chlorideMg: chlorideMg + other.chlorideMg,
+      chromiumMcg: chromiumMcg + other.chromiumMcg,
+      iodineMcg: iodineMcg + other.iodineMcg,
+      molybdenumMcg: molybdenumMcg + other.molybdenumMcg,
       vitaminAMcg: vitaminAMcg + other.vitaminAMcg,
+      thiaminMg: thiaminMg + other.thiaminMg,
+      riboflavinMg: riboflavinMg + other.riboflavinMg,
+      niacinMg: niacinMg + other.niacinMg,
+      pantothenicAcidMg: pantothenicAcidMg + other.pantothenicAcidMg,
+      vitaminB6Mg: vitaminB6Mg + other.vitaminB6Mg,
+      biotinMcg: biotinMcg + other.biotinMcg,
+      folateMcg: folateMcg + other.folateMcg,
+      folicAcidMcg: folicAcidMcg + other.folicAcidMcg,
+      vitaminB12Mcg: vitaminB12Mcg + other.vitaminB12Mcg,
       vitaminCMg: vitaminCMg + other.vitaminCMg,
       vitaminDMcg: vitaminDMcg + other.vitaminDMcg,
+      vitaminEMg: vitaminEMg + other.vitaminEMg,
+      vitaminKMcg: vitaminKMcg + other.vitaminKMcg,
+      caffeineMg: caffeineMg + other.caffeineMg,
     );
   }
 
@@ -160,67 +439,199 @@ class NutritionInfo {
     double carbsDelta = 0,
     double fatDelta = 0,
   }) {
+    final newFat = (fatGrams + fatDelta).clamp(0.0, 1000.0);
     return NutritionInfo(
       calories: (calories + caloriesDelta).clamp(0, 10000),
+      energyFromFatKcal: energyFromFatKcal > 0
+          ? (energyFromFatKcal + fatDelta * 9).clamp(0, 9000)
+          : (newFat * 9),
       proteinGrams: (proteinGrams + proteinDelta).clamp(0, 1000),
       carbsGrams: (carbsGrams + carbsDelta).clamp(0, 1000),
-      fatGrams: (fatGrams + fatDelta).clamp(0, 1000),
+      fatGrams: newFat,
       saturatedFatGrams: saturatedFatGrams,
       transFatGrams: transFatGrams,
       unsaturatedFatGrams: unsaturatedFatGrams,
+      monounsaturatedFatGrams: monounsaturatedFatGrams,
+      polyunsaturatedFatGrams: polyunsaturatedFatGrams,
       fiberGrams: fiberGrams,
       sugarGrams: sugarGrams,
-      sodiumMg: sodiumMg,
       cholesterolMg: cholesterolMg,
+      sodiumMg: sodiumMg,
       potassiumMg: potassiumMg,
       calciumMg: calciumMg,
       ironMg: ironMg,
+      magnesiumMg: magnesiumMg,
+      phosphorusMg: phosphorusMg,
+      zincMg: zincMg,
+      seleniumMcg: seleniumMcg,
+      copperMg: copperMg,
+      manganeseMg: manganeseMg,
+      chlorideMg: chlorideMg,
+      chromiumMcg: chromiumMcg,
+      iodineMcg: iodineMcg,
+      molybdenumMcg: molybdenumMcg,
       vitaminAMcg: vitaminAMcg,
+      thiaminMg: thiaminMg,
+      riboflavinMg: riboflavinMg,
+      niacinMg: niacinMg,
+      pantothenicAcidMg: pantothenicAcidMg,
+      vitaminB6Mg: vitaminB6Mg,
+      biotinMcg: biotinMcg,
+      folateMcg: folateMcg,
+      folicAcidMcg: folicAcidMcg,
+      vitaminB12Mcg: vitaminB12Mcg,
       vitaminCMg: vitaminCMg,
       vitaminDMcg: vitaminDMcg,
+      vitaminEMg: vitaminEMg,
+      vitaminKMcg: vitaminKMcg,
+      caffeineMg: caffeineMg,
+    );
+  }
+
+  /// Fills only missing (== 0) micronutrient fields from [supplement] without
+  /// ever modifying explicitly provided source macros.
+  NutritionInfo mergeMissingFrom(NutritionInfo supplement) {
+    double pick(double primary, double fallback) =>
+        primary > 0 ? primary : fallback;
+    return NutritionInfo(
+      calories: calories,
+      energyFromFatKcal: pick(energyFromFatKcal, supplement.effectiveEnergyFromFatKcal),
+      proteinGrams: proteinGrams,
+      carbsGrams: carbsGrams,
+      fatGrams: fatGrams,
+      saturatedFatGrams: pick(saturatedFatGrams, supplement.saturatedFatGrams),
+      transFatGrams: pick(transFatGrams, supplement.transFatGrams),
+      unsaturatedFatGrams:
+          pick(unsaturatedFatGrams, supplement.unsaturatedFatGrams),
+      monounsaturatedFatGrams:
+          pick(monounsaturatedFatGrams, supplement.monounsaturatedFatGrams),
+      polyunsaturatedFatGrams:
+          pick(polyunsaturatedFatGrams, supplement.polyunsaturatedFatGrams),
+      fiberGrams: pick(fiberGrams, supplement.fiberGrams),
+      sugarGrams: pick(sugarGrams, supplement.sugarGrams),
+      cholesterolMg: pick(cholesterolMg, supplement.cholesterolMg),
+      sodiumMg: pick(sodiumMg, supplement.sodiumMg),
+      potassiumMg: pick(potassiumMg, supplement.potassiumMg),
+      calciumMg: pick(calciumMg, supplement.calciumMg),
+      ironMg: pick(ironMg, supplement.ironMg),
+      magnesiumMg: pick(magnesiumMg, supplement.magnesiumMg),
+      phosphorusMg: pick(phosphorusMg, supplement.phosphorusMg),
+      zincMg: pick(zincMg, supplement.zincMg),
+      seleniumMcg: pick(seleniumMcg, supplement.seleniumMcg),
+      copperMg: pick(copperMg, supplement.copperMg),
+      manganeseMg: pick(manganeseMg, supplement.manganeseMg),
+      chlorideMg: pick(chlorideMg, supplement.chlorideMg),
+      chromiumMcg: pick(chromiumMcg, supplement.chromiumMcg),
+      iodineMcg: pick(iodineMcg, supplement.iodineMcg),
+      molybdenumMcg: pick(molybdenumMcg, supplement.molybdenumMcg),
+      vitaminAMcg: pick(vitaminAMcg, supplement.vitaminAMcg),
+      thiaminMg: pick(thiaminMg, supplement.thiaminMg),
+      riboflavinMg: pick(riboflavinMg, supplement.riboflavinMg),
+      niacinMg: pick(niacinMg, supplement.niacinMg),
+      pantothenicAcidMg: pick(pantothenicAcidMg, supplement.pantothenicAcidMg),
+      vitaminB6Mg: pick(vitaminB6Mg, supplement.vitaminB6Mg),
+      biotinMcg: pick(biotinMcg, supplement.biotinMcg),
+      folateMcg: pick(folateMcg, supplement.folateMcg),
+      folicAcidMcg: pick(folicAcidMcg, supplement.folicAcidMcg),
+      vitaminB12Mcg: pick(vitaminB12Mcg, supplement.vitaminB12Mcg),
+      vitaminCMg: pick(vitaminCMg, supplement.vitaminCMg),
+      vitaminDMcg: pick(vitaminDMcg, supplement.vitaminDMcg),
+      vitaminEMg: pick(vitaminEMg, supplement.vitaminEMg),
+      vitaminKMcg: pick(vitaminKMcg, supplement.vitaminKMcg),
+      caffeineMg: pick(caffeineMg, supplement.caffeineMg),
     );
   }
 
   Map<String, dynamic> toJson() => {
         'calories': calories,
+        'energyFromFatKcal': energyFromFatKcal,
         'proteinGrams': proteinGrams,
         'carbsGrams': carbsGrams,
         'fatGrams': fatGrams,
         'saturatedFatGrams': saturatedFatGrams,
         'transFatGrams': transFatGrams,
         'unsaturatedFatGrams': unsaturatedFatGrams,
+        'monounsaturatedFatGrams': monounsaturatedFatGrams,
+        'polyunsaturatedFatGrams': polyunsaturatedFatGrams,
         'fiberGrams': fiberGrams,
         'sugarGrams': sugarGrams,
-        'sodiumMg': sodiumMg,
         'cholesterolMg': cholesterolMg,
+        'sodiumMg': sodiumMg,
         'potassiumMg': potassiumMg,
         'calciumMg': calciumMg,
         'ironMg': ironMg,
+        'magnesiumMg': magnesiumMg,
+        'phosphorusMg': phosphorusMg,
+        'zincMg': zincMg,
+        'seleniumMcg': seleniumMcg,
+        'copperMg': copperMg,
+        'manganeseMg': manganeseMg,
+        'chlorideMg': chlorideMg,
+        'chromiumMcg': chromiumMcg,
+        'iodineMcg': iodineMcg,
+        'molybdenumMcg': molybdenumMcg,
         'vitaminAMcg': vitaminAMcg,
+        'thiaminMg': thiaminMg,
+        'riboflavinMg': riboflavinMg,
+        'niacinMg': niacinMg,
+        'pantothenicAcidMg': pantothenicAcidMg,
+        'vitaminB6Mg': vitaminB6Mg,
+        'biotinMcg': biotinMcg,
+        'folateMcg': folateMcg,
+        'folicAcidMcg': folicAcidMcg,
+        'vitaminB12Mcg': vitaminB12Mcg,
         'vitaminCMg': vitaminCMg,
         'vitaminDMcg': vitaminDMcg,
+        'vitaminEMg': vitaminEMg,
+        'vitaminKMcg': vitaminKMcg,
+        'caffeineMg': caffeineMg,
       };
 
   factory NutritionInfo.fromJson(Map<String, dynamic> json) {
     double read(String key) => (json[key] as num?)?.toDouble() ?? 0.0;
     return NutritionInfo(
       calories: read('calories'),
+      energyFromFatKcal: read('energyFromFatKcal'),
       proteinGrams: read('proteinGrams'),
       carbsGrams: read('carbsGrams'),
       fatGrams: read('fatGrams'),
       saturatedFatGrams: read('saturatedFatGrams'),
       transFatGrams: read('transFatGrams'),
       unsaturatedFatGrams: read('unsaturatedFatGrams'),
+      monounsaturatedFatGrams: read('monounsaturatedFatGrams'),
+      polyunsaturatedFatGrams: read('polyunsaturatedFatGrams'),
       fiberGrams: read('fiberGrams'),
       sugarGrams: read('sugarGrams'),
-      sodiumMg: read('sodiumMg'),
       cholesterolMg: read('cholesterolMg'),
+      sodiumMg: read('sodiumMg'),
       potassiumMg: read('potassiumMg'),
       calciumMg: read('calciumMg'),
       ironMg: read('ironMg'),
+      magnesiumMg: read('magnesiumMg'),
+      phosphorusMg: read('phosphorusMg'),
+      zincMg: read('zincMg'),
+      seleniumMcg: read('seleniumMcg'),
+      copperMg: read('copperMg'),
+      manganeseMg: read('manganeseMg'),
+      chlorideMg: read('chlorideMg'),
+      chromiumMcg: read('chromiumMcg'),
+      iodineMcg: read('iodineMcg'),
+      molybdenumMcg: read('molybdenumMcg'),
       vitaminAMcg: read('vitaminAMcg'),
+      thiaminMg: read('thiaminMg'),
+      riboflavinMg: read('riboflavinMg'),
+      niacinMg: read('niacinMg'),
+      pantothenicAcidMg: read('pantothenicAcidMg'),
+      vitaminB6Mg: read('vitaminB6Mg'),
+      biotinMcg: read('biotinMcg'),
+      folateMcg: read('folateMcg'),
+      folicAcidMcg: read('folicAcidMcg'),
+      vitaminB12Mcg: read('vitaminB12Mcg'),
       vitaminCMg: read('vitaminCMg'),
       vitaminDMcg: read('vitaminDMcg'),
+      vitaminEMg: read('vitaminEMg'),
+      vitaminKMcg: read('vitaminKMcg'),
+      caffeineMg: read('caffeineMg'),
     );
   }
 }
@@ -623,11 +1034,64 @@ class Recipe {
 
   int get totalMinutes => prepMinutes + cookMinutes;
 
+  /// Every recipe is guaranteed to have a primary default meal type
+  /// (Breakfast, Lunch, Dinner, or Snack).
+  MealSlot get defaultMealSlot =>
+      mealSlots.isNotEmpty ? mealSlots.first : MealSlot.dinner;
+
+  /// Guarantees a non-empty list of [MealSlot]s by inferring a sensible default
+  /// from recipe title, tags, and calories if none were explicitly provided.
+  static List<MealSlot> ensureDefaultMealSlots(
+    List<MealSlot> rawSlots, {
+    String title = '',
+    List<String> tags = const [],
+    double calories = 0,
+  }) {
+    if (rawSlots.isNotEmpty) return rawSlots;
+    final text = '$title ${tags.join(' ')}'.toLowerCase();
+    if (text.contains('breakfast') ||
+        text.contains('brunch') ||
+        text.contains('oat') ||
+        text.contains('pancake') ||
+        text.contains('waffle') ||
+        text.contains('omelet') ||
+        text.contains('frittata') ||
+        text.contains('smoothie') ||
+        text.contains('granola') ||
+        text.contains('muffin') ||
+        text.contains('toast')) {
+      return const [MealSlot.breakfast];
+    }
+    if (text.contains('snack') ||
+        text.contains('bites') ||
+        text.contains('dip') ||
+        text.contains('hummus') ||
+        text.contains('cookie') ||
+        text.contains('energy ball') ||
+        (calories > 0 && calories <= 250)) {
+      return const [MealSlot.snack];
+    }
+    if (text.contains('salad') ||
+        text.contains('sandwich') ||
+        text.contains('wrap') ||
+        text.contains('panini') ||
+        text.contains('lunch') ||
+        text.contains('bowl')) {
+      return const [MealSlot.lunch];
+    }
+    return const [MealSlot.dinner];
+  }
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'title': title,
         'description': description,
-        'mealSlots': mealSlots.map((m) => m.wireName).toList(),
+        'mealSlots': ensureDefaultMealSlots(
+          mealSlots,
+          title: title,
+          tags: tags,
+          calories: nutritionPerServing.calories,
+        ).map((m) => m.wireName).toList(),
         'servings': servings,
         'prepMinutes': prepMinutes,
         'cookMinutes': cookMinutes,
@@ -649,13 +1113,25 @@ class Recipe {
       });
 
   factory Recipe.fromJson(Map<String, dynamic> json) {
+    final title = json['title'] as String;
+    final tags =
+        ((json['tags'] as List?) ?? []).map((e) => e.toString()).toList();
+    final nutrition = NutritionInfo.fromJson(
+      (json['nutritionPerServing'] as Map<String, dynamic>?) ?? {},
+    );
+    final rawSlots = ((json['mealSlots'] as List?) ?? const [])
+        .map((e) => MealSlot.fromWire(e as String?))
+        .toList();
     return Recipe(
       id: json['id'] as String,
-      title: json['title'] as String,
+      title: title,
       description: (json['description'] as String?) ?? '',
-      mealSlots: ((json['mealSlots'] as List?) ?? ['lunch'])
-          .map((e) => MealSlot.fromWire(e as String?))
-          .toList(),
+      mealSlots: ensureDefaultMealSlots(
+        rawSlots,
+        title: title,
+        tags: tags,
+        calories: nutrition.calories,
+      ),
       servings: (json['servings'] as num?)?.toInt() ?? 1,
       prepMinutes: (json['prepMinutes'] as num?)?.toInt() ?? 10,
       cookMinutes: (json['cookMinutes'] as num?)?.toInt() ?? 15,
@@ -668,13 +1144,11 @@ class Recipe {
       steps: ((json['steps'] as List?) ?? [])
           .map((e) => CookingStep.fromJson(e as Map<String, dynamic>))
           .toList(),
-      nutritionPerServing: NutritionInfo.fromJson(
-        (json['nutritionPerServing'] as Map<String, dynamic>?) ?? {},
-      ),
+      nutritionPerServing: nutrition,
       sourceName: (json['sourceName'] as String?) ?? 'Stew Pot Community',
       sourceUrl: json['sourceUrl'] as String?,
       imageUrl: json['imageUrl'] as String?,
-      tags: ((json['tags'] as List?) ?? []).map((e) => e.toString()).toList(),
+      tags: tags,
       isUserCreated: (json['isUserCreated'] as bool?) ?? false,
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'] as String)

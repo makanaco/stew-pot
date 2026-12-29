@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/models.dart';
@@ -81,6 +82,189 @@ class _SettingsSheetState extends State<SettingsSheet> {
     }
   }
 
+  void _showDietaryPreferencesSheet(BuildContext context) {
+    final ctrl = widget.controller;
+    String search = '';
+    final searchCtrl = TextEditingController();
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: StewPotColors.cream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => AnimatedBuilder(
+        animation: ctrl,
+        builder: (context, _) => StatefulBuilder(
+          builder: (context, setModalState) {
+            final active = ctrl.dietaryPreferences;
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 18,
+                right: 18,
+                top: 14,
+                bottom: MediaQuery.of(context).viewInsets.bottom + 18,
+              ),
+              child: SizedBox(
+                height: MediaQuery.of(context).size.height * 0.84,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: StewPotColors.border,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Dietary Preferences',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 18.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              Text(
+                                'Filters recipes & applies smart swaps to fit your diet',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: StewPotColors.mutedInk,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (active.isNotEmpty)
+                          TextButton(
+                            onPressed: () => ctrl.clearDietaryPreferences(),
+                            child: const Text('Clear'),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: searchCtrl,
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.search),
+                        hintText: 'Search diets, allergies, or religious rules...',
+                        suffixIcon: search.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.clear, size: 18),
+                                onPressed: () {
+                                  searchCtrl.clear();
+                                  setModalState(() => search = '');
+                                },
+                              )
+                            : null,
+                      ),
+                      onChanged: (v) => setModalState(() => search = v.trim()),
+                    ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: ListView(
+                        children: [
+                          for (final group in DietaryPreferenceGroup.values) ...[
+                            Builder(
+                              builder: (context) {
+                                final items = DietaryPreference.values
+                                    .where((p) => p.group == group)
+                                    .where((p) {
+                                  if (search.isEmpty) return true;
+                                  final q = search.toLowerCase();
+                                  return p.label.toLowerCase().contains(q) ||
+                                      p.description.toLowerCase().contains(q);
+                                }).toList();
+                                if (items.isEmpty) {
+                                  return const SizedBox.shrink();
+                                }
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        top: 8,
+                                        bottom: 6,
+                                      ),
+                                      child: Text(
+                                        group.label,
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: StewPotColors.terracottaDeep,
+                                        ),
+                                      ),
+                                    ),
+                                    for (final pref in items)
+                                      Card(
+                                        margin:
+                                            const EdgeInsets.only(bottom: 8),
+                                        child: CheckboxListTile(
+                                          dense: true,
+                                          value: active.contains(pref),
+                                          activeColor: StewPotColors.terracotta,
+                                          onChanged: (_) =>
+                                              ctrl.toggleDietaryPreference(pref),
+                                          title: Text(
+                                            pref.label,
+                                            style: const TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          subtitle: Text(
+                                            pref.description,
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              color: StewPotColors.mutedInk,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                );
+                              },
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: () => Navigator.of(sheetCtx).pop(),
+                        child: Text(
+                          active.isEmpty
+                              ? 'Done'
+                              : 'Apply (${active.length} active)',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -91,19 +275,19 @@ class _SettingsSheetState extends State<SettingsSheet> {
         final hasWrite = ctrl.hasHealthWritePermission;
         final hasRead = ctrl.hasHealthReadPermission;
         final hasFull = ctrl.hasFullHealthPermissions;
+        final activeDiets = ctrl.dietaryPreferences;
+        final formattedRecipes =
+            NumberFormat.decimalPattern().format(ctrl.totalRecipeCount);
 
         final statusLabel = switch (availability) {
           HealthConnectAvailability.available => hasFull
-              ? 'Connected (Full Read & Write Nutrition)'
+              ? 'Connected (Read & Write)'
               : hasWrite
-                  ? 'Connected (Write Only — Grant Read for 2-Way Sync)'
-                  : 'Available — Permission Needed',
-          HealthConnectAvailability.updateRequired =>
-            'Health Connect Update Required',
-          HealthConnectAvailability.unavailable =>
-            'Health Connect Not Installed',
-          HealthConnectAvailability.unsupportedPlatform =>
-            'Android Device Required for Health Connect',
+                  ? 'Write only — grant read for 2-way sync'
+                  : 'Permission needed',
+          HealthConnectAvailability.updateRequired => 'Update required',
+          HealthConnectAvailability.unavailable => 'Not installed',
+          HealthConnectAvailability.unsupportedPlatform => 'Android only',
         };
 
         return Padding(
@@ -130,17 +314,150 @@ class _SettingsSheetState extends State<SettingsSheet> {
                 ),
                 const SizedBox(height: 16),
                 const Text(
-                  'Health Connect & Macro Goals',
+                  'Settings',
                   style: TextStyle(
-                    fontSize: 20,
+                    fontSize: 21,
                     fontWeight: FontWeight.w800,
                     color: StewPotColors.charcoal,
                   ),
                 ),
                 const SizedBox(height: 14),
+
+                // 1. Dietary Preferences Card
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: StewPotColors.terracottaSoft,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.spa_outlined,
+                                color: StewPotColors.terracottaDeep,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Dietary Preferences',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                  Text(
+                                    activeDiets.isEmpty
+                                        ? 'No dietary restrictions set'
+                                        : '${activeDiets.length} active • smart swaps enabled',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: StewPotColors.mutedInk,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            FilledButton.tonal(
+                              onPressed: () =>
+                                  _showDietaryPreferencesSheet(context),
+                              style: FilledButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              child: const Text('Edit'),
+                            ),
+                          ],
+                        ),
+                        if (activeDiets.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: activeDiets
+                                .map(
+                                  (pref) => InputChip(
+                                    visualDensity: VisualDensity.compact,
+                                    label: Text(
+                                      pref.label,
+                                      style: const TextStyle(fontSize: 11.5),
+                                    ),
+                                    onDeleted: () =>
+                                        ctrl.toggleDietaryPreference(pref),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                // 2. Exclusive Import & Recipe Feeds Entry Point
+                Card(
+                  child: ListTile(
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: StewPotColors.saffronSoft,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: ctrl.isSyncingFeeds
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: StewPotColors.terracottaDeep,
+                              ),
+                            )
+                          : const Icon(
+                              Icons.rss_feed_rounded,
+                              color: StewPotColors.terracottaDeep,
+                              size: 20,
+                            ),
+                    ),
+                    title: const Text(
+                      'Import & Recipe Feeds',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                      ),
+                    ),
+                    subtitle: Text(
+                      ctrl.isSyncingFeeds && ctrl.feedSyncProgress != null
+                          ? 'Syncing ${ctrl.feedSyncProgress!.feedName} ($formattedRecipes recipes)'
+                          : '$formattedRecipes recipes • ${ctrl.feeds.where((f) => f.enabled).length} active sources',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      RecipeFeedsSheet.show(context, ctrl);
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                // 3. Clean & Concise Health Connect Card
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -164,7 +481,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   const Text(
-                                    'Health Connect Food Sync',
+                                    'Health Connect',
                                     style: TextStyle(
                                       fontWeight: FontWeight.w800,
                                       fontSize: 15,
@@ -172,8 +489,10 @@ class _SettingsSheetState extends State<SettingsSheet> {
                                   ),
                                   Text(
                                     statusLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      fontSize: 12.5,
+                                      fontSize: 12,
                                       color: StewPotColors.mutedInk,
                                     ),
                                   ),
@@ -182,51 +501,23 @@ class _SettingsSheetState extends State<SettingsSheet> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: StewPotColors.sageSoft.withValues(alpha: 0.65),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.sync_rounded,
-                                size: 18,
-                                color: StewPotColors.sage,
-                              ),
-                              SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Two-Way Nutrition Sync: Stew Pot sends complete meal nutrition (calories, macros, fiber, sugar, fats, sodium, cholesterol, vitamins & minerals), removes deleted meals from Health Connect automatically, and can read food logs back into your daily macro totals.',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    height: 1.35,
-                                    color: StewPotColors.charcoal,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 6),
                         SwitchListTile.adaptive(
                           contentPadding: EdgeInsets.zero,
+                          dense: true,
                           title: const Text(
-                            'Auto-sync logged & deleted meals',
+                            'Auto-sync meals & deletions',
                             style: TextStyle(
-                              fontSize: 14,
+                              fontSize: 13.5,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                           value: ctrl.autoSyncHealthConnect,
                           onChanged: (v) => ctrl.setAutoSyncHealthConnect(v),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
                         Wrap(
-                          spacing: 10,
+                          spacing: 8,
                           runSpacing: 8,
                           children: [
                             if (availability ==
@@ -245,11 +536,11 @@ class _SettingsSheetState extends State<SettingsSheet> {
                                               _requestingPermission = false);
                                         }
                                       },
-                                icon: const Icon(Icons.sync_rounded, size: 18),
+                                icon: const Icon(Icons.sync_rounded, size: 17),
                                 label: Text(
                                   _requestingPermission
-                                      ? 'Requesting...'
-                                      : 'Grant Read & Write Nutrition',
+                                      ? 'Connecting...'
+                                      : 'Connect',
                                 ),
                               ),
                             if (availability ==
@@ -265,14 +556,14 @@ class _SettingsSheetState extends State<SettingsSheet> {
                                       content: Text(
                                         imported > 0
                                             ? 'Synced $imported meal(s) from Health Connect.'
-                                            : 'Meal history is already up to date with Health Connect.',
+                                            : 'Already up to date.',
                                       ),
                                     ),
                                   );
                                 },
                                 icon: const Icon(Icons.download_rounded,
-                                    size: 18),
-                                label: const Text('Pull from Health Connect'),
+                                    size: 17),
+                                label: const Text('Pull Meals'),
                               ),
                             if (availability ==
                                     HealthConnectAvailability.available ||
@@ -281,9 +572,9 @@ class _SettingsSheetState extends State<SettingsSheet> {
                               OutlinedButton.icon(
                                 onPressed: () =>
                                     ctrl.openHealthConnectSettings(),
-                                icon: const Icon(Icons.settings_outlined,
-                                    size: 18),
-                                label: const Text('Health Connect Settings'),
+                                icon: const Icon(Icons.open_in_new_rounded,
+                                    size: 16),
+                                label: const Text('Manage'),
                               ),
                           ],
                         ),
@@ -291,40 +582,9 @@ class _SettingsSheetState extends State<SettingsSheet> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 14),
-                Card(
-                  child: ListTile(
-                    leading: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: StewPotColors.terracottaSoft,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        Icons.rss_feed_rounded,
-                        color: StewPotColors.terracottaDeep,
-                        size: 20,
-                      ),
-                    ),
-                    title: const Text(
-                      'Dynamic Recipe Feeds & Library',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14.5,
-                      ),
-                    ),
-                    subtitle: Text(
-                      '${ctrl.totalRecipeCount} recipes in SQLite FTS5 • ${ctrl.feeds.where((f) => f.enabled).length} feeds active',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      RecipeFeedsSheet.show(context, ctrl);
-                    },
-                  ),
-                ),
                 const SizedBox(height: 18),
+
+                // 4. Daily Macro Targets
                 const Text(
                   'Daily Macro Targets',
                   style: TextStyle(

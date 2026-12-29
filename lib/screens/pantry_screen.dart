@@ -1,13 +1,11 @@
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/ingredient_catalog.dart';
 import '../models/models.dart';
 import '../state/stew_pot_controller.dart';
 import '../theme/stew_pot_theme.dart';
+import '../widgets/ingredient_detail_modal.dart';
 import '../widgets/ingredient_picture.dart';
-import '../widgets/recipe_hero_image.dart';
-import 'recipe_detail_screen.dart';
 
 class PantryScreen extends StatefulWidget {
   const PantryScreen({super.key, required this.controller});
@@ -37,17 +35,11 @@ class _PantryScreenState extends State<PantryScreen>
   }
 
   void _showIngredientDetailSheet(PantryItem item) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: StewPotColors.cream,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetCtx) => _IngredientDetailModal(
-        controller: widget.controller,
-        item: item,
-      ),
+    IngredientDetailModal.show(
+      context,
+      controller: widget.controller,
+      ingredientKey: item.ingredientKey,
+      pantryItem: item,
     );
   }
 
@@ -279,6 +271,12 @@ class _PantryScreenState extends State<PantryScreen>
                                   }
                                 });
                               },
+                              onLongPress: () => IngredientDetailModal.show(
+                                context,
+                                controller: widget.controller,
+                                ingredientKey: profile.key,
+                                fallbackName: profile.name,
+                              ),
                               borderRadius: BorderRadius.circular(14),
                               child: Container(
                                 padding: const EdgeInsets.all(7),
@@ -908,6 +906,7 @@ class _ShelfItemTile extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
+      onLongPress: onTap,
       borderRadius: BorderRadius.circular(14),
       child: Container(
         width: 112,
@@ -1134,6 +1133,7 @@ class _SpiceJarTile extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
+      onLongPress: onTap,
       borderRadius: BorderRadius.circular(12),
       child: SizedBox(
         width: 72,
@@ -1225,6 +1225,7 @@ class _PantryListCard extends StatelessWidget {
     return Card(
       child: InkWell(
         onTap: onTap,
+        onLongPress: onTap,
         borderRadius: BorderRadius.circular(18),
         child: Padding(
           padding: const EdgeInsets.all(12),
@@ -1284,67 +1285,6 @@ class _PantryListCard extends StatelessWidget {
   }
 }
 
-class _MacroCell extends StatelessWidget {
-  const _MacroCell(this.label, this.value, this.unit);
-  final String label;
-  final String value;
-  final String unit;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2),
-        child: Column(
-          children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                '$value$unit',
-                maxLines: 1,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 11,
-                color: StewPotColors.mutedInk,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MicroChip extends StatelessWidget {
-  const _MicroChip(this.label, this.value);
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: StewPotColors.cream,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(
-        '$label: $value',
-        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
-      ),
-    );
-  }
-}
-
 class _CountBadge extends StatelessWidget {
   const _CountBadge({
     required this.label,
@@ -1391,587 +1331,6 @@ class _CountBadge extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _IngredientDetailModal extends StatefulWidget {
-  const _IngredientDetailModal({
-    required this.controller,
-    required this.item,
-  });
-
-  final StewPotController controller;
-  final PantryItem item;
-
-  @override
-  State<_IngredientDetailModal> createState() => _IngredientDetailModalState();
-}
-
-class _IngredientDetailModalState extends State<_IngredientDetailModal> {
-  static const int _pageSize = 20;
-
-  bool _showPerServing = true;
-  final List<Recipe> _recipes = [];
-  int _offset = 0;
-  bool _isLoading = false;
-  bool _hasMore = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadNextPage();
-  }
-
-  Future<void> _loadNextPage() async {
-    if (_isLoading || !_hasMore) return;
-    setState(() => _isLoading = true);
-    try {
-      final page = await widget.controller.getRecipesUsingIngredient(
-        widget.item.ingredientKey,
-        limit: _pageSize,
-        offset: _offset,
-      );
-      if (!mounted) return;
-      final existingIds = _recipes.map((r) => r.id).toSet();
-      setState(() {
-        for (final r in page) {
-          if (!existingIds.contains(r.id)) {
-            _recipes.add(r);
-          }
-        }
-        _offset += page.length;
-        _hasMore = page.length == _pageSize;
-        _isLoading = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _hasMore = false;
-        _isLoading = false;
-      });
-    }
-  }
-
-  bool _onScrollNotification(ScrollNotification notification) {
-    if (notification.metrics.pixels >=
-        notification.metrics.maxScrollExtent - 260) {
-      _loadNextPage();
-    }
-    return false;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final profile = IngredientCatalog.findByKey(widget.item.ingredientKey);
-
-    return AnimatedBuilder(
-      animation: widget.controller,
-      builder: (context, _) {
-        final current = widget.controller.pantry
-            .cast<PantryItem?>()
-            .firstWhere((p) => p?.id == widget.item.id, orElse: () => null);
-        if (current == null) {
-          return const SizedBox.shrink();
-        }
-
-        final nutrition = profile == null
-            ? null
-            : (_showPerServing
-                ? profile.nutritionPerServing
-                : profile.nutritionPer100g);
-        final days = current.daysUntilExpiration();
-
-        return DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.84,
-          minChildSize: 0.5,
-          maxChildSize: 0.95,
-          builder: (context, scrollController) =>
-              NotificationListener<ScrollNotification>(
-            onNotification: _onScrollNotification,
-            child: CustomScrollView(
-              controller: scrollController,
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                  sliver: SliverToBoxAdapter(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Center(
-                          child: Container(
-                            width: 40,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: StewPotColors.border,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            IngredientPicture(
-                              ingredientKey: current.ingredientKey,
-                              category: current.category,
-                              size: 56,
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    current.name,
-                                    style: const TextStyle(
-                                      fontSize: 19,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  Text(
-                                    '${current.category.label} • ${current.category.shelfName}',
-                                    style: const TextStyle(
-                                      fontSize: 12.5,
-                                      color: StewPotColors.mutedInk,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Stocked Status & Freshness Date Card
-                        Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              children: [
-                                Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.check_circle_rounded,
-                                      size: 18,
-                                      color: StewPotColors.sage,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    const Expanded(
-                                      child: Text(
-                                        'Stocked in Pantry',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 9,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: StewPotColors.sageSoft,
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: const Text(
-                                        'In Stock',
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: StewPotColors.sage,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const Divider(height: 18),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          const Text(
-                                            'Freshness / Expiration Date',
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: StewPotColors.mutedInk,
-                                            ),
-                                          ),
-                                          Text(
-                                            '${DateFormat.yMMMd().format(current.expirationDate)} (${days < 0 ? 'Expired ${days.abs()}d ago' : days == 0 ? 'Today' : '${days}d left'})',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                              fontSize: 13,
-                                              color: days <= 0
-                                                  ? StewPotColors.danger
-                                                  : days <= 3
-                                                      ? StewPotColors
-                                                          .terracottaDeep
-                                                      : StewPotColors.sage,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    TextButton.icon(
-                                      onPressed: () async {
-                                        final picked = await showDatePicker(
-                                          context: context,
-                                          initialDate: current.expirationDate,
-                                          firstDate: DateTime.now().subtract(
-                                            const Duration(days: 30),
-                                          ),
-                                          lastDate: DateTime.now().add(
-                                            const Duration(days: 1825),
-                                          ),
-                                        );
-                                        if (picked != null) {
-                                          await widget.controller
-                                              .updatePantryItem(
-                                            current.copyWith(
-                                              expirationDate: picked,
-                                            ),
-                                          );
-                                        }
-                                      },
-                                      icon: const Icon(
-                                        Icons.edit_calendar_outlined,
-                                        size: 16,
-                                      ),
-                                      label: const Text('Change'),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-
-                        // USDA Accurate Macros Card
-                        if (profile != null && nutrition != null) ...[
-                          Card(
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'USDA Nutrition & Macros',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 14.5,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: SegmentedButton<bool>(
-                                      showSelectedIcon: false,
-                                      segments: [
-                                        ButtonSegment(
-                                          value: true,
-                                          label: Text(
-                                            profile.servingLabel,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                        const ButtonSegment(
-                                          value: false,
-                                          label: Text('Per 100g'),
-                                        ),
-                                      ],
-                                      selected: {_showPerServing},
-                                      onSelectionChanged: (s) => setState(
-                                        () => _showPerServing = s.first,
-                                      ),
-                                      style: const ButtonStyle(
-                                        visualDensity: VisualDensity.compact,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceAround,
-                                    children: [
-                                      _MacroCell(
-                                        'Calories',
-                                        '${nutrition.calories.round()}',
-                                        'kcal',
-                                      ),
-                                      _MacroCell(
-                                        'Protein',
-                                        nutrition.proteinGrams
-                                            .toStringAsFixed(1),
-                                        'g',
-                                      ),
-                                      _MacroCell(
-                                        'Carbs',
-                                        nutrition.carbsGrams.toStringAsFixed(1),
-                                        'g',
-                                      ),
-                                      _MacroCell(
-                                        'Fat',
-                                        nutrition.fatGrams.toStringAsFixed(1),
-                                        'g',
-                                      ),
-                                    ],
-                                  ),
-                                  const Divider(height: 20),
-                                  Wrap(
-                                    spacing: 14,
-                                    runSpacing: 6,
-                                    children: [
-                                      _MicroChip(
-                                        'Fiber',
-                                        '${nutrition.fiberGrams.toStringAsFixed(1)}g',
-                                      ),
-                                      _MicroChip(
-                                        'Sugar',
-                                        '${nutrition.sugarGrams.toStringAsFixed(1)}g',
-                                      ),
-                                      _MicroChip(
-                                        'Sat Fat',
-                                        '${nutrition.saturatedFatGrams.toStringAsFixed(1)}g',
-                                      ),
-                                      _MicroChip(
-                                        'Sodium',
-                                        '${nutrition.sodiumMg.round()}mg',
-                                      ),
-                                      if (nutrition.potassiumMg > 0)
-                                        _MicroChip(
-                                          'Potassium',
-                                          '${nutrition.potassiumMg.round()}mg',
-                                        ),
-                                      if (nutrition.calciumMg > 0)
-                                        _MicroChip(
-                                          'Calcium',
-                                          '${nutrition.calciumMg.round()}mg',
-                                        ),
-                                      if (nutrition.ironMg > 0)
-                                        _MicroChip(
-                                          'Iron',
-                                          '${nutrition.ironMg.toStringAsFixed(1)}mg',
-                                        ),
-                                      if (nutrition.vitaminCMg > 0)
-                                        _MicroChip(
-                                          'Vit C',
-                                          '${nutrition.vitaminCMg.toStringAsFixed(1)}mg',
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                        ],
-
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: () {
-                              widget.controller.removePantryItem(current.id);
-                              Navigator.of(context).pop();
-                            },
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: StewPotColors.danger,
-                              side:
-                                  const BorderSide(color: StewPotColors.danger),
-                            ),
-                            icon: const Icon(Icons.delete_outline, size: 18),
-                            label: const Text('Remove from Pantry'),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-
-                        // Endless-scroll recipes section header
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.restaurant_menu_rounded,
-                              size: 18,
-                              color: StewPotColors.terracottaDeep,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Recipes Using ${current.name}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                  color: StewPotColors.charcoal,
-                                ),
-                              ),
-                            ),
-                            if (_recipes.isNotEmpty)
-                              Text(
-                                _hasMore
-                                    ? '${_recipes.length}+'
-                                    : '${_recipes.length}',
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: StewPotColors.mutedInk,
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                    ),
-                  ),
-                ),
-
-                // Endless-scroll recipes list
-                if (_recipes.isEmpty && !_isLoading)
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-                    sliver: SliverToBoxAdapter(
-                      child: Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(18),
-                          child: Text(
-                            'No recipes in your library currently use ${current.name}. Sync online feeds to discover more!',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: StewPotColors.mutedInk,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                    sliver: SliverList.builder(
-                      itemCount: _recipes.length,
-                      itemBuilder: (context, index) {
-                        final recipe = _recipes[index];
-                        final eval = widget.controller.evaluateRecipe(recipe);
-                        final n = recipe.nutritionPerServing;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Card(
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => RecipeDetailScreen(
-                                      controller: widget.controller,
-                                      recipe: recipe,
-                                      initialSubstitutions:
-                                          eval.recommendedSubstitutions,
-                                    ),
-                                  ),
-                                );
-                              },
-                              child: Padding(
-                                padding: const EdgeInsets.all(10),
-                                child: Row(
-                                  children: [
-                                    RecipeHeroImage(
-                                      imageUrl: recipe.imageUrl,
-                                      width: 56,
-                                      height: 56,
-                                      borderRadius: 10,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            recipe.title,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            '${recipe.totalMinutes} min • ${n.calories.round()} kcal • ${recipe.sourceName}',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 11.5,
-                                              color: StewPotColors.mutedInk,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            eval.readinessLabel,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                              color: eval.isReadyToCook
-                                                  ? StewPotColors.sage
-                                                  : StewPotColors
-                                                      .terracottaDeep,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    const Icon(
-                                      Icons.chevron_right_rounded,
-                                      size: 20,
-                                      color: StewPotColors.mutedInk,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-
-                // Endless-scroll loading indicator / footer
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
-                    child: _isLoading
-                        ? const Center(
-                            child: Padding(
-                              padding: EdgeInsets.all(10),
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: StewPotColors.terracotta,
-                              ),
-                            ),
-                          )
-                        : _hasMore
-                            ? OutlinedButton(
-                                onPressed: _loadNextPage,
-                                child: const Text('Load More Recipes'),
-                              )
-                            : const SizedBox.shrink(),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }

@@ -133,23 +133,8 @@ class AndroidHealthConnectService implements HealthSyncService {
         'mealType': entry.slot.wireName,
         'startTimeMillis': startMs,
         'endTimeMillis': endMs,
-        'calories': n.calories,
-        'proteinGrams': n.proteinGrams,
-        'carbsGrams': n.carbsGrams,
-        'fatGrams': n.fatGrams,
-        'saturatedFatGrams': n.saturatedFatGrams,
-        'transFatGrams': n.transFatGrams,
-        'unsaturatedFatGrams': n.unsaturatedFatGrams,
-        'fiberGrams': n.fiberGrams,
-        'sugarGrams': n.sugarGrams,
-        'sodiumMg': n.sodiumMg,
-        'cholesterolMg': n.cholesterolMg,
-        'potassiumMg': n.potassiumMg,
-        'calciumMg': n.calciumMg,
-        'ironMg': n.ironMg,
-        'vitaminAMcg': n.vitaminAMcg,
-        'vitaminCMg': n.vitaminCMg,
-        'vitaminDMcg': n.vitaminDMcg,
+        ...n.toJson(),
+        'energyFromFatKcal': n.effectiveEnergyFromFatKcal,
       });
 
       final success = (response?['success'] as bool?) ?? false;
@@ -200,7 +185,6 @@ class AndroidHealthConnectService implements HealthSyncService {
       for (final raw in rawList) {
         if (raw is! Map) continue;
         final m = Map<String, dynamic>.from(raw);
-        double d(String k) => (m[k] as num?)?.toDouble() ?? 0;
         final recordId = (m['recordId'] as String?) ?? '';
         final startMs = (m['startTimeMillis'] as num?)?.toInt() ??
             DateTime.now().millisecondsSinceEpoch;
@@ -219,25 +203,7 @@ class AndroidHealthConnectService implements HealthSyncService {
             slot: slot,
             servings: 1.0,
             loggedAt: DateTime.fromMillisecondsSinceEpoch(startMs),
-            nutrition: NutritionInfo(
-              calories: d('calories'),
-              proteinGrams: d('proteinGrams'),
-              carbsGrams: d('carbsGrams'),
-              fatGrams: d('fatGrams'),
-              saturatedFatGrams: d('saturatedFatGrams'),
-              transFatGrams: d('transFatGrams'),
-              unsaturatedFatGrams: d('unsaturatedFatGrams'),
-              fiberGrams: d('fiberGrams'),
-              sugarGrams: d('sugarGrams'),
-              sodiumMg: d('sodiumMg'),
-              cholesterolMg: d('cholesterolMg'),
-              potassiumMg: d('potassiumMg'),
-              calciumMg: d('calciumMg'),
-              ironMg: d('ironMg'),
-              vitaminAMcg: d('vitaminAMcg'),
-              vitaminCMg: d('vitaminCMg'),
-              vitaminDMcg: d('vitaminDMcg'),
-            ),
+            nutrition: NutritionInfo.fromJson(m),
             healthConnectSynced: true,
             healthConnectRecordId: recordId.isNotEmpty ? recordId : null,
           ),

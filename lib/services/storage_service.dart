@@ -14,6 +14,7 @@ class StorageSnapshot {
     this.plannedMeals,
     this.targets,
     this.autoSyncHealthConnect = true,
+    this.dietaryPreferences = const {},
   });
 
   final List<Recipe>? recipes;
@@ -24,6 +25,7 @@ class StorageSnapshot {
   final List<PlannedMeal>? plannedMeals;
   final DailyMacroTargets? targets;
   final bool autoSyncHealthConnect;
+  final Set<DietaryPreference> dietaryPreferences;
 }
 
 /// Cross-platform local persistence layer (Android, iOS, Web).
@@ -36,9 +38,16 @@ class StorageService {
   static const _plannedMealsKey = 'stew_pot_planned_meals_v1';
   static const _targetsKey = 'stew_pot_targets_v1';
   static const _autoSyncKey = 'stew_pot_hc_auto_sync_v1';
+  static const _dietaryPrefsKey = 'stew_pot_dietary_prefs_v1';
 
   Future<StorageSnapshot> load() async {
     final prefs = await SharedPreferences.getInstance();
+    final rawDiets = prefs.getStringList(_dietaryPrefsKey) ?? const [];
+    final diets = <DietaryPreference>{
+      for (final name in rawDiets)
+        if (DietaryPreference.fromName(name) != null)
+          DietaryPreference.fromName(name)!,
+    };
     return StorageSnapshot(
       recipes: _decodeList(prefs.getString(_recipesKey), Recipe.fromJson),
       pantry: _decodeList(prefs.getString(_pantryKey), PantryItem.fromJson),
@@ -56,6 +65,7 @@ class StorageService {
         DailyMacroTargets.fromJson,
       ),
       autoSyncHealthConnect: prefs.getBool(_autoSyncKey) ?? true,
+      dietaryPreferences: diets,
     );
   }
 
@@ -112,6 +122,14 @@ class StorageService {
   Future<void> saveAutoSync(bool enabled) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_autoSyncKey, enabled);
+  }
+
+  Future<void> saveDietaryPreferences(Set<DietaryPreference> preferences) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+      _dietaryPrefsKey,
+      preferences.map((p) => p.name).toList(),
+    );
   }
 
   List<T>? _decodeList<T>(

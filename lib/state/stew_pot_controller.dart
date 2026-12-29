@@ -1,10 +1,14 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../data/ingredient_catalog.dart';
+import '../data/ingredient_micronutrients.dart';
 import '../data/substitution_engine.dart';
 import '../models/models.dart';
 import '../services/background_sync_service.dart';
+import '../services/dietary_engine.dart';
 import '../services/health_connect_service.dart';
 import '../services/meal_suggestion_engine.dart';
 import '../services/recipe_feed_sync_service.dart';
@@ -36,6 +40,9 @@ class IngredientFilterMatch {
 /// 2. [smartSwapMatches]: recipes using the selected ingredients + smart swap ingredients
 /// 3. [additionalMatchesByCount]: recipes using the selected ingredients + additional
 ///    ingredients, grouped ascending by the number of additional ingredients needed (+1, +2, ...).
+///
+/// Within each category, recipes are sorted with the LEAST number of substitutions first,
+/// followed by recipes requiring more substitutions below them.
 class IngredientFilterResult {
   const IngredientFilterResult({
     this.exactOnlyMatches = const [],
@@ -64,6 +71,7 @@ class IngredientFilterResult {
   static IngredientFilterResult classify({
     required Iterable<Recipe> candidates,
     required Set<String> selectedIngredientKeys,
+    Set<DietaryPreference> dietaryPreferences = const {},
   }) {
     if (selectedIngredientKeys.isEmpty) {
       return const IngredientFilterResult();
@@ -89,6 +97,13 @@ class IngredientFilterResult {
     final additionalBuckets = <int, List<IngredientFilterMatch>>{};
 
     for (final recipe in candidates) {
+      final dietaryEval = DietaryEngine.evaluateRecipe(
+        recipe,
+        dietaryPreferences,
+        pantry: virtualPantry,
+      );
+      if (!dietaryEval.isCompatible) continue;
+
       final requiredIngs =
           recipe.ingredients.where((i) => !i.optional).toList();
       final effectiveIngs =
@@ -100,7 +115,20 @@ class IngredientFilterResult {
       final additional = <RecipeIngredient>[];
 
       for (final ing in effectiveIngs) {
-        if (selectedIngredientKeys.contains(ing.ingredientKey)) {
+        final forcedDietarySwap = dietaryEval.requiredSwaps[ing.ingredientKey];
+        if (forcedDietarySwap != null) {
+          swapsUsed[ing.ingredientKey] = forcedDietarySwap;
+          if (!selectedIngredientKeys.contains(forcedDietarySwap.substituteKey)) {
+            additional.add(
+              RecipeIngredient(
+                ingredientKey: forcedDietarySwap.substituteKey,
+                name: forcedDietarySwap.substituteName,
+                quantity: ing.quantity,
+                unit: ing.unit,
+              ),
+            );
+          }
+        } else if (selectedIngredientKeys.contains(ing.ingredientKey)) {
           directMatches++;
         } else {
           final subs = SubstitutionEngine.findSubstitutions(
@@ -109,7 +137,14 @@ class IngredientFilterResult {
             maxResults: 5,
           );
           final matchedSub = subs.cast<SubstitutionOption?>().firstWhere(
-                (s) => s != null && selectedIngredientKeys.contains(s.substituteKey),
+                (s) =>
+                    s != null &&
+                    selectedIngredientKeys.contains(s.substituteKey) &&
+                    DietaryEngine.isIngredientAllowed(
+                      s.substituteKey,
+                      dietaryPreferences,
+                      nameOverride: s.substituteName,
+                    ),
                 orElse: () => null,
               );
           if (matchedSub != null) {
@@ -139,11 +174,13 @@ class IngredientFilterResult {
       }
     }
 
+    // Within each category, show recipes with the LEAST substitutions first,
+    // then more substitutions below those.
     int compareMatches(IngredientFilterMatch a, IngredientFilterMatch b) {
-      final directCmp = b.directMatchCount.compareTo(a.directMatchCount);
-      if (directCmp != 0) return directCmp;
       final swapCmp = a.swapsUsed.length.compareTo(b.swapsUsed.length);
       if (swapCmp != 0) return swapCmp;
+      final directCmp = b.directMatchCount.compareTo(a.directMatchCount);
+      if (directCmp != 0) return directCmp;
       return a.recipe.title.compareTo(b.recipe.title);
     }
 
@@ -292,6 +329,79 @@ class StewPotController extends ChangeNotifier {
   bool get hasFullHealthPermissions =>
       _hasHealthWritePermission && _hasHealthReadPermission;
 
+  // --- Dietary Preferences (Medical, Religious, Lifestyle) ---
+  Set<DietaryPreference> _dietaryPreferences = {};
+  Set<DietaryPreference> get dietaryPreferences =>
+      Set.unmodifiable(_dietaryPreferences);
+
+  // --- Randomized Default Feed Seed (fresh per session) ---
+  int _feedRandomSeed = Random().nextInt(1 << 30) + 1;
+  int get feedRandomSeed => _feedRandomSeed;
+
+  bool get isDefaultUnfilteredFeed =>
+      _searchQuery.isEmpty &&
+      _searchSlot == null &&
+      _selectedTag == null &&
+      !_onlyReadyFilter &&
+      _selectedIngredientKeys.isEmpty;
+
+  DietaryRecipeEvaluation evaluateDietaryForRecipe(Recipe recipe) {
+    return DietaryEngine.evaluateRecipe(
+      recipe,
+      _dietaryPreferences,
+      pantry: _pantry,
+    );
+  }
+
+  Future<void> toggleDietaryPreference(DietaryPreference preference) async {
+    final next = Set<DietaryPreference>.from(_dietaryPreferences);
+    if (!next.remove(preference)) {
+      next.add(preference);
+    }
+    _dietaryPreferences = next;
+    await _storage.saveDietaryPreferences(_dietaryPreferences);
+    await _refreshVisibleRecipes(reset: true);
+    await _recomputeSuggestions();
+    notifyListeners();
+  }
+
+  Future<void> clearDietaryPreferences() async {
+    if (_dietaryPreferences.isEmpty) return;
+    _dietaryPreferences = {};
+    await _storage.saveDietaryPreferences(_dietaryPreferences);
+    await _refreshVisibleRecipes(reset: true);
+    await _recomputeSuggestions();
+    notifyListeners();
+  }
+
+  Future<void> reshuffleDefaultFeed() async {
+    _feedRandomSeed = Random().nextInt(1 << 30) + 1;
+    await _refreshVisibleRecipes(reset: true);
+  }
+
+  List<EquipmentItem> _mergeDefaultEquipment(List<EquipmentItem>? saved) {
+    final defaults = IngredientCatalog.defaultEquipment();
+    if (saved == null || saved.isEmpty) return defaults;
+    final savedById = {for (final item in saved) item.id: item};
+    final merged = <EquipmentItem>[];
+    final seen = <String>{};
+    for (final def in defaults) {
+      final existing = savedById[def.id];
+      merged.add(
+        existing != null
+            ? def.copyWith(isOwned: existing.isOwned)
+            : def,
+      );
+      seen.add(def.id);
+    }
+    for (final item in saved) {
+      if (!seen.contains(item.id)) {
+        merged.add(item);
+      }
+    }
+    return merged;
+  }
+
   Future<void> initialize() async {
     await _recipeRepo.initialize();
     final snapshot = await _storage.load();
@@ -310,7 +420,7 @@ class StewPotController extends ChangeNotifier {
     await _recipeRepo.seedDefaultFeedsIfEmpty(RecipeFeedSyncService.defaultFeeds);
 
     _pantry = _dedupePantry(snapshot.pantry ?? IngredientCatalog.starterPantry());
-    _equipment = snapshot.equipment ?? IngredientCatalog.defaultEquipment();
+    _equipment = _mergeDefaultEquipment(snapshot.equipment);
     _mealLogs = snapshot.mealLogs ?? [];
     _savedRecipeIds = snapshot.savedRecipeIds ??
         const [
@@ -322,6 +432,9 @@ class StewPotController extends ChangeNotifier {
     _plannedMeals = snapshot.plannedMeals ?? [];
     _targets = snapshot.targets ?? const DailyMacroTargets();
     _autoSyncHealthConnect = snapshot.autoSyncHealthConnect;
+    _dietaryPreferences = Set<DietaryPreference>.from(
+      snapshot.dietaryPreferences,
+    );
 
     final autoSyncMeta = await _recipeRepo.getMeta('auto_sync_feeds');
     _autoSyncFeeds = autoSyncMeta != 'false';
@@ -487,6 +600,7 @@ class StewPotController extends ChangeNotifier {
       _ingredientFilterResult = IngredientFilterResult.classify(
         candidates: candidates,
         selectedIngredientKeys: _selectedIngredientKeys,
+        dietaryPreferences: _dietaryPreferences,
       );
       _visibleRecipes = [
         for (final m in _ingredientFilterResult.exactOnlyMatches) m.recipe,
@@ -503,22 +617,31 @@ class StewPotController extends ChangeNotifier {
 
     _ingredientFilterResult = const IngredientFilterResult();
 
-    final fetchLimit = _onlyReadyFilter ? 100 : pageSize;
+    final needsPostFilter = _onlyReadyFilter || _dietaryPreferences.isNotEmpty;
+    final fetchLimit = needsPostFilter ? 100 : pageSize;
+    final useRandomOrder = isDefaultUnfilteredFeed;
     final batch = await _recipeRepo.queryRecipes(
       query: _searchQuery,
       slot: _searchSlot,
       tag: _selectedTag,
       limit: fetchLimit,
       offset: _loadedOffset,
+      randomSeed: useRandomOrder ? _feedRandomSeed : null,
     );
 
     _cacheRecipes(batch);
     _loadedOffset += batch.length;
     _hasMoreRecipes = batch.length == fetchLimit;
 
-    final filtered = _onlyReadyFilter
-        ? batch.where((r) => evaluateRecipe(r).isReadyToCook).toList()
-        : batch;
+    var filtered = batch;
+    if (_dietaryPreferences.isNotEmpty) {
+      filtered = filtered
+          .where((r) => evaluateDietaryForRecipe(r).isCompatible)
+          .toList();
+    }
+    if (_onlyReadyFilter) {
+      filtered = filtered.where((r) => evaluateRecipe(r).isReadyToCook).toList();
+    }
 
     if (reset) {
       _visibleRecipes = filtered;
@@ -549,10 +672,13 @@ class StewPotController extends ChangeNotifier {
       limit: limit,
     );
     _cacheRecipes(results);
-    return results;
+    if (_dietaryPreferences.isEmpty) return results;
+    return results
+        .where((r) => evaluateDietaryForRecipe(r).isCompatible)
+        .toList();
   }
 
-  /// Paginated lookup of recipes featuring a specific [ingredientKey] (used in Pantry modal).
+  /// Paginated lookup of recipes featuring a specific [ingredientKey] (used in Ingredient Detail modal).
   Future<List<Recipe>> getRecipesUsingIngredient(
     String ingredientKey, {
     int limit = 20,
@@ -564,11 +690,15 @@ class StewPotController extends ChangeNotifier {
       offset: offset,
     );
     _cacheRecipes(results);
-    return results;
+    if (_dietaryPreferences.isEmpty) return results;
+    return results
+        .where((r) => evaluateDietaryForRecipe(r).isCompatible)
+        .toList();
   }
 
   /// Computes daily suggestions per slot using SQLite's inverted `recipe_ingredients`
-  /// index so only the top ~50 pantry-overlapping candidates per slot are scored.
+  /// index so only the top pantry-overlapping candidates per slot are scored,
+  /// respecting active dietary preferences (with smart-swap rescues).
   Future<void> _recomputeSuggestions() async {
     final activeKeys = <String>{};
     for (final item in _pantry) {
@@ -596,22 +726,28 @@ class StewPotController extends ChangeNotifier {
       final candidates = await _recipeRepo.getCandidatesForSlot(
         slot: slot,
         availableIngredientKeys: candidateLookupKeys,
-        limit: 50,
+        limit: 80,
       );
       _cacheRecipes(candidates);
-      final scored = candidates
-          .map(
-            (recipe) => MealSuggestionEngine.evaluateRecipe(
-              recipe: recipe,
-              slot: slot,
-              pantry: _pantry,
-              equipment: _equipment,
-              consumedToday: consumedToday,
-              targets: _targets,
-            ),
-          )
-          .toList()
-        ..sort((a, b) => b.matchScore.compareTo(a.matchScore));
+      final scored = <MealSuggestion>[];
+      for (final recipe in candidates) {
+        final dietEval = evaluateDietaryForRecipe(recipe);
+        if (!dietEval.isCompatible) continue;
+        final eval = MealSuggestionEngine.evaluateRecipe(
+          recipe: recipe,
+          slot: slot,
+          pantry: _pantry,
+          equipment: _equipment,
+          consumedToday: consumedToday,
+          targets: _targets,
+        );
+        if (dietEval.requiresSwaps) {
+          scored.add(_mergeDietarySwaps(eval, dietEval.requiredSwaps));
+        } else {
+          scored.add(eval);
+        }
+      }
+      scored.sort((a, b) => b.matchScore.compareTo(a.matchScore));
       next[slot] = scored;
     }
 
@@ -984,24 +1120,108 @@ class StewPotController extends ChangeNotifier {
       return;
     }
 
-    final existingSlots =
-        plannedMealsForDate(normalized).map((p) => p.slot).toSet();
-    final additions = <PlannedMeal>[];
+    final existingForDay = plannedMealsForDate(normalized);
+    final existingSlots = existingForDay.map((p) => p.slot).toSet();
+    // Never schedule any recipe that is already planned anywhere in the 2-week planner.
+    final alreadyPlannedIds = _plannedMeals.map((p) => p.recipeId).toSet();
+    final usedDayTags = <String>{};
+    for (final planned in existingForDay) {
+      final r = findRecipeById(planned.recipeId);
+      if (r != null) usedDayTags.addAll(r.tags);
+    }
 
-    for (final slot in MealSlot.values) {
-      if (existingSlots.contains(slot)) continue;
-      final candidates = _dailySuggestions[slot];
-      if (candidates != null && candidates.isNotEmpty) {
-        additions.add(
-          PlannedMeal(
-            id: 'plan_${DateTime.now().microsecondsSinceEpoch}_${slot.name}',
-            recipeId: candidates.first.recipe.id,
-            date: normalized,
-            slot: slot,
-            servings: 1.0,
-          ),
-        );
+    var runningMacros = plannedMacrosForDate(normalized);
+    final additions = <PlannedMeal>[];
+    final rng = Random();
+
+    final remainingSlots =
+        MealSlot.values.where((s) => !existingSlots.contains(s)).toList();
+
+    for (int idx = 0; idx < remainingSlots.length; idx++) {
+      final slot = remainingSlots[idx];
+      final slotsLeft = remainingSlots.length - idx;
+      final targetCalForSlot =
+          ((_targets.calories - runningMacros.calories).clamp(150.0, 1200.0)) /
+              slotsLeft;
+      final targetProteinForSlot =
+          ((_targets.proteinGrams - runningMacros.proteinGrams)
+                  .clamp(10.0, 80.0)) /
+              slotsLeft;
+
+      // Gather unplanned candidates from suggestions + fallback slot query
+      final pool = <Recipe>[];
+      final seenInPool = <String>{};
+      for (final suggestion in (_dailySuggestions[slot] ?? const [])) {
+        final r = suggestion.recipe;
+        if (!alreadyPlannedIds.contains(r.id) && seenInPool.add(r.id)) {
+          pool.add(r);
+        }
       }
+      if (pool.length < 10) {
+        final extra = await _recipeRepo.queryRecipes(slot: slot, limit: 120);
+        _cacheRecipes(extra);
+        for (final r in extra) {
+          if (alreadyPlannedIds.contains(r.id) || !seenInPool.add(r.id)) {
+            continue;
+          }
+          if (!evaluateDietaryForRecipe(r).isCompatible) continue;
+          pool.add(r);
+        }
+      }
+      if (pool.isEmpty) continue;
+
+      final scored = <(Recipe, double)>[];
+      for (final recipe in pool) {
+        final eval = MealSuggestionEngine.evaluateRecipe(
+          recipe: recipe,
+          slot: slot,
+          pantry: _pantry,
+          equipment: _equipment,
+          consumedToday: runningMacros,
+          targets: _targets,
+        );
+        final n = recipe.nutritionPerServing;
+        // Macro balance score (0..22 pts)
+        double macroFit = 11.0;
+        if (n.calories > 0) {
+          final calDiff =
+              (n.calories - targetCalForSlot).abs() / targetCalForSlot;
+          final protDiff =
+              (n.proteinGrams - targetProteinForSlot).abs() /
+                  (targetProteinForSlot > 1 ? targetProteinForSlot : 20);
+          macroFit = (22.0 - calDiff * 12.0 - protDiff * 8.0).clamp(0.0, 22.0);
+        }
+        // Mild variety bonus/penalty relative to meals already on this day
+        final tagOverlap =
+            recipe.tags.where((t) => usedDayTags.contains(t)).length;
+        final varietyDelta = tagOverlap == 0 ? 5.0 : -(tagOverlap * 4.0);
+        final totalScore = eval.matchScore + macroFit + varietyDelta;
+        scored.add((recipe, totalScore));
+      }
+
+      scored.sort((a, b) => b.$2.compareTo(a.$2));
+      final bestScore = scored.first.$2;
+      // Introduce controlled variety among the top unplanned high-scoring matches
+      final topBand = scored
+          .where((e) => e.$2 >= bestScore - 10.0)
+          .take(4)
+          .toList();
+      final chosen = topBand[rng.nextInt(topBand.length)].$1;
+
+      alreadyPlannedIds.add(chosen.id);
+      usedDayTags.addAll(chosen.tags);
+      runningMacros = runningMacros + chosen.nutritionPerServing;
+      _recipeCache[chosen.id] = chosen;
+
+      additions.add(
+        PlannedMeal(
+          id: 'plan_${DateTime.now().microsecondsSinceEpoch}_${slot.name}',
+          recipeId: chosen.id,
+          date: normalized,
+          slot: slot,
+          servings: 1.0,
+        ),
+      );
     }
 
     if (additions.isNotEmpty) {
@@ -1046,16 +1266,39 @@ class StewPotController extends ChangeNotifier {
   }
 
   MealSuggestion evaluateRecipe(Recipe recipe, [MealSlot? slot]) {
-    return MealSuggestionEngine.evaluateRecipe(
+    final eval = MealSuggestionEngine.evaluateRecipe(
       recipe: recipe,
-      slot: slot ??
-          (recipe.mealSlots.isNotEmpty
-              ? recipe.mealSlots.first
-              : MealSlot.lunch),
+      slot: slot ?? recipe.defaultMealSlot,
       pantry: _pantry,
       equipment: _equipment,
       consumedToday: consumedToday,
       targets: _targets,
+    );
+    if (_dietaryPreferences.isEmpty) return eval;
+    final dietEval = evaluateDietaryForRecipe(recipe);
+    if (!dietEval.requiresSwaps) return eval;
+    return _mergeDietarySwaps(eval, dietEval.requiredSwaps);
+  }
+
+  MealSuggestion _mergeDietarySwaps(
+    MealSuggestion eval,
+    Map<String, SubstitutionOption> requiredSwaps,
+  ) {
+    final mergedSwaps = {
+      ...eval.recommendedSubstitutions,
+      ...requiredSwaps,
+    };
+    return MealSuggestion(
+      recipe: eval.recipe,
+      slot: eval.slot,
+      matchScore: eval.matchScore,
+      matchedIngredientCount: eval.matchedIngredientCount,
+      substitutedIngredientCount: mergedSwaps.length,
+      missingIngredientCount: eval.missingIngredientCount,
+      expiringSoonMatches: eval.expiringSoonMatches,
+      missingEquipmentIds: eval.missingEquipmentIds,
+      recommendedSubstitutions: mergedSwaps,
+      fitsRemainingMacros: eval.fitsRemainingMacros,
     );
   }
 
@@ -1070,7 +1313,7 @@ class StewPotController extends ChangeNotifier {
     bool syncToHealthConnect = true,
     DateTime? loggedAt,
   }) async {
-    var nutrition = recipe.nutritionPerServing;
+    var nutrition = HealthConnectNutrientEnricher.enrichRecipeNutrition(recipe);
     final subLabels = <String>[];
     for (final entry in appliedSubstitutions.entries) {
       final sub = entry.value;

@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/models.dart';
 import '../state/stew_pot_controller.dart';
 import '../theme/stew_pot_theme.dart';
+import '../widgets/ingredient_detail_modal.dart';
 import '../widgets/ingredient_picture.dart';
 import '../widgets/log_meal_sheet.dart';
 
@@ -160,34 +161,46 @@ class _CookingModeScreenState extends State<CookingModeScreen> {
                   final scaledAmt =
                       ing.formattedAmountForScale(widget.scaleFactor);
 
-                  return Row(
-                    children: [
-                      IngredientPicture(ingredientKey: displayKey, size: 38),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              displayName,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 14,
-                              ),
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onLongPress: () => IngredientDetailModal.show(
+                      context,
+                      controller: widget.controller,
+                      ingredientKey: displayKey,
+                      fallbackName: displayName,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: [
+                          IngredientPicture(ingredientKey: displayKey, size: 38),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  displayName,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                Text(
+                                  swap != null
+                                      ? '$scaledAmt • swap for ${ing.name}'
+                                      : scaledAmt,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    color: StewPotColors.mutedInk,
+                                  ),
+                                ),
+                              ],
                             ),
-                            Text(
-                              swap != null
-                                  ? '$scaledAmt • swap for ${ing.name}'
-                                  : scaledAmt,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                color: StewPotColors.mutedInk,
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   );
                 },
               ),

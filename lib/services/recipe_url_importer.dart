@@ -514,11 +514,20 @@ class RecipeUrlImporter {
     final lower = text.toLowerCase();
     final gear = <String>{'knife_board'};
     if (lower.contains('air fry')) gear.add('air_fryer');
+    if (lower.contains('instant pot') || lower.contains('pressure cook')) {
+      gear.add('instant_pot');
+    }
     if (lower.contains('dutch oven') ||
         lower.contains('stew pot') ||
         lower.contains('large pot')) {
       gear.add('stew_pot');
     }
+    if (lower.contains('stockpot') || lower.contains('stock pot')) {
+      gear.add('stockpot');
+    }
+    if (lower.contains('cast iron')) gear.add('cast_iron_skillet');
+    if (lower.contains('wok')) gear.add('wok');
+    if (lower.contains('grill pan')) gear.add('grill_pan');
     if (lower.contains('skillet') ||
         lower.contains('frying pan') ||
         lower.contains('sauté') ||
@@ -536,14 +545,29 @@ class RecipeUrlImporter {
     if (lower.contains('baking sheet') || lower.contains('sheet pan')) {
       gear.add('baking_sheet');
     }
-    if (lower.contains('blender') || lower.contains('blend')) {
+    if (lower.contains('casserole') || lower.contains('baking dish')) {
+      gear.add('casserole_dish');
+    }
+    if (lower.contains('loaf pan')) gear.add('loaf_pan');
+    if (lower.contains('muffin tin') || lower.contains('muffin pan')) {
+      gear.add('muffin_tin');
+    }
+    if (lower.contains('food processor')) gear.add('food_processor');
+    if (lower.contains('immersion blender')) {
+      gear.add('immersion_blender');
+    } else if (lower.contains('blender') || lower.contains('blend')) {
       gear.add('blender');
     }
+    if (lower.contains('stand mixer')) gear.add('stand_mixer');
     if (lower.contains('microwave')) gear.add('microwave');
     if (lower.contains('slow cooker') || lower.contains('crock')) {
       gear.add('slow_cooker');
     }
-    if (lower.contains('grill')) gear.add('grill');
+    if (lower.contains('rice cooker')) gear.add('rice_cooker');
+    if (lower.contains('steamer')) gear.add('steamer_basket');
+    if (lower.contains('grill') && !lower.contains('grill pan')) {
+      gear.add('grill');
+    }
     return gear.toList();
   }
 

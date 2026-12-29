@@ -4,10 +4,12 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/ingredient_catalog.dart';
+import '../data/ingredient_micronutrients.dart';
 import '../data/substitution_engine.dart';
 import '../models/models.dart';
 import '../state/stew_pot_controller.dart';
 import '../theme/stew_pot_theme.dart';
+import '../widgets/ingredient_detail_modal.dart';
 import '../widgets/ingredient_picture.dart';
 import '../widgets/log_meal_sheet.dart';
 import '../widgets/plan_meal_sheet.dart';
@@ -45,16 +47,13 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _defaultSlot = widget.initialSlot ??
-        (widget.recipe.mealSlots.isNotEmpty
-            ? widget.recipe.mealSlots.first
-            : MealSlot.lunch);
+    _defaultSlot = widget.initialSlot ?? widget.recipe.defaultMealSlot;
     _targetServings = _baseServings;
     _appliedSubstitutions = Map.of(widget.initialSubstitutions);
   }
 
   NutritionInfo _effectivePerServingNutrition() {
-    var base = widget.recipe.nutritionPerServing;
+    var base = HealthConnectNutrientEnricher.enrichRecipeNutrition(widget.recipe);
     for (final sub in _appliedSubstitutions.values) {
       base = base.applyDelta(
         caloriesDelta: sub.caloriesDelta,
@@ -882,10 +881,47 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                   _NutrientRow('Total Sugars', '${nutrition.sugarGrams.toStringAsFixed(1)} g'),
                   _NutrientRow('Saturated Fat', '${nutrition.saturatedFatGrams.toStringAsFixed(1)} g'),
                   _NutrientRow('Unsaturated Fat', '${nutrition.unsaturatedFatGrams.toStringAsFixed(1)} g'),
+                  if (nutrition.monounsaturatedFatGrams > 0 ||
+                      nutrition.polyunsaturatedFatGrams > 0)
+                    _NutrientRow(
+                      'Mono / Poly Fat',
+                      '${nutrition.monounsaturatedFatGrams.toStringAsFixed(1)} g / ${nutrition.polyunsaturatedFatGrams.toStringAsFixed(1)} g',
+                    ),
                   _NutrientRow('Sodium', '${nutrition.sodiumMg.round()} mg'),
                   _NutrientRow('Cholesterol', '${nutrition.cholesterolMg.round()} mg'),
                   _NutrientRow('Potassium', '${nutrition.potassiumMg.round()} mg'),
                   _NutrientRow('Calcium / Iron', '${nutrition.calciumMg.round()} mg / ${nutrition.ironMg.toStringAsFixed(1)} mg'),
+                  if (nutrition.hasExtendedMicronutrients)
+                    Theme(
+                      data: Theme.of(context)
+                          .copyWith(dividerColor: Colors.transparent),
+                      child: ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        dense: true,
+                        title: const Text(
+                          'All Vitamins & Minerals (Health Connect)',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: StewPotColors.terracottaDeep,
+                          ),
+                        ),
+                        children: [
+                          _NutrientRow('Vitamin A / C', '${nutrition.vitaminAMcg.round()} mcg / ${nutrition.vitaminCMg.toStringAsFixed(1)} mg'),
+                          _NutrientRow('Vitamin D / E / K', '${nutrition.vitaminDMcg.toStringAsFixed(1)} mcg / ${nutrition.vitaminEMg.toStringAsFixed(1)} mg / ${nutrition.vitaminKMcg.round()} mcg'),
+                          _NutrientRow('B1 / B2 / B3', '${nutrition.thiaminMg.toStringAsFixed(2)} / ${nutrition.riboflavinMg.toStringAsFixed(2)} / ${nutrition.niacinMg.toStringAsFixed(1)} mg'),
+                          _NutrientRow('B5 / B6 / B7', '${nutrition.pantothenicAcidMg.toStringAsFixed(2)} mg / ${nutrition.vitaminB6Mg.toStringAsFixed(2)} mg / ${nutrition.biotinMcg.toStringAsFixed(1)} mcg'),
+                          _NutrientRow('Folate / Vit B12', '${nutrition.folateMcg.round()} mcg / ${nutrition.vitaminB12Mcg.toStringAsFixed(2)} mcg'),
+                          _NutrientRow('Magnesium / Phosphorus', '${nutrition.magnesiumMg.round()} mg / ${nutrition.phosphorusMg.round()} mg'),
+                          _NutrientRow('Zinc / Selenium', '${nutrition.zincMg.toStringAsFixed(1)} mg / ${nutrition.seleniumMcg.toStringAsFixed(1)} mcg'),
+                          _NutrientRow('Copper / Manganese', '${nutrition.copperMg.toStringAsFixed(2)} mg / ${nutrition.manganeseMg.toStringAsFixed(2)} mg'),
+                          _NutrientRow('Chloride / Iodine', '${nutrition.chlorideMg.round()} mg / ${nutrition.iodineMcg.round()} mcg'),
+                          _NutrientRow('Chromium / Molybdenum', '${nutrition.chromiumMcg.toStringAsFixed(1)} mcg / ${nutrition.molybdenumMcg.round()} mcg'),
+                          if (nutrition.caffeineMg > 0)
+                            _NutrientRow('Caffeine', '${nutrition.caffeineMg.round()} mg'),
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -954,152 +990,160 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     final inPantry = activePantryKeys.contains(displayKey);
     final scaledAmount = ingredient.formattedAmountForScale(_recipeScaleFactor);
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Row(
-        children: [
-          IngredientPicture(ingredientKey: displayKey, size: 40),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  displayName,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                    color: appliedSwap != null
-                        ? StewPotColors.terracottaDeep
-                        : StewPotColors.charcoal,
-                  ),
-                ),
-                Text(
-                  appliedSwap != null
-                      ? '$scaledAmount • replaces ${ingredient.name}'
-                      : '$scaledAmount${ingredient.note.isNotEmpty ? ' • ${ingredient.note}' : ''}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: StewPotColors.mutedInk,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (hasSwaps) ...[
-            const SizedBox(width: 6),
-            // Compact Swap icon directly to the left of the Pantry button;
-            // highlighted in warm terracotta when a swap is applied.
-            Tooltip(
-              message: appliedSwap != null
-                  ? 'Swapped — tap to change or revert'
-                  : 'Substitutions',
-              child: InkWell(
-                onTap: () => _showSubstitutionsPicker(ingredient),
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  width: 34,
-                  height: 32,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: appliedSwap != null
-                        ? StewPotColors.terracotta
-                        : StewPotColors.cream,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
+    return InkWell(
+      onLongPress: () => IngredientDetailModal.show(
+        context,
+        controller: widget.controller,
+        ingredientKey: displayKey,
+        fallbackName: displayName,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            IngredientPicture(ingredientKey: displayKey, size: 40),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    displayName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
                       color: appliedSwap != null
                           ? StewPotColors.terracottaDeep
-                          : StewPotColors.border,
-                      width: appliedSwap != null ? 1.5 : 1,
-                    ),
-                  ),
-                  child: Icon(
-                    Icons.swap_horiz_rounded,
-                    size: 18,
-                    color: appliedSwap != null
-                        ? Colors.white
-                        : StewPotColors.terracottaDeep,
-                  ),
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(width: 6),
-          // One-click add/remove pantry button
-          InkWell(
-            onTap: () async {
-              final added = await widget.controller
-                  .toggleIngredientInPantryByKey(
-                displayKey,
-                fallbackName: displayName,
-              );
-              if (!mounted) return;
-              ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      added
-                          ? 'Added $displayName to Pantry.'
-                          : 'Removed $displayName from Pantry.',
-                    ),
-                    action: SnackBarAction(
-                      label: 'Undo',
-                      onPressed: () {
-                        widget.controller.toggleIngredientInPantryByKey(
-                          displayKey,
-                          fallbackName: displayName,
-                        );
-                      },
-                    ),
-                  ),
-                );
-            },
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 8,
-                vertical: 6,
-              ),
-              decoration: BoxDecoration(
-                color: inPantry ? StewPotColors.sageSoft : StewPotColors.cream,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: inPantry ? StewPotColors.sage : StewPotColors.border,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    inPantry
-                        ? Icons.check_circle_rounded
-                        : Icons.add_circle_outline_rounded,
-                    size: 15,
-                    color: inPantry
-                        ? StewPotColors.sage
-                        : StewPotColors.terracottaDeep,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    inPantry ? 'In Pantry' : 'Pantry',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: inPantry
-                          ? StewPotColors.sage
                           : StewPotColors.charcoal,
+                    ),
+                  ),
+                  Text(
+                    appliedSwap != null
+                        ? '$scaledAmount • replaces ${ingredient.name}'
+                        : '$scaledAmount${ingredient.note.isNotEmpty ? ' • ${ingredient.note}' : ''}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: StewPotColors.mutedInk,
                     ),
                   ),
                 ],
               ),
             ),
-          ),
-        ],
+            if (hasSwaps) ...[
+              const SizedBox(width: 6),
+              // Compact Swap icon directly to the left of the Pantry button;
+              // highlighted in warm terracotta when a swap is applied.
+              Tooltip(
+                message: appliedSwap != null
+                    ? 'Swapped — tap to change or revert'
+                    : 'Substitutions',
+                child: InkWell(
+                  onTap: () => _showSubstitutionsPicker(ingredient),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: 34,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: appliedSwap != null
+                          ? StewPotColors.terracotta
+                          : StewPotColors.cream,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: appliedSwap != null
+                            ? StewPotColors.terracottaDeep
+                            : StewPotColors.border,
+                        width: appliedSwap != null ? 1.5 : 1,
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.swap_horiz_rounded,
+                      size: 18,
+                      color: appliedSwap != null
+                          ? Colors.white
+                          : StewPotColors.terracottaDeep,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(width: 6),
+            // One-click add/remove pantry button
+            InkWell(
+              onTap: () async {
+                final added = await widget.controller
+                    .toggleIngredientInPantryByKey(
+                  displayKey,
+                  fallbackName: displayName,
+                );
+                if (!mounted) return;
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        added
+                            ? 'Added $displayName to Pantry.'
+                            : 'Removed $displayName from Pantry.',
+                      ),
+                      action: SnackBarAction(
+                        label: 'Undo',
+                        onPressed: () {
+                          widget.controller.toggleIngredientInPantryByKey(
+                            displayKey,
+                            fallbackName: displayName,
+                          );
+                        },
+                      ),
+                    ),
+                  );
+              },
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: inPantry ? StewPotColors.sageSoft : StewPotColors.cream,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: inPantry ? StewPotColors.sage : StewPotColors.border,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      inPantry
+                          ? Icons.check_circle_rounded
+                          : Icons.add_circle_outline_rounded,
+                      size: 15,
+                      color: inPantry
+                          ? StewPotColors.sage
+                          : StewPotColors.terracottaDeep,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      inPantry ? 'In Pantry' : 'Pantry',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: inPantry
+                            ? StewPotColors.sage
+                            : StewPotColors.charcoal,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

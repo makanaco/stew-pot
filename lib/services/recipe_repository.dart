@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -30,13 +31,14 @@ abstract class RecipeRepository {
   Future<void> upsertRecipesBatch(List<Recipe> recipes);
   Future<void> deleteRecipe(String id);
 
-  /// Paginated FTS5 full-text search with optional meal-slot and tag filters.
+  /// Paginated FTS5 full-text search with optional meal-slot, tag, and randomized order support.
   Future<List<Recipe>> queryRecipes({
     String query = '',
     MealSlot? slot,
     String? tag,
     int limit = 40,
     int offset = 0,
+    int? randomSeed,
   });
 
   /// Returns standardized tags sorted by recipe count descending.
@@ -378,11 +380,17 @@ class SqliteRecipeRepository implements RecipeRepository {
           title: rawRecipe.title,
           totalMinutes: rawRecipe.totalMinutes,
         );
+        final normalizedSlots = Recipe.ensureDefaultMealSlots(
+          rawRecipe.mealSlots,
+          title: rawRecipe.title,
+          tags: normalizedTags,
+          calories: rawRecipe.nutritionPerServing.calories,
+        );
         final recipe = Recipe(
           id: rawRecipe.id,
           title: rawRecipe.title,
           description: rawRecipe.description,
-          mealSlots: rawRecipe.mealSlots,
+          mealSlots: normalizedSlots,
           servings: rawRecipe.servings,
           prepMinutes: rawRecipe.prepMinutes,
           cookMinutes: rawRecipe.cookMinutes,
@@ -513,6 +521,7 @@ class SqliteRecipeRepository implements RecipeRepository {
     String? tag,
     int limit = 40,
     int offset = 0,
+    int? randomSeed,
   }) async {
     final trimmed = query.trim();
     final cleanTag = tag?.trim();
@@ -579,6 +588,17 @@ class SqliteRecipeRepository implements RecipeRepository {
 
     final whereSql =
         whereClauses.isEmpty ? '' : 'WHERE ${whereClauses.join(' AND ')}';
+
+    final String orderSql;
+    if (randomSeed != null && trimmed.isEmpty && slot == null && !hasTag) {
+      final seedMult = ((randomSeed * 2654435761) & 0x1fffffff) | 1;
+      final seedAdd = (randomSeed * 1013904223) & 0x7fffffff;
+      orderSql = 'ORDER BY (((r.rowid * ? + ?) & 2147483647)) ASC';
+      args.add(seedMult);
+      args.add(seedAdd);
+    } else {
+      orderSql = 'ORDER BY r.is_user_created DESC, r.created_at DESC, r.title ASC';
+    }
     args.addAll([limit, offset]);
 
     final rows = await _requireDb.rawQuery('''
@@ -587,7 +607,7 @@ class SqliteRecipeRepository implements RecipeRepository {
       $slotJoin
       $tagJoin
       $whereSql
-      ORDER BY r.is_user_created DESC, r.created_at DESC, r.title ASC
+      $orderSql
       LIMIT ? OFFSET ?
     ''', args);
 
@@ -880,11 +900,17 @@ class InMemoryRecipeRepository implements RecipeRepository {
       title: raw.title,
       totalMinutes: raw.totalMinutes,
     );
+    final slots = Recipe.ensureDefaultMealSlots(
+      raw.mealSlots,
+      title: raw.title,
+      tags: normalized,
+      calories: raw.nutritionPerServing.calories,
+    );
     return Recipe(
       id: raw.id,
       title: raw.title,
       description: raw.description,
-      mealSlots: raw.mealSlots,
+      mealSlots: slots,
       servings: raw.servings,
       prepMinutes: raw.prepMinutes,
       cookMinutes: raw.cookMinutes,
@@ -925,6 +951,7 @@ class InMemoryRecipeRepository implements RecipeRepository {
     String? tag,
     int limit = 40,
     int offset = 0,
+    int? randomSeed,
   }) async {
     final q = query.trim().toLowerCase();
     final cleanTag = tag?.trim();
@@ -941,14 +968,20 @@ class InMemoryRecipeRepository implements RecipeRepository {
         if (!hitTitle && !hitIng && !hitTag && !hitSrc) return false;
       }
       return true;
-    }).toList()
-      ..sort((a, b) {
+    }).toList();
+
+    if (randomSeed != null && q.isEmpty && slot == null && !hasTag) {
+      matches.sort((a, b) => a.id.compareTo(b.id));
+      matches.shuffle(Random(randomSeed));
+    } else {
+      matches.sort((a, b) {
         if (a.isUserCreated != b.isUserCreated) {
           return a.isUserCreated ? -1 : 1;
         }
         return (b.createdAt ?? DateTime(2026))
             .compareTo(a.createdAt ?? DateTime(2026));
       });
+    }
 
     if (offset >= matches.length) return [];
     final end = (offset + limit).clamp(0, matches.length);
