@@ -1,0 +1,813 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../data/ingredient_catalog.dart';
+import '../data/substitution_engine.dart';
+import '../models/models.dart';
+import '../state/stew_pot_controller.dart';
+import '../theme/stew_pot_theme.dart';
+import '../widgets/ingredient_picture.dart';
+import 'cooking_mode_screen.dart';
+
+class RecipeDetailScreen extends StatefulWidget {
+  const RecipeDetailScreen({
+    super.key,
+    required this.controller,
+    required this.recipe,
+    this.initialSlot,
+    this.initialSubstitutions = const {},
+  });
+
+  final StewPotController controller;
+  final Recipe recipe;
+  final MealSlot? initialSlot;
+  final Map<String, SubstitutionOption> initialSubstitutions;
+
+  @override
+  State<RecipeDetailScreen> createState() => _RecipeDetailScreenState();
+}
+
+class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
+  late MealSlot _selectedSlot;
+  double _servings = 1.0;
+  late Map<String, SubstitutionOption> _appliedSubstitutions;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedSlot = widget.initialSlot ??
+        (widget.recipe.mealSlots.isNotEmpty
+            ? widget.recipe.mealSlots.first
+            : MealSlot.lunch);
+    _appliedSubstitutions = Map.of(widget.initialSubstitutions);
+  }
+
+  NutritionInfo _effectiveNutrition() {
+    var base = widget.recipe.nutritionPerServing;
+    for (final sub in _appliedSubstitutions.values) {
+      base = base.applyDelta(
+        caloriesDelta: sub.caloriesDelta,
+        proteinDelta: sub.proteinDelta,
+        carbsDelta: sub.carbsDelta,
+        fatDelta: sub.fatDelta,
+      );
+    }
+    return base.scale(_servings);
+  }
+
+  Future<void> _openSourceUrl() async {
+    final raw = widget.recipe.sourceUrl;
+    if (raw == null || raw.isEmpty) return;
+    final uri = Uri.tryParse(raw);
+    if (uri == null) return;
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!launched && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open $raw')),
+      );
+    }
+  }
+
+  Future<void> _shareRecipe() async {
+    final n = widget.recipe.nutritionPerServing;
+    final summary = StringBuffer()
+      ..writeln('${widget.recipe.title} (Stew Pot Recipe)')
+      ..writeln(
+        '${n.calories.round()} kcal • ${n.proteinGrams.round()}g P • ${n.carbsGrams.round()}g C • ${n.fatGrams.round()}g F',
+      )
+      ..writeln('')
+      ..writeln('Ingredients:');
+    for (final i in widget.recipe.ingredients) {
+      summary.writeln('- ${i.formattedAmount} ${i.name}');
+    }
+    if (widget.recipe.sourceUrl != null) {
+      summary.writeln('\nSource: ${widget.recipe.sourceUrl}');
+    }
+    summary
+      ..writeln('\n--- Import into Stew Pot ---')
+      ..writeln(widget.recipe.toShareJson());
+
+    await SharePlus.instance.share(
+      ShareParams(
+        text: summary.toString(),
+        subject: 'Stew Pot Recipe: ${widget.recipe.title}',
+      ),
+    );
+  }
+
+  void _showSubstitutionsPicker(RecipeIngredient ingredient) {
+    final options = SubstitutionEngine.findSubstitutions(
+      ingredientKey: ingredient.ingredientKey,
+      pantry: widget.controller.pantry,
+    );
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: StewPotColors.cream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (_) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Smart Swaps for ${ingredient.name}',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'In-pantry matches are ranked first with macro impact and ratios.',
+              style: TextStyle(fontSize: 13, color: StewPotColors.mutedInk),
+            ),
+            const SizedBox(height: 14),
+            if (_appliedSubstitutions.containsKey(ingredient.ingredientKey))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _appliedSubstitutions.remove(ingredient.ingredientKey);
+                    });
+                    Navigator.of(context).pop();
+                  },
+                  icon: const Icon(Icons.undo_rounded, size: 18),
+                  label: Text('Revert to ${ingredient.name}'),
+                ),
+              ),
+            if (options.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Text(
+                  'No automatic swaps cataloged for this ingredient yet.',
+                ),
+              )
+            else
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: options.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final opt = options[index];
+                    return Card(
+                      child: ListTile(
+                        leading: IngredientPicture(
+                          ingredientKey: opt.substituteKey,
+                          size: 44,
+                        ),
+                        title: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                opt.substituteName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            if (opt.inPantry)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: StewPotColors.sageSoft,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  opt.expiringSoon ? 'Use Soon' : 'In Pantry',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: StewPotColors.sage,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${opt.ratioText} • ${opt.macroDeltaLabel}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12.5,
+                                  color: StewPotColors.terracottaDeep,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                opt.culinaryNote,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ],
+                          ),
+                        ),
+                        onTap: () {
+                          setState(() {
+                            _appliedSubstitutions[ingredient.ingredientKey] =
+                                opt;
+                          });
+                          Navigator.of(context).pop();
+                        },
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _quickLog() async {
+    final result = await widget.controller.logMeal(
+      recipe: widget.recipe,
+      slot: _selectedSlot,
+      servings: _servings,
+      appliedSubstitutions: _appliedSubstitutions,
+    );
+    if (!mounted) return;
+    final msg = result == null
+        ? 'Logged ${widget.recipe.title} (${_selectedSlot.label}).'
+        : result.success
+            ? 'Logged & sent nutrition to Health Connect!'
+            : 'Logged locally (${result.errorMessage ?? 'sync pending'}).';
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final recipe = widget.recipe;
+    final ctrl = widget.controller;
+    final nutrition = _effectiveNutrition();
+
+    final ownedGear = {
+      for (final g in ctrl.equipment)
+        if (g.isOwned) g.id,
+    };
+    final activePantryKeys = {
+      for (final p in ctrl.pantry)
+        if (!p.isExpired() && p.quantity > 0) p.ingredientKey,
+    };
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Recipe Details'),
+        actions: [
+          IconButton(
+            tooltip: 'Share Recipe',
+            onPressed: _shareRecipe,
+            icon: const Icon(Icons.share_outlined),
+          ),
+          if (recipe.sourceUrl != null && recipe.sourceUrl!.isNotEmpty)
+            IconButton(
+              tooltip: 'Open Source Site',
+              onPressed: _openSourceUrl,
+              icon: const Icon(Icons.open_in_new_rounded),
+            ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 110),
+        children: [
+          Text(
+            recipe.title,
+            style: const TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.4,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            recipe.description,
+            style: const TextStyle(
+              fontSize: 14.5,
+              color: StewPotColors.mutedInk,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _InfoChip(
+                icon: Icons.schedule_rounded,
+                label: '${recipe.totalMinutes} min total',
+              ),
+              _InfoChip(
+                icon: Icons.public_rounded,
+                label: recipe.sourceName,
+              ),
+              for (final tag in recipe.tags)
+                _InfoChip(icon: Icons.local_offer_outlined, label: tag),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // Servings & Meal Slot Bar
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Text(
+                        'Portion & Meal Slot',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      const Spacer(),
+                      SegmentedButton<double>(
+                        segments: const [
+                          ButtonSegment(value: 0.5, label: Text('0.5x')),
+                          ButtonSegment(value: 1.0, label: Text('1x')),
+                          ButtonSegment(value: 1.5, label: Text('1.5x')),
+                          ButtonSegment(value: 2.0, label: Text('2x')),
+                        ],
+                        selected: {_servings},
+                        onSelectionChanged: (s) =>
+                            setState(() => _servings = s.first),
+                        style: const ButtonStyle(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final slot in MealSlot.values)
+                        ChoiceChip(
+                          label: Text(slot.label),
+                          selected: _selectedSlot == slot,
+                          onSelected: (_) =>
+                              setState(() => _selectedSlot = slot),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Required Equipment
+          if (recipe.requiredEquipmentIds.isNotEmpty) ...[
+            const Text(
+              'Required Equipment',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: recipe.requiredEquipmentIds.map((id) {
+                final hasGear = ownedGear.contains(id);
+                final name =
+                    IngredientCatalog.equipmentNameById(id, ctrl.equipment);
+                return Chip(
+                  avatar: Icon(
+                    hasGear
+                        ? Icons.check_circle_rounded
+                        : Icons.warning_amber_rounded,
+                    size: 18,
+                    color:
+                        hasGear ? StewPotColors.sage : StewPotColors.saffron,
+                  ),
+                  label: Text(hasGear ? name : '$name (not in gear)'),
+                  backgroundColor: hasGear
+                      ? StewPotColors.sageSoft
+                      : StewPotColors.saffronSoft,
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 16),
+          ],
+
+          // Ingredients with Pictures & Intelligent Substitutions
+          Row(
+            children: [
+              const Text(
+                'Ingredients',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+              const Spacer(),
+              const Text(
+                'Tap swap icon for smart substitutes',
+                style: TextStyle(fontSize: 12, color: StewPotColors.mutedInk),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Card(
+            child: Column(
+              children: [
+                for (int i = 0; i < recipe.ingredients.length; i++) ...[
+                  if (i > 0)
+                    const Divider(height: 1, color: StewPotColors.border),
+                  _buildIngredientRow(
+                    recipe.ingredients[i],
+                    activePantryKeys,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Basic Cooking Steps Preview
+          Row(
+            children: [
+              const Text(
+                'Basic Cooking Steps',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+              const Spacer(),
+              if (recipe.sourceUrl != null && recipe.sourceUrl!.isNotEmpty)
+                TextButton.icon(
+                  onPressed: _openSourceUrl,
+                  icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                  label: const Text('Full Source'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                children: [
+                  for (final step in recipe.steps)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          CircleAvatar(
+                            radius: 13,
+                            backgroundColor: StewPotColors.terracottaSoft,
+                            child: Text(
+                              '${step.stepNumber}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: StewPotColors.terracottaDeep,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  step.durationMinutes != null
+                                      ? '${step.title} (${step.durationMinutes} min)'
+                                      : step.title,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  step.instruction,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: StewPotColors.mutedInk,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Detailed Nutrition (sent to Health Connect)
+          const Text(
+            'Detailed Nutrition (Health Connect Payload)',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _MacroBigStat(
+                        label: 'Calories',
+                        value: '${nutrition.calories.round()}',
+                        unit: 'kcal',
+                      ),
+                      _MacroBigStat(
+                        label: 'Protein',
+                        value: '${nutrition.proteinGrams.round()}',
+                        unit: 'g',
+                      ),
+                      _MacroBigStat(
+                        label: 'Carbs',
+                        value: '${nutrition.carbsGrams.round()}',
+                        unit: 'g',
+                      ),
+                      _MacroBigStat(
+                        label: 'Fat',
+                        value: '${nutrition.fatGrams.round()}',
+                        unit: 'g',
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 22),
+                  _NutrientRow('Dietary Fiber', '${nutrition.fiberGrams.toStringAsFixed(1)} g'),
+                  _NutrientRow('Total Sugars', '${nutrition.sugarGrams.toStringAsFixed(1)} g'),
+                  _NutrientRow('Saturated Fat', '${nutrition.saturatedFatGrams.toStringAsFixed(1)} g'),
+                  _NutrientRow('Unsaturated Fat', '${nutrition.unsaturatedFatGrams.toStringAsFixed(1)} g'),
+                  _NutrientRow('Sodium', '${nutrition.sodiumMg.round()} mg'),
+                  _NutrientRow('Cholesterol', '${nutrition.cholesterolMg.round()} mg'),
+                  _NutrientRow('Potassium', '${nutrition.potassiumMg.round()} mg'),
+                  _NutrientRow('Calcium / Iron', '${nutrition.calciumMg.round()} mg / ${nutrition.ironMg.toStringAsFixed(1)} mg'),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          decoration: const BoxDecoration(
+            color: StewPotColors.cardSurface,
+            border: Border(top: BorderSide(color: StewPotColors.border)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _quickLog,
+                  icon: const Icon(Icons.add_task_rounded, size: 18),
+                  label: const Text('Log Meal'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => CookingModeScreen(
+                          controller: widget.controller,
+                          recipe: recipe,
+                          mealSlot: _selectedSlot,
+                          servings: _servings,
+                          appliedSubstitutions: _appliedSubstitutions,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.soup_kitchen_rounded, size: 20),
+                  label: const Text('Start Cooking'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildIngredientRow(
+    RecipeIngredient ingredient,
+    Set<String> activePantryKeys,
+  ) {
+    final inPantry = activePantryKeys.contains(ingredient.ingredientKey);
+    final appliedSwap = _appliedSubstitutions[ingredient.ingredientKey];
+    final availableSwaps = SubstitutionEngine.findSubstitutions(
+      ingredientKey: ingredient.ingredientKey,
+      pantry: widget.controller.pantry,
+    );
+    final bestSwap = availableSwaps.isNotEmpty ? availableSwaps.first : null;
+
+    final displayKey = appliedSwap?.substituteKey ?? ingredient.ingredientKey;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              IngredientPicture(ingredientKey: displayKey, size: 42),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      appliedSwap != null
+                          ? '${appliedSwap.substituteName} (swapped)'
+                          : ingredient.name,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14.5,
+                      ),
+                    ),
+                    Text(
+                      appliedSwap != null
+                          ? 'Replaces ${ingredient.formattedAmount} ${ingredient.name} • ${appliedSwap.ratioText}'
+                          : '${ingredient.formattedAmount}${ingredient.note.isNotEmpty ? ' • ${ingredient.note}' : ''}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: StewPotColors.mutedInk,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (inPantry && appliedSwap == null)
+                const Icon(
+                  Icons.check_circle_rounded,
+                  color: StewPotColors.sage,
+                  size: 20,
+                )
+              else if (appliedSwap != null)
+                const Icon(
+                  Icons.swap_horiz_rounded,
+                  color: StewPotColors.terracotta,
+                  size: 22,
+                ),
+              if (availableSwaps.isNotEmpty)
+                IconButton(
+                  tooltip: 'Smart Substitutions',
+                  onPressed: () => _showSubstitutionsPicker(ingredient),
+                  icon: const Icon(
+                    Icons.auto_fix_high_rounded,
+                    size: 20,
+                    color: StewPotColors.terracottaDeep,
+                  ),
+                ),
+            ],
+          ),
+          if (!inPantry && appliedSwap == null && bestSwap != null) ...[
+            const SizedBox(height: 8),
+            InkWell(
+              onTap: () => _showSubstitutionsPicker(ingredient),
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: bestSwap.inPantry
+                      ? StewPotColors.sageSoft
+                      : StewPotColors.saffronSoft,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.swap_horizontal_circle_outlined,
+                      size: 16,
+                      color: bestSwap.inPantry
+                          ? StewPotColors.sage
+                          : StewPotColors.saffron,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        bestSwap.inPantry
+                            ? 'Smart swap in your pantry: ${bestSwap.substituteName} (${bestSwap.macroDeltaLabel})'
+                            : 'Missing — suggested swap: ${bestSwap.substituteName}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const Text(
+                      'Swap',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: StewPotColors.terracottaDeep,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoChip extends StatelessWidget {
+  const _InfoChip({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: StewPotColors.cardSurface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: StewPotColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: StewPotColors.mutedInk),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MacroBigStat extends StatelessWidget {
+  const _MacroBigStat({
+    required this.label,
+    required this.value,
+    required this.unit,
+  });
+
+  final String label;
+  final String value;
+  final String unit;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(
+          '$value$unit',
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            color: StewPotColors.charcoal,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11.5, color: StewPotColors.mutedInk),
+        ),
+      ],
+    );
+  }
+}
+
+class _NutrientRow extends StatelessWidget {
+  const _NutrientRow(this.label, this.value);
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 13)),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+    );
+  }
+}
