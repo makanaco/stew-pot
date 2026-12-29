@@ -1,0 +1,21 @@
+name = "stewpot-edge"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+PUBLIC_ORIGIN = "https://stewpot.app"
+ANDROID_PACKAGE_NAME = "com.stewpot.stew_pot"
+# Replace with your Play App Signing SHA-256 certificate fingerprint before Play Store release
+ANDROID_SHA256_FINGERPRINT = "REPLACE_WITH_PLAY_SIGNING_SHA256_FINGERPRINT"
+# Replace with your Apple Developer Team ID (e.g., ABCDE12345.com.stewpot.stewPot)
+IOS_APP_ID = "REPLACE_WITH_TEAM_ID.com.stewpot.stewPot"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "stewpot-recipes"
+# Replace after running: npx wrangler d1 create stewpot-recipes
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[[r2_buckets]]
+binding = "CATALOG_BUCKET"
+bucket_name = "stewpot-catalog"

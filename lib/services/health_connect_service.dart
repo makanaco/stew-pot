@@ -48,12 +48,19 @@ class AndroidHealthConnectService implements HealthSyncService {
   static String clientRecordIdFor(String mealLogId) =>
       'stew_pot_meal_$mealLogId';
 
-  bool get _isAndroid =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  bool get _isSupportedMobile =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
+  String get _platformHealthLabel =>
+      defaultTargetPlatform == TargetPlatform.iOS
+          ? 'Apple Health'
+          : 'Health Connect';
 
   @override
   Future<HealthConnectAvailability> getAvailability() async {
-    if (!_isAndroid) {
+    if (!_isSupportedMobile) {
       return HealthConnectAvailability.unsupportedPlatform;
     }
     try {
@@ -72,7 +79,7 @@ class AndroidHealthConnectService implements HealthSyncService {
 
   @override
   Future<bool> hasWritePermission() async {
-    if (!_isAndroid) return false;
+    if (!_isSupportedMobile) return false;
     try {
       final granted =
           await _channel.invokeMethod<bool>('hasWritePermission');
@@ -84,7 +91,7 @@ class AndroidHealthConnectService implements HealthSyncService {
 
   @override
   Future<bool> hasReadPermission() async {
-    if (!_isAndroid) return false;
+    if (!_isSupportedMobile) return false;
     try {
       final granted =
           await _channel.invokeMethod<bool>('hasReadPermission');
@@ -96,7 +103,7 @@ class AndroidHealthConnectService implements HealthSyncService {
 
   @override
   Future<bool> requestWritePermission() async {
-    if (!_isAndroid) return false;
+    if (!_isSupportedMobile) return false;
     try {
       final granted =
           await _channel.invokeMethod<bool>('requestPermissions');
@@ -110,10 +117,10 @@ class AndroidHealthConnectService implements HealthSyncService {
   Future<HealthConnectWriteResult> writeMealNutrition(
     MealLogEntry entry,
   ) async {
-    if (!_isAndroid) {
+    if (!_isSupportedMobile) {
       return const HealthConnectWriteResult(
         success: false,
-        errorMessage: 'Health Connect sync is available on Android devices.',
+        errorMessage: 'Nutrition sync is available on Android and iOS devices.',
       );
     }
 
@@ -145,19 +152,19 @@ class AndroidHealthConnectService implements HealthSyncService {
     } on PlatformException catch (e) {
       return HealthConnectWriteResult(
         success: false,
-        errorMessage: e.message ?? 'Health Connect write failed (${e.code}).',
+        errorMessage: e.message ?? '$_platformHealthLabel write failed (${e.code}).',
       );
     } catch (e) {
       return HealthConnectWriteResult(
         success: false,
-        errorMessage: 'Health Connect write failed: $e',
+        errorMessage: '$_platformHealthLabel write failed: $e',
       );
     }
   }
 
   @override
   Future<bool> deleteMealNutrition(MealLogEntry entry) async {
-    if (!_isAndroid) return false;
+    if (!_isSupportedMobile) return false;
     try {
       final deleted = await _channel.invokeMethod<bool>('deleteNutrition', {
         'recordId': entry.healthConnectRecordId,
@@ -174,7 +181,7 @@ class AndroidHealthConnectService implements HealthSyncService {
     required DateTime start,
     required DateTime end,
   }) async {
-    if (!_isAndroid) return const [];
+    if (!_isSupportedMobile) return const [];
     try {
       final rawList = await _channel.invokeListMethod<dynamic>('readNutrition', {
         'startTimeMillis': start.millisecondsSinceEpoch,
@@ -199,7 +206,7 @@ class AndroidHealthConnectService implements HealthSyncService {
             recipeId: 'hc_external',
             recipeTitle: (m['name'] as String?)?.trim().isNotEmpty == true
                 ? (m['name'] as String).trim()
-                : 'Health Connect Meal',
+                : '$_platformHealthLabel Meal',
             slot: slot,
             servings: 1.0,
             loggedAt: DateTime.fromMillisecondsSinceEpoch(startMs),
@@ -217,7 +224,7 @@ class AndroidHealthConnectService implements HealthSyncService {
 
   @override
   Future<void> openHealthConnectSettings() async {
-    if (!_isAndroid) return;
+    if (!_isSupportedMobile) return;
     try {
       await _channel.invokeMethod<void>('openHealthConnectSettings');
     } catch (_) {}

@@ -22,6 +22,7 @@ import 'package:stew_pot/services/meal_suggestion_engine.dart';
 import 'package:stew_pot/services/recipe_feed_sync_service.dart';
 import 'package:stew_pot/services/recipe_repository.dart';
 import 'package:stew_pot/services/recipe_url_importer.dart';
+import 'package:stew_pot/services/shared_catalog_sync_service.dart';
 import 'package:stew_pot/services/smart_ingredient_service.dart';
 import 'package:stew_pot/services/standard_catalog_loader.dart';
 import 'package:stew_pot/services/tag_normalizer.dart';
@@ -1803,6 +1804,292 @@ void main() {
 
       await controller.restartTutorial();
       expect(controller.shouldShowTutorial, isTrue);
+    });
+  });
+
+  group(
+      'Cross-Platform Launch: CDN Snapshot/Delta Sync, stewpot.app Links, Local Backup & iOS HealthKit',
+      () {
+    test(
+        'SharedCatalogSyncService downloads gzipped base snapshot once, skips when current, and applies incremental deltas only',
+        () async {
+      final repo = SqliteRecipeRepository(dbPathOverride: inMemoryDatabasePath);
+      await repo.initialize();
+
+      final baseRecipeJson = {
+        'id': 'cdn_base_1',
+        'title': 'CDN Base Lentil Soup',
+        'description': 'Warm shared catalog soup.',
+        'mealSlots': ['dinner'],
+        'servings': 4,
+        'prepMinutes': 10,
+        'cookMinutes': 25,
+        'ingredients': [
+          {
+            'ingredientKey': 'lentils',
+            'name': 'Lentils',
+            'quantity': 1,
+            'unit': 'cup',
+          },
+        ],
+        'requiredEquipmentIds': ['stew_pot'],
+        'steps': [
+          {'stepNumber': 1, 'title': 'Simmer', 'instruction': 'Simmer 25 min.'},
+        ],
+        'nutritionPerServing': {'calories': 280, 'proteinGrams': 18},
+        'sourceName': 'Stew Pot Shared',
+        'tags': ['Soup'],
+      };
+      final deltaRecipeJson = {
+        ...baseRecipeJson,
+        'id': 'cdn_delta_1',
+        'title': 'CDN Delta Chickpea Stew',
+      };
+
+      final baseGzip = gzip.encode(
+        utf8.encode(jsonEncode({'recipes': [baseRecipeJson]})),
+      );
+      final deltaGzip = gzip.encode(
+        utf8.encode(jsonEncode({'recipes': [deltaRecipeJson]})),
+      );
+
+      var phase = 1;
+      var baseDownloads = 0;
+      var deltaDownloads = 0;
+
+      final client = MockClient((req) async {
+        final u = req.url.toString();
+        if (u.endsWith('/manifest.json')) {
+          final manifest = {
+            'schemaVersion': 1,
+            'version': phase == 1 ? 'v1' : 'v2',
+            'totalRecipes': phase == 1 ? 1 : 2,
+            'base': {
+              'url': 'https://catalog.stewpot.app/catalog_base.json.gz',
+              'count': 1,
+              'sizeBytes': baseGzip.length,
+              'sha256': 'sha_base_v1',
+            },
+            'deltas': phase == 1
+                ? []
+                : [
+                    {
+                      'id': 'delta_2026-12-30',
+                      'url': 'https://catalog.stewpot.app/deltas/2026-12-30.json.gz',
+                      'count': 1,
+                      'sizeBytes': deltaGzip.length,
+                      'sha256': 'sha_delta_1',
+                    },
+                  ],
+          };
+          return http.Response(jsonEncode(manifest), 200);
+        }
+        if (u.endsWith('/catalog_base.json.gz')) {
+          baseDownloads++;
+          return http.Response.bytes(baseGzip, 200);
+        }
+        if (u.endsWith('/deltas/2026-12-30.json.gz')) {
+          deltaDownloads++;
+          return http.Response.bytes(deltaGzip, 200);
+        }
+        return http.Response('Not Found', 404);
+      });
+
+      // 1. First sync downloads compressed base snapshot
+      final r1 = await SharedCatalogSyncService.syncFromManifest(
+        repository: repo,
+        client: client,
+      );
+      expect(r1.succeeded, isTrue);
+      expect(r1.recipesUpserted, 1);
+      expect(r1.usedDeltaOnly, isFalse);
+      expect(baseDownloads, 1);
+      expect(await repo.getRecipeById('cdn_base_1'), isNotNull);
+
+      // 2. Second sync with same manifest skips all downloads
+      final r2 = await SharedCatalogSyncService.syncFromManifest(
+        repository: repo,
+        client: client,
+      );
+      expect(r2.succeeded, isTrue);
+      expect(r2.alreadyUpToDate, isTrue);
+      expect(baseDownloads, 1);
+      expect(deltaDownloads, 0);
+
+      // 3. Newer manifest with daily delta downloads ONLY the tiny delta file!
+      phase = 2;
+      final r3 = await SharedCatalogSyncService.syncFromManifest(
+        repository: repo,
+        client: client,
+      );
+      expect(r3.succeeded, isTrue);
+      expect(r3.usedDeltaOnly, isTrue);
+      expect(r3.recipesUpserted, 1);
+      expect(baseDownloads, 1);
+      expect(deltaDownloads, 1);
+      expect(await repo.getRecipeById('cdn_delta_1'), isNotNull);
+
+      await repo.close();
+    });
+
+    test(
+        'stewpot.app/r/<id> link extraction and remote lookup cache shared recipes locally',
+        () async {
+      expect(
+        SharedCatalogSyncService.extractRecipeIdFromLink(
+          'https://stewpot.app/r/abc123XYZ',
+        ),
+        'abc123XYZ',
+      );
+      expect(
+        SharedCatalogSyncService.extractRecipeIdFromLink('rec_golden_chicken_stew'),
+        'rec_golden_chicken_stew',
+      );
+
+      final controller = StewPotController(
+        healthService: _FakeHealthSyncService(),
+        recipeRepository: InMemoryRecipeRepository(),
+        enableAutoFeedSyncOnInit: false,
+      );
+      await controller.initialize();
+
+      final mockClient = MockClient((req) async {
+        if (req.url.path == '/api/recipes/shared_99') {
+          return http.Response(
+            jsonEncode({
+              'recipe': {
+                'id': 'shared_99',
+                'title': 'Cross-Platform Shared Chili',
+                'description': 'Opened from stewpot.app link.',
+                'mealSlots': ['dinner'],
+                'servings': 4,
+                'prepMinutes': 10,
+                'cookMinutes': 30,
+                'ingredients': [
+                  {
+                    'ingredientKey': 'black_beans',
+                    'name': 'Black Beans',
+                    'quantity': 2,
+                    'unit': 'cup',
+                  },
+                ],
+                'requiredEquipmentIds': ['stew_pot'],
+                'steps': [
+                  {
+                    'stepNumber': 1,
+                    'title': 'Simmer',
+                    'instruction': 'Simmer beans and spices 30 minutes.',
+                  },
+                ],
+                'nutritionPerServing': {'calories': 340, 'proteinGrams': 19},
+                'sourceName': 'Shared on Stew Pot',
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final fetched = await controller.openSharedRecipeLink(
+        'https://stewpot.app/r/shared_99',
+        client: mockClient,
+      );
+      expect(fetched, isNotNull);
+      expect(fetched!.title, 'Cross-Platform Shared Chili');
+      expect(controller.findRecipeById('shared_99')?.title, 'Cross-Platform Shared Chili');
+    });
+
+    test(
+        'Zero-account local backup roundtrips Pantry, Saved, Plan, History, Targets & Dietary Preferences',
+        () async {
+      final ctrlA = StewPotController(
+        healthService: _FakeHealthSyncService(),
+        recipeRepository: InMemoryRecipeRepository(),
+        enableAutoFeedSyncOnInit: false,
+      );
+      await ctrlA.initialize();
+
+      await ctrlA.addPantryItemsBatch([
+        IngredientCatalog.findByKey('avocado')!,
+        IngredientCatalog.findByKey('olive_oil')!,
+      ]);
+      await ctrlA.toggleSavedRecipe('rec_golden_chicken_stew');
+      await ctrlA.toggleDietaryPreference(DietaryPreference.dairyFree);
+      await ctrlA.updateMacroTargets(
+        const DailyMacroTargets(
+          calories: 2300,
+          proteinGrams: 170,
+          carbsGrams: 220,
+          fatGrams: 75,
+        ),
+      );
+      final stew = ctrlA.findRecipeById('rec_golden_chicken_stew')!;
+      await ctrlA.logMeal(recipe: stew, slot: MealSlot.dinner);
+
+      final backupJson = ctrlA.exportLocalBackupJson();
+
+      // Fresh device / fresh browser with empty state restores everything locally
+      SharedPreferences.setMockInitialValues({});
+      final ctrlB = StewPotController(
+        healthService: _FakeHealthSyncService(),
+        recipeRepository: InMemoryRecipeRepository(),
+        enableAutoFeedSyncOnInit: false,
+      );
+      await ctrlB.initialize();
+      expect(ctrlB.pantry, isEmpty);
+      expect(ctrlB.savedRecipeIds, isEmpty);
+
+      final restored = await ctrlB.importLocalBackupJson(backupJson);
+      expect(restored, greaterThanOrEqualTo(4));
+      expect(ctrlB.isIngredientInPantry('avocado'), isTrue);
+      expect(ctrlB.isIngredientInPantry('olive_oil'), isTrue);
+      expect(ctrlB.isRecipeSaved('rec_golden_chicken_stew'), isTrue);
+      expect(ctrlB.dietaryPreferences, contains(DietaryPreference.dairyFree));
+      expect(ctrlB.targets.calories, 2300);
+      expect(ctrlB.mealLogs.length, 1);
+    });
+
+    test(
+        'iOS HealthKit bridge, Universal/App Links & stewpot.app Cloudflare deployment assets are properly configured',
+        () {
+      final swiftBridge =
+          File('ios/Runner/HealthKitManager.swift').readAsStringSync();
+      expect(swiftBridge, contains('HKCorrelation'));
+      expect(swiftBridge, contains('dietaryEnergyConsumed'));
+      expect(swiftBridge, contains('HKMetadataKeySyncIdentifier'));
+      expect(swiftBridge, contains('deleteNutrition'));
+      expect(swiftBridge, contains('readNutrition'));
+
+      final appDelegate =
+          File('ios/Runner/AppDelegate.swift').readAsStringSync();
+      expect(appDelegate, contains('HealthKitManager'));
+
+      final entitlements =
+          File('ios/Runner/Runner.entitlements').readAsStringSync();
+      expect(entitlements, contains('com.apple.developer.healthkit'));
+      expect(entitlements, contains('applinks:stewpot.app'));
+
+      final infoPlist = File('ios/Runner/Info.plist').readAsStringSync();
+      expect(infoPlist, contains('NSHealthShareUsageDescription'));
+      expect(infoPlist, contains('NSHealthUpdateUsageDescription'));
+
+      final pbxproj =
+          File('ios/Runner.xcodeproj/project.pbxproj').readAsStringSync();
+      expect(pbxproj, contains('HealthKitManager.swift'));
+      expect(pbxproj, contains('CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;'));
+
+      final manifestXml =
+          File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+      expect(manifestXml, contains('android:host="stewpot.app"'));
+      expect(manifestXml, contains('android:pathPrefix="/r/"'));
+
+      final workerJs =
+          File('infra/cloudflare-worker/src/index.js').readAsStringSync();
+      expect(workerJs, contains('/.well-known/assetlinks.json'));
+      expect(workerJs, contains('/.well-known/apple-app-site-association'));
+      expect(workerJs, contains('/privacy'));
+      expect(workerJs, contains('/api/share'));
     });
   });
 

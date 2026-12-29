@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -466,9 +468,13 @@ class _SettingsSheetState extends State<SettingsSheet> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
-                                    'Health Connect',
-                                    style: TextStyle(
+                                  Text(
+                                    !kIsWeb &&
+                                            defaultTargetPlatform ==
+                                                TargetPlatform.iOS
+                                        ? 'Apple Health'
+                                        : 'Health Connect',
+                                    style: const TextStyle(
                                       fontWeight: FontWeight.w800,
                                       fontSize: 15,
                                     ),
@@ -537,11 +543,16 @@ class _SettingsSheetState extends State<SettingsSheet> {
                                   final imported = await ctrl
                                       .syncMealsFromHealthConnect(days: 14);
                                   if (!context.mounted) return;
+                                  final serviceLabel = !kIsWeb &&
+                                          defaultTargetPlatform ==
+                                              TargetPlatform.iOS
+                                      ? 'Apple Health'
+                                      : 'Health Connect';
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: Text(
                                         imported > 0
-                                            ? 'Synced $imported meal(s) from Health Connect.'
+                                            ? 'Synced $imported meal(s) from $serviceLabel.'
                                             : 'Already up to date.',
                                       ),
                                     ),
@@ -642,6 +653,45 @@ class _SettingsSheetState extends State<SettingsSheet> {
                   ),
                 ),
                 const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final data = ctrl.exportLocalBackupJson();
+                          await Clipboard.setData(ClipboardData(text: data));
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Local backup copied to clipboard.',
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.copy_all_rounded, size: 17),
+                        label: const Text(
+                          'Copy Backup',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _showRestoreBackupDialog(context),
+                        icon: const Icon(Icons.restore_rounded, size: 17),
+                        label: const Text(
+                          'Restore Backup',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
@@ -659,6 +709,54 @@ class _SettingsSheetState extends State<SettingsSheet> {
         );
       },
     );
+  }
+
+  Future<void> _showRestoreBackupDialog(BuildContext context) async {
+    final backupCtrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Restore Local Backup'),
+        content: TextField(
+          controller: backupCtrl,
+          maxLines: 5,
+          decoration: const InputDecoration(
+            hintText: 'Paste your previously copied Stew Pot backup...',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              try {
+                final count = await widget.controller
+                    .importLocalBackupJson(backupCtrl.text);
+                if (!dialogCtx.mounted) return;
+                Navigator.of(dialogCtx).pop();
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Restored $count item(s) from local backup.'),
+                  ),
+                );
+              } catch (_) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Could not read that backup.'),
+                  ),
+                );
+              }
+            },
+            child: const Text('Restore'),
+          ),
+        ],
+      ),
+    );
+    backupCtrl.dispose();
   }
 }
 

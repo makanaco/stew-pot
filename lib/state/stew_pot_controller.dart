@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -14,6 +15,7 @@ import '../services/meal_suggestion_engine.dart';
 import '../services/recipe_feed_sync_service.dart';
 import '../services/recipe_repository.dart';
 import '../services/recipe_url_importer.dart';
+import '../services/shared_catalog_sync_service.dart';
 import '../services/smart_ingredient_service.dart';
 import '../services/standard_catalog_loader.dart';
 import '../services/storage_service.dart';
@@ -793,6 +795,34 @@ class StewPotController extends ChangeNotifier {
     );
 
     try {
+      // 1. Try fast single-file CDN snapshot + incremental delta sync first
+      // (works identically on Android, iOS & Web with zero personal data sent).
+      int sharedAdded = 0;
+      if (client == null && !_syncCancelled) {
+        final cdnResult = await SharedCatalogSyncService.syncFromManifest(
+          repository: _recipeRepo,
+        );
+        if (cdnResult.succeeded && cdnResult.recipesUpserted > 0) {
+          sharedAdded = cdnResult.recipesUpserted;
+          _totalRecipeCount = await _recipeRepo.countRecipes();
+          await _refreshAvailableTags();
+          await _refreshVisibleRecipes(reset: true);
+          notifyListeners();
+        }
+      }
+
+      // 2. Sync any additional enabled recipe sources (non-web native platforms)
+      if (kIsWeb) {
+        _lastFeedAutoSync = DateTime.now();
+        return FeedSyncReport(
+          feedsChecked: 1,
+          recipesAdded: sharedAdded,
+          totalRecipesNow: _totalRecipeCount,
+          addedTitles: const [],
+          errors: const {},
+        );
+      }
+
       final report = await RecipeFeedSyncService.syncEnabledFeeds(
         repository: _recipeRepo,
         maxNewPerFeed: maxNewPerFeed,
@@ -831,12 +861,19 @@ class StewPotController extends ChangeNotifier {
       _totalRecipeCount = await _recipeRepo.countRecipes();
       _lastFeedAutoSync = DateTime.now();
 
-      if (report.recipesAdded > 0) {
+      if (report.recipesAdded > 0 || sharedAdded > 0) {
         await _refreshAvailableTags();
         await _refreshVisibleRecipes(reset: true);
         await _recomputeSuggestions();
       }
-      return report;
+      return FeedSyncReport(
+        feedsChecked: report.feedsChecked,
+        recipesAdded: report.recipesAdded + sharedAdded,
+        totalRecipesNow: _totalRecipeCount,
+        addedTitles: report.addedTitles,
+        errors: report.errors,
+        wasCancelled: report.wasCancelled,
+      );
     } catch (e) {
       return FeedSyncReport(
         feedsChecked: 0,
@@ -1770,5 +1807,174 @@ class StewPotController extends ChangeNotifier {
     await _storage.saveEquipment(_equipment);
     await _recomputeSuggestions();
     notifyListeners();
+  }
+
+  // --- Shared Catalog CDN Sync & Cross-Platform Recipe Links (stewpot.app) ---
+
+  Future<SharedCatalogSyncResult> syncSharedCatalog({
+    String manifestUrl = SharedCatalogSyncService.defaultManifestUrl,
+    http.Client? client,
+  }) async {
+    final result = await SharedCatalogSyncService.syncFromManifest(
+      repository: _recipeRepo,
+      manifestUrl: manifestUrl,
+      client: client,
+    );
+    if (result.succeeded && result.recipesUpserted > 0) {
+      _totalRecipeCount = await _recipeRepo.countRecipes();
+      await _refreshAvailableTags();
+      await _refreshVisibleRecipes(reset: true);
+      await _recomputeSuggestions();
+      notifyListeners();
+    }
+    return result;
+  }
+
+  /// Opens a cross-platform `stewpot.app/r/<id>` link (or recipe ID), checking
+  /// the local database first and fetching from `stewpot.app` if not yet cached.
+  Future<Recipe?> openSharedRecipeLink(
+    String idOrUrl, {
+    String webOrigin = SharedCatalogSyncService.defaultWebOrigin,
+    http.Client? client,
+  }) async {
+    final id = SharedCatalogSyncService.extractRecipeIdFromLink(idOrUrl);
+    if (id == null) return null;
+
+    final local = _recipeCache[id] ?? await _recipeRepo.getRecipeById(id);
+    if (local != null) {
+      _recipeCache[local.id] = local;
+      return local;
+    }
+
+    final remote = await SharedCatalogSyncService.fetchSharedRecipe(
+      id,
+      webOrigin: webOrigin,
+      client: client,
+    );
+    if (remote == null) return null;
+
+    await _recipeRepo.upsertRecipe(remote);
+    _recipeCache[remote.id] = remote;
+    _totalRecipeCount = await _recipeRepo.countRecipes();
+    notifyListeners();
+    return remote;
+  }
+
+  // --- Zero-Account Local Backup & Restore (100% On-Device Portability) ---
+
+  /// Exports all personal on-device data (Pantry, Equipment, Saved, Plan,
+  /// History, Macro Targets, Dietary Preferences) as a private backup string.
+  String exportLocalBackupJson() {
+    final payload = {
+      'schemaVersion': 1,
+      'app': 'Stew Pot',
+      'exportedAt': DateTime.now().toIso8601String(),
+      'pantry': _pantry.map((p) => p.toJson()).toList(),
+      'equipment': _equipment.map((e) => e.toJson()).toList(),
+      'savedRecipeIds': _savedRecipeIds,
+      'plannedMeals': _plannedMeals.map((p) => p.toJson()).toList(),
+      'mealLogs': _mealLogs.map((m) => m.toJson()).toList(),
+      'targets': _targets.toJson(),
+      'dietaryPreferences': _dietaryPreferences.map((d) => d.name).toList(),
+      'customRecipes': _recipeCache.values
+          .where((r) => r.isUserCreated)
+          .map((r) => r.toJson())
+          .toList(),
+    };
+    return jsonEncode(payload);
+  }
+
+  /// Restores a previously exported local backup without requiring any account.
+  Future<int> importLocalBackupJson(String rawJson) async {
+    final decoded = jsonDecode(rawJson.trim()) as Map<String, dynamic>;
+    if (decoded['app'] != 'Stew Pot') {
+      throw const FormatException('Not a valid Stew Pot backup.');
+    }
+
+    int restoredCount = 0;
+
+    if (decoded['pantry'] is List) {
+      _pantry = _dedupePantry(
+        (decoded['pantry'] as List)
+            .whereType<Map<String, dynamic>>()
+            .map(PantryItem.fromJson)
+            .toList(),
+      );
+      _sortPantryByExpiration();
+      await _storage.savePantry(_pantry);
+      restoredCount += _pantry.length;
+    }
+
+    if (decoded['equipment'] is List) {
+      final restoredGear = (decoded['equipment'] as List)
+          .whereType<Map<String, dynamic>>()
+          .map(EquipmentItem.fromJson)
+          .toList();
+      _equipment = _mergeDefaultEquipment(restoredGear);
+      await _storage.saveEquipment(_equipment);
+    }
+
+    if (decoded['savedRecipeIds'] is List) {
+      _savedRecipeIds = (decoded['savedRecipeIds'] as List)
+          .map((e) => e.toString())
+          .toSet()
+          .toList();
+      await _storage.saveSavedRecipeIds(_savedRecipeIds);
+      restoredCount += _savedRecipeIds.length;
+    }
+
+    if (decoded['plannedMeals'] is List) {
+      _plannedMeals = (decoded['plannedMeals'] as List)
+          .whereType<Map<String, dynamic>>()
+          .map(PlannedMeal.fromJson)
+          .toList();
+      await _storage.savePlannedMeals(_plannedMeals);
+      restoredCount += _plannedMeals.length;
+    }
+
+    if (decoded['mealLogs'] is List) {
+      _mealLogs = (decoded['mealLogs'] as List)
+          .whereType<Map<String, dynamic>>()
+          .map(MealLogEntry.fromJson)
+          .toList()
+        ..sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
+      await _storage.saveMealLogs(_mealLogs);
+      restoredCount += _mealLogs.length;
+    }
+
+    if (decoded['targets'] is Map<String, dynamic>) {
+      _targets = DailyMacroTargets.fromJson(
+        decoded['targets'] as Map<String, dynamic>,
+      );
+      await _storage.saveTargets(_targets);
+    }
+
+    if (decoded['dietaryPreferences'] is List) {
+      _dietaryPreferences = {
+        for (final name in (decoded['dietaryPreferences'] as List))
+          if (DietaryPreference.fromName(name.toString()) != null)
+            DietaryPreference.fromName(name.toString())!,
+      };
+      await _storage.saveDietaryPreferences(_dietaryPreferences);
+    }
+
+    if (decoded['customRecipes'] is List) {
+      final custom = (decoded['customRecipes'] as List)
+          .whereType<Map<String, dynamic>>()
+          .map(Recipe.fromJson)
+          .toList();
+      if (custom.isNotEmpty) {
+        await _recipeRepo.upsertRecipesBatch(custom);
+        _cacheRecipes(custom);
+        _totalRecipeCount = await _recipeRepo.countRecipes();
+        restoredCount += custom.length;
+      }
+    }
+
+    await _hydrateReferencedRecipes();
+    await _refreshVisibleRecipes(reset: true);
+    await _recomputeSuggestions();
+    notifyListeners();
+    return restoredCount;
   }
 }

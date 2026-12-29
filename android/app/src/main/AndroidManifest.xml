@@ -36,6 +36,16 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Android App Links for cross-platform stewpot.app/r/<id> shared recipes -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="stewpot.app"
+                    android:pathPrefix="/r/" />
+            </intent-filter>
         </activity>
 
         <!-- Required by Health Connect (Android 13 and earlier) to display privacy rationale -->

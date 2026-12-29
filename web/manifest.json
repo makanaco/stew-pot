@@ -1,11 +1,11 @@
 {
-    "name": "stew_pot",
-    "short_name": "stew_pot",
+    "name": "Stew Pot",
+    "short_name": "Stew Pot",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FAF6F0",
+    "theme_color": "#C85A32",
+    "description": "Meal planning, recipes, pantry tracking, and nutrition.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
