@@ -448,6 +448,7 @@ class Recipe {
     required this.nutritionPerServing,
     required this.sourceName,
     this.sourceUrl,
+    this.imageUrl,
     this.tags = const [],
     this.isUserCreated = false,
     this.createdAt,
@@ -466,6 +467,7 @@ class Recipe {
   final NutritionInfo nutritionPerServing;
   final String sourceName;
   final String? sourceUrl;
+  final String? imageUrl;
   final List<String> tags;
   final bool isUserCreated;
   final DateTime? createdAt;
@@ -486,6 +488,7 @@ class Recipe {
         'nutritionPerServing': nutritionPerServing.toJson(),
         'sourceName': sourceName,
         'sourceUrl': sourceUrl,
+        'imageUrl': imageUrl,
         'tags': tags,
         'isUserCreated': isUserCreated,
         'createdAt': createdAt?.toIso8601String(),
@@ -521,11 +524,77 @@ class Recipe {
       ),
       sourceName: (json['sourceName'] as String?) ?? 'Stew Pot Community',
       sourceUrl: json['sourceUrl'] as String?,
+      imageUrl: json['imageUrl'] as String?,
       tags: ((json['tags'] as List?) ?? []).map((e) => e.toString()).toList(),
       isUserCreated: (json['isUserCreated'] as bool?) ?? false,
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'] as String)
           : null,
+    );
+  }
+}
+
+class PlannedMeal {
+  const PlannedMeal({
+    required this.id,
+    required this.recipeId,
+    required this.date,
+    required this.slot,
+    this.servings = 1.0,
+    this.notes = '',
+    this.isCompleted = false,
+  });
+
+  final String id;
+  final String recipeId;
+  final DateTime date;
+  final MealSlot slot;
+  final double servings;
+  final String notes;
+  final bool isCompleted;
+
+  DateTime get normalizedDate => DateTime(date.year, date.month, date.day);
+
+  PlannedMeal copyWith({
+    String? id,
+    String? recipeId,
+    DateTime? date,
+    MealSlot? slot,
+    double? servings,
+    String? notes,
+    bool? isCompleted,
+  }) {
+    return PlannedMeal(
+      id: id ?? this.id,
+      recipeId: recipeId ?? this.recipeId,
+      date: date ?? this.date,
+      slot: slot ?? this.slot,
+      servings: servings ?? this.servings,
+      notes: notes ?? this.notes,
+      isCompleted: isCompleted ?? this.isCompleted,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'recipeId': recipeId,
+        'date': normalizedDate.toIso8601String(),
+        'slot': slot.wireName,
+        'servings': servings,
+        'notes': notes,
+        'isCompleted': isCompleted,
+      };
+
+  factory PlannedMeal.fromJson(Map<String, dynamic> json) {
+    final parsed = DateTime.parse(json['date'] as String);
+    return PlannedMeal(
+      id: json['id'] as String,
+      recipeId: json['recipeId'] as String,
+      date: DateTime(parsed.year, parsed.month, parsed.day),
+      slot: MealSlot.fromWire(json['slot'] as String?),
+      servings: (json['servings'] as num?)?.toDouble() ?? 1.0,
+      notes: (json['notes'] as String?) ?? '',
+      isCompleted: (json['isCompleted'] as bool?) ?? false,
     );
   }
 }
@@ -649,6 +718,7 @@ class MealLogEntry {
     required this.servings,
     required this.loggedAt,
     required this.nutrition,
+    this.imageUrl,
     this.appliedSubstitutions = const [],
     this.healthConnectSynced = false,
     this.healthConnectRecordId,
@@ -661,6 +731,7 @@ class MealLogEntry {
   final double servings;
   final DateTime loggedAt;
   final NutritionInfo nutrition;
+  final String? imageUrl;
   final List<String> appliedSubstitutions;
   final bool healthConnectSynced;
   final String? healthConnectRecordId;
@@ -677,6 +748,7 @@ class MealLogEntry {
       servings: servings,
       loggedAt: loggedAt,
       nutrition: nutrition,
+      imageUrl: imageUrl,
       appliedSubstitutions: appliedSubstitutions,
       healthConnectSynced: healthConnectSynced ?? this.healthConnectSynced,
       healthConnectRecordId:
@@ -692,6 +764,7 @@ class MealLogEntry {
         'servings': servings,
         'loggedAt': loggedAt.toIso8601String(),
         'nutrition': nutrition.toJson(),
+        'imageUrl': imageUrl,
         'appliedSubstitutions': appliedSubstitutions,
         'healthConnectSynced': healthConnectSynced,
         'healthConnectRecordId': healthConnectRecordId,
@@ -707,6 +780,7 @@ class MealLogEntry {
       loggedAt: DateTime.parse(json['loggedAt'] as String),
       nutrition:
           NutritionInfo.fromJson(json['nutrition'] as Map<String, dynamic>),
+      imageUrl: json['imageUrl'] as String?,
       appliedSubstitutions: ((json['appliedSubstitutions'] as List?) ?? [])
           .map((e) => e.toString())
           .toList(),

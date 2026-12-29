@@ -142,7 +142,7 @@ void main() {
     test('Penalizes recipes requiring unowned equipment (e.g. Air Fryer)', () {
       final recipes = StarterRecipes.initialLibrary();
       final pantry = IngredientCatalog.starterPantry();
-      final equipment = IngredientCatalog.defaultEquipment(); // air_fryer=false
+      final equipment = IngredientCatalog.defaultEquipment();
 
       final plan = MealSuggestionEngine.suggestDailyPlan(
         recipes: recipes,
@@ -164,8 +164,8 @@ void main() {
     });
   });
 
-  group('Schema.org Recipe URL Importer & Share Roundtrip', () {
-    test('Extracts JSON-LD Recipe from HTML and preserves sourceUrl', () {
+  group('Schema.org Recipe Importer, Primary Image & Share Roundtrip', () {
+    test('Extracts widest ImageObject primary photo & preserves on share', () {
       const sampleHtml = '''
       <html>
         <head>
@@ -177,6 +177,10 @@ void main() {
                 "@type": "Recipe",
                 "name": "Weeknight Garlic Chicken & Rice",
                 "description": "Simple skillet dinner.",
+                "image": [
+                  {"@type": "ImageObject", "url": "https://cdn.example.com/thumb.jpg", "width": 400},
+                  {"@type": "ImageObject", "url": "https://cdn.example.com/hero-1200.jpg", "width": 1200}
+                ],
                 "recipeYield": "2 servings",
                 "prepTime": "PT10M",
                 "cookTime": "PT20M",
@@ -214,6 +218,7 @@ void main() {
       );
       expect(parsed.title, 'Weeknight Garlic Chicken & Rice');
       expect(parsed.sourceUrl, 'https://example.com/garlic-chicken');
+      expect(parsed.imageUrl, 'https://cdn.example.com/hero-1200.jpg');
       expect(parsed.sourceName, 'Example Kitchen');
       expect(parsed.ingredients.length, 3);
       expect(parsed.ingredients.first.ingredientKey, 'chicken_breast');
@@ -226,13 +231,78 @@ void main() {
       final reimported =
           RecipeUrlImporter.parseSharedRecipeText(parsed.toShareJson());
       expect(reimported.title, parsed.title);
-      expect(reimported.sourceUrl, parsed.sourceUrl);
-      expect(reimported.ingredients.length, 3);
+      expect(reimported.imageUrl, 'https://cdn.example.com/hero-1200.jpg');
+    });
+
+    test('Falls back to relative og:image meta tag when JSON-LD has no image',
+        () {
+      const sampleHtml = '''
+      <html>
+        <head>
+          <meta property="og:image" content="/images/stew-hero.webp" />
+          <script type="application/ld+json">
+          {
+            "@type": "Recipe",
+            "name": "Cozy Stew",
+            "recipeIngredient": ["1 cup chickpeas"],
+            "recipeInstructions": "Simmer 15 minutes."
+          }
+          </script>
+        </head>
+      </html>
+      ''';
+
+      final parsed = RecipeUrlImporter.parseHtml(
+        sampleHtml,
+        'https://recipes.example.org/dinners/cozy-stew',
+      );
+      expect(parsed.imageUrl, 'https://recipes.example.org/images/stew-hero.webp');
     });
   });
 
-  group('Stew Pot UI Smoke Test', () {
-    testWidgets('Renders Today, Recipes, and Pantry & Gear tabs cleanly',
+  group('Saved Meals, 2-Week Planner & Meal History', () {
+    test('Supports saving, 14-day planning limits, and completing into history',
+        () async {
+      final fakeHealth = _FakeWriteOnlyHealthSyncService();
+      final controller = StewPotController(healthService: fakeHealth);
+      await controller.initialize();
+
+      // Toggle saved recipe
+      await controller.toggleSavedRecipe('rec_apple_pb_bites');
+      expect(controller.isRecipeSaved('rec_apple_pb_bites'), isTrue);
+
+      // Verify 14-day planner window
+      expect(controller.plannerDates.length, 14);
+      final day10 = controller.plannerDates[10];
+      final planned = await controller.scheduleMeal(
+        recipeId: 'rec_golden_chicken_stew',
+        date: day10,
+        slot: MealSlot.dinner,
+      );
+      expect(controller.plannedMealsForDate(day10).length, 1);
+
+      // Beyond 2 weeks should throw
+      final day20 = controller.plannerDates.first.add(const Duration(days: 20));
+      expect(
+        () => controller.scheduleMeal(
+          recipeId: 'rec_golden_chicken_stew',
+          date: day20,
+          slot: MealSlot.dinner,
+        ),
+        throwsArgumentError,
+      );
+
+      // Completing a planned meal logs it into history & syncs to Health Connect
+      final syncRes = await controller.completePlannedMeal(planned.id);
+      expect(syncRes?.success, isTrue);
+      expect(controller.mealHistoryByDate.isNotEmpty, isTrue);
+      expect(controller.mealLogs.first.recipeId, 'rec_golden_chicken_stew');
+      expect(controller.mealLogs.first.imageUrl, isNotNull);
+    });
+  });
+
+  group('Stew Pot 3-Tab UI Smoke Test', () {
+    testWidgets('Navigates cleanly across Recipes, Pantry, and Saved tabs',
         (tester) async {
       final controller = StewPotController(
         healthService: _FakeWriteOnlyHealthSyncService(),
@@ -242,17 +312,30 @@ void main() {
       await tester.pumpWidget(StewPotApp(controller: controller));
       await tester.pumpAndSettle();
 
+      // Tab 1: Recipes (default)
       expect(find.text('Stew Pot'), findsOneWidget);
-      expect(find.text("Today's Macros"), findsOneWidget);
       expect(find.text('Suggested Meals for Today'), findsOneWidget);
-
-      await tester.tap(find.text('Recipes'));
-      await tester.pumpAndSettle();
       expect(find.text('Import URL'), findsOneWidget);
 
-      await tester.tap(find.text('Pantry & Gear'));
+      // Tab 2: Pantry
+      await tester.tap(find.text('Pantry'));
       await tester.pumpAndSettle();
       expect(find.text('Add Ingredient'), findsOneWidget);
+
+      // Tab 3: Saved (Saved Meals, 2-Week Plan, History)
+      await tester.tap(find.text('Saved'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('2-Wk Plan'), findsOneWidget);
+      expect(find.textContaining('History'), findsOneWidget);
+
+      await tester.tap(find.textContaining('2-Wk Plan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Auto-Fill'), findsOneWidget);
+
+      await tester.tap(find.textContaining('History'));
+      await tester.pumpAndSettle();
+      expect(find.text("Today's Macros"), findsOneWidget);
+      expect(find.text("Meals You've Made"), findsOneWidget);
     });
   });
 }

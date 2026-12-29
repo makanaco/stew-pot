@@ -85,6 +85,7 @@ class StarterRecipes {
           ),
           sourceName: 'EatingWell Pantry',
           sourceUrl: 'https://www.eatingwell.com/recipes/18045/breakfast-brunch/oatmeal/',
+          imageUrl: 'https://images.unsplash.com/photo-1517673400267-0251440c45dc?auto=format&fit=crop&w=900&q=80',
           tags: const ['High Protein', 'Quick', 'Vegetarian'],
         ),
         Recipe(
@@ -179,6 +180,7 @@ class StarterRecipes {
           ),
           sourceName: 'Serious Eats',
           sourceUrl: 'https://www.seriouseats.com/breakfast-recipes-5117805',
+          imageUrl: 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=900&q=80',
           tags: const ['Savory', 'High Fiber', 'Use Spinach Soon'],
         ),
         Recipe(
@@ -260,6 +262,7 @@ class StarterRecipes {
           ),
           sourceName: 'Minimalist Baker',
           sourceUrl: 'https://minimalistbaker.com/recipe-index/?fwp_special-diet=smoothies',
+          imageUrl: 'https://images.unsplash.com/photo-1553530666-ba11a7da3888?auto=format&fit=crop&w=900&q=80',
           tags: const ['No Cook', '5-Minute', 'Smart Swap Friendly'],
         ),
 
@@ -367,6 +370,7 @@ class StarterRecipes {
           ),
           sourceName: 'Budget Bytes',
           sourceUrl: 'https://www.budgetbytes.com/category/recipes/bowl-meals/',
+          imageUrl: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=900&q=80',
           tags: const ['Meal Prep', 'High Protein', 'Mediterranean'],
         ),
         Recipe(
@@ -451,6 +455,7 @@ class StarterRecipes {
           ),
           sourceName: 'Cookie and Kate',
           sourceUrl: 'https://cookieandkate.com/category/food-recipes/sandwiches/',
+          imageUrl: 'https://images.unsplash.com/photo-1541519227354-08fa5d50c44d?auto=format&fit=crop&w=900&q=80',
           tags: const ['Plant-Based', 'High Fiber', '10-Minute'],
         ),
         Recipe(
@@ -543,6 +548,7 @@ class StarterRecipes {
           ),
           sourceName: 'Skinnytaste',
           sourceUrl: 'https://www.skinnytaste.com/recipes/lunch/',
+          imageUrl: 'https://images.unsplash.com/photo-1626700051175-6818013e1d4f?auto=format&fit=crop&w=900&q=80',
           tags: const ['High Protein', 'Smart Swap Friendly'],
         ),
 
@@ -655,6 +661,7 @@ class StarterRecipes {
           ),
           sourceName: 'Stew Pot Kitchen',
           sourceUrl: 'https://www.seriouseats.com/stew-recipes-5117389',
+          imageUrl: 'https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=900&q=80',
           tags: const ['One-Pot', 'High Protein', 'Cozy Dinner'],
         ),
         Recipe(
@@ -753,6 +760,7 @@ class StarterRecipes {
           ),
           sourceName: 'NYT Cooking Inspired',
           sourceUrl: 'https://cooking.nytimes.com/topics/salmon',
+          imageUrl: 'https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&w=900&q=80',
           tags: const ['Sheet Pan', 'Omega-3', 'Smart Swap Friendly'],
         ),
         Recipe(
@@ -832,6 +840,7 @@ class StarterRecipes {
           ),
           sourceName: 'Skinnytaste Air Fryer',
           sourceUrl: 'https://www.skinnytaste.com/recipes/air-fryer/',
+          imageUrl: 'https://images.unsplash.com/photo-1598515214211-89d3c73ae83b?auto=format&fit=crop&w=900&q=80',
           tags: const ['Air Fryer', 'High Protein', 'Fast'],
         ),
 
@@ -899,6 +908,7 @@ class StarterRecipes {
           ),
           sourceName: 'EatingWell Snacks',
           sourceUrl: 'https://www.eatingwell.com/recipes/18040/snacks/',
+          imageUrl: 'https://images.unsplash.com/photo-1488477181946-6428a0291777?auto=format&fit=crop&w=900&q=80',
           tags: const ['No Cook', 'High Protein', 'Under 250 kcal'],
         ),
         Recipe(
@@ -959,6 +969,7 @@ class StarterRecipes {
           ),
           sourceName: 'Stew Pot Kitchen',
           sourceUrl: 'https://www.eatright.org/food/planning/snack-ideas',
+          imageUrl: 'https://images.unsplash.com/photo-1568702846914-96b305d2aaeb?auto=format&fit=crop&w=900&q=80',
           tags: const ['No Cook', '3-Minute', 'Fiber'],
         ),
         Recipe(
@@ -1031,6 +1042,7 @@ class StarterRecipes {
           ),
           sourceName: 'Love and Lemons',
           sourceUrl: 'https://www.loveandlemons.com/roasted-chickpeas/',
+          imageUrl: 'https://images.unsplash.com/photo-1515543904379-3d757afe72e4?auto=format&fit=crop&w=900&q=80',
           tags: const ['Crunchy', 'Plant-Based', 'High Fiber'],
         ),
       ];

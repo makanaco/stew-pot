@@ -10,6 +10,8 @@ class StorageSnapshot {
     this.pantry,
     this.equipment,
     this.mealLogs,
+    this.savedRecipeIds,
+    this.plannedMeals,
     this.targets,
     this.autoSyncHealthConnect = true,
   });
@@ -18,6 +20,8 @@ class StorageSnapshot {
   final List<PantryItem>? pantry;
   final List<EquipmentItem>? equipment;
   final List<MealLogEntry>? mealLogs;
+  final List<String>? savedRecipeIds;
+  final List<PlannedMeal>? plannedMeals;
   final DailyMacroTargets? targets;
   final bool autoSyncHealthConnect;
 }
@@ -28,6 +32,8 @@ class StorageService {
   static const _pantryKey = 'stew_pot_pantry_v1';
   static const _equipmentKey = 'stew_pot_equipment_v1';
   static const _mealLogsKey = 'stew_pot_meal_logs_v1';
+  static const _savedIdsKey = 'stew_pot_saved_ids_v1';
+  static const _plannedMealsKey = 'stew_pot_planned_meals_v1';
   static const _targetsKey = 'stew_pot_targets_v1';
   static const _autoSyncKey = 'stew_pot_hc_auto_sync_v1';
 
@@ -40,6 +46,11 @@ class StorageService {
           _decodeList(prefs.getString(_equipmentKey), EquipmentItem.fromJson),
       mealLogs:
           _decodeList(prefs.getString(_mealLogsKey), MealLogEntry.fromJson),
+      savedRecipeIds: prefs.getStringList(_savedIdsKey),
+      plannedMeals: _decodeList(
+        prefs.getString(_plannedMealsKey),
+        PlannedMeal.fromJson,
+      ),
       targets: _decodeObject(
         prefs.getString(_targetsKey),
         DailyMacroTargets.fromJson,
@@ -77,6 +88,19 @@ class StorageService {
     await prefs.setString(
       _mealLogsKey,
       jsonEncode(logs.map((l) => l.toJson()).toList()),
+    );
+  }
+
+  Future<void> saveSavedRecipeIds(List<String> ids) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_savedIdsKey, ids);
+  }
+
+  Future<void> savePlannedMeals(List<PlannedMeal> plans) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _plannedMealsKey,
+      jsonEncode(plans.map((p) => p.toJson()).toList()),
     );
   }
 

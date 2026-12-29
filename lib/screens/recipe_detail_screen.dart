@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -8,6 +9,8 @@ import '../models/models.dart';
 import '../state/stew_pot_controller.dart';
 import '../theme/stew_pot_theme.dart';
 import '../widgets/ingredient_picture.dart';
+import '../widgets/plan_meal_sheet.dart';
+import '../widgets/recipe_hero_image.dart';
 import 'cooking_mode_screen.dart';
 
 class RecipeDetailScreen extends StatefulWidget {
@@ -260,31 +263,73 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
         if (!p.isExpired() && p.quantity > 0) p.ingredientKey,
     };
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Recipe Details'),
-        actions: [
-          IconButton(
-            tooltip: 'Share Recipe',
-            onPressed: _shareRecipe,
-            icon: const Icon(Icons.share_outlined),
+    return AnimatedBuilder(
+      animation: ctrl,
+      builder: (context, _) {
+        final isSaved = ctrl.isRecipeSaved(recipe.id);
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Recipe Details'),
+            actions: [
+              IconButton(
+                tooltip: isSaved ? 'Remove from Saved' : 'Save Recipe',
+                onPressed: () => ctrl.toggleSavedRecipe(recipe.id),
+                icon: Icon(
+                  isSaved
+                      ? Icons.bookmark_rounded
+                      : Icons.bookmark_border_rounded,
+                  color: isSaved ? StewPotColors.terracotta : null,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Plan Meal (Next 2 Weeks)',
+                onPressed: () async {
+                  final planned = await PlanMealSheet.show(
+                    context,
+                    controller: ctrl,
+                    recipe: recipe,
+                    initialSlot: _selectedSlot,
+                  );
+                  if (planned != null && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'Planned ${recipe.title} for ${DateFormat.MMMd().format(planned.date)} (${planned.slot.label}).',
+                        ),
+                      ),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.calendar_today_outlined),
+              ),
+              IconButton(
+                tooltip: 'Share Recipe',
+                onPressed: _shareRecipe,
+                icon: const Icon(Icons.share_outlined),
+              ),
+              if (recipe.sourceUrl != null && recipe.sourceUrl!.isNotEmpty)
+                IconButton(
+                  tooltip: 'Open Source Site',
+                  onPressed: _openSourceUrl,
+                  icon: const Icon(Icons.open_in_new_rounded),
+                ),
+            ],
           ),
-          if (recipe.sourceUrl != null && recipe.sourceUrl!.isNotEmpty)
-            IconButton(
-              tooltip: 'Open Source Site',
-              onPressed: _openSourceUrl,
-              icon: const Icon(Icons.open_in_new_rounded),
-            ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 110),
-        children: [
-          Text(
-            recipe.title,
-            style: const TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.w800,
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 110),
+            children: [
+              RecipeHeroImage(
+                imageUrl: recipe.imageUrl,
+                width: double.infinity,
+                height: 205,
+                borderRadius: 18,
+              ),
+              const SizedBox(height: 14),
+              Text(
+                recipe.title,
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
               letterSpacing: -0.4,
             ),
           ),
@@ -596,6 +641,8 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
           ),
         ),
       ),
+        );
+      },
     );
   }
 

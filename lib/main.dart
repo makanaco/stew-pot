@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'screens/pantry_screen.dart';
 import 'screens/recipes_screen.dart';
+import 'screens/saved_screen.dart';
 import 'screens/settings_sheet.dart';
-import 'screens/today_screen.dart';
 import 'services/health_connect_service.dart';
 import 'state/stew_pot_controller.dart';
 import 'theme/stew_pot_theme.dart';
@@ -69,11 +69,6 @@ class _StewPotShellState extends State<StewPotShell> {
 
   static const _destinations = [
     NavigationDestination(
-      icon: Icon(Icons.today_outlined),
-      selectedIcon: Icon(Icons.today_rounded),
-      label: 'Today',
-    ),
-    NavigationDestination(
       icon: Icon(Icons.menu_book_outlined),
       selectedIcon: Icon(Icons.menu_book_rounded),
       label: 'Recipes',
@@ -81,7 +76,12 @@ class _StewPotShellState extends State<StewPotShell> {
     NavigationDestination(
       icon: Icon(Icons.kitchen_outlined),
       selectedIcon: Icon(Icons.kitchen_rounded),
-      label: 'Pantry & Gear',
+      label: 'Pantry',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.bookmark_outline_rounded),
+      selectedIcon: Icon(Icons.bookmark_rounded),
+      label: 'Saved',
     ),
   ];
 
@@ -105,9 +105,9 @@ class _StewPotShellState extends State<StewPotShell> {
                 ctrl.hasHealthWritePermission;
 
         final page = switch (_selectedIndex) {
-          0 => TodayScreen(controller: ctrl),
-          1 => RecipesScreen(controller: ctrl),
-          _ => PantryScreen(controller: ctrl),
+          0 => RecipesScreen(controller: ctrl),
+          1 => PantryScreen(controller: ctrl),
+          _ => SavedScreen(controller: ctrl),
         };
 
         final appBar = AppBar(
@@ -169,11 +169,6 @@ class _StewPotShellState extends State<StewPotShell> {
                   indicatorColor: StewPotColors.terracottaSoft,
                   destinations: const [
                     NavigationRailDestination(
-                      icon: Icon(Icons.today_outlined),
-                      selectedIcon: Icon(Icons.today_rounded),
-                      label: Text('Today'),
-                    ),
-                    NavigationRailDestination(
                       icon: Icon(Icons.menu_book_outlined),
                       selectedIcon: Icon(Icons.menu_book_rounded),
                       label: Text('Recipes'),
@@ -181,7 +176,12 @@ class _StewPotShellState extends State<StewPotShell> {
                     NavigationRailDestination(
                       icon: Icon(Icons.kitchen_outlined),
                       selectedIcon: Icon(Icons.kitchen_rounded),
-                      label: Text('Pantry & Gear'),
+                      label: Text('Pantry'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.bookmark_outline_rounded),
+                      selectedIcon: Icon(Icons.bookmark_rounded),
+                      label: Text('Saved'),
                     ),
                   ],
                 ),
@@ -189,7 +189,7 @@ class _StewPotShellState extends State<StewPotShell> {
                 Expanded(
                   child: Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 880),
+                      constraints: const BoxConstraints(maxWidth: 900),
                       child: page,
                     ),
                   ),

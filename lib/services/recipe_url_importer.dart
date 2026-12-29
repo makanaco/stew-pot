@@ -111,6 +111,7 @@ class RecipeUrlImporter {
       steps.map((s) => s.instruction).join(' '),
     );
     final sourceName = _extractSourceName(recipeJson, uri);
+    final imageUrl = _extractPrimaryImageUrl(recipeJson, html, uri);
     final tags = _extractTags(recipeJson);
 
     return Recipe(
@@ -138,6 +139,7 @@ class RecipeUrlImporter {
       nutritionPerServing: nutrition,
       sourceName: sourceName,
       sourceUrl: sourceUrl,
+      imageUrl: imageUrl,
       tags: tags,
       isUserCreated: false,
       createdAt: DateTime.now(),
@@ -178,6 +180,7 @@ class RecipeUrlImporter {
         nutritionPerServing: parsed.nutritionPerServing,
         sourceName: parsed.sourceName,
         sourceUrl: parsed.sourceUrl,
+        imageUrl: parsed.imageUrl,
         tags: parsed.tags,
         isUserCreated: parsed.isUserCreated,
         createdAt: DateTime.now(),
@@ -514,6 +517,91 @@ class RecipeUrlImporter {
       return uri.host.replaceFirst('www.', '');
     }
     return 'Web Recipe';
+  }
+
+  static String? _extractPrimaryImageUrl(
+    Map<String, dynamic> json,
+    String html,
+    Uri? baseUri,
+  ) {
+    final fromJsonLd =
+        _extractImageFromNode(json['image']) ??
+            _extractImageFromNode(json['thumbnailUrl']);
+    if (fromJsonLd != null) {
+      final resolved = _resolveHttpUrl(fromJsonLd, baseUri);
+      if (resolved != null) return resolved;
+    }
+
+    // Fallback to OpenGraph or Twitter card meta tags in HTML <head>.
+    final metaPatterns = [
+      RegExp(
+        r'''<meta[^>]+(?:property|name)=["'](?:og:image|og:image:secure_url|twitter:image)["'][^>]+content=["']([^"']+)["']''',
+        caseSensitive: false,
+      ),
+      RegExp(
+        r'''<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|og:image:secure_url|twitter:image)["']''',
+        caseSensitive: false,
+      ),
+    ];
+
+    for (final pattern in metaPatterns) {
+      final match = pattern.firstMatch(html);
+      final candidate = match?.group(1)?.trim();
+      if (candidate != null && candidate.isNotEmpty) {
+        final resolved = _resolveHttpUrl(candidate, baseUri);
+        if (resolved != null) return resolved;
+      }
+    }
+    return null;
+  }
+
+  static String? _extractImageFromNode(dynamic node) {
+    if (node is String) {
+      final trimmed = node.trim();
+      return trimmed.isNotEmpty ? trimmed : null;
+    }
+    if (node is Map<String, dynamic>) {
+      final url = node['url'] ?? node['contentUrl'] ?? node['@id'];
+      if (url is String && url.trim().isNotEmpty) return url.trim();
+    }
+    if (node is List && node.isNotEmpty) {
+      // Prefer the widest ImageObject if width metadata is present, else first valid URL.
+      String? bestUrl;
+      int bestWidth = -1;
+      for (final item in node) {
+        if (item is Map<String, dynamic>) {
+          final candidate = _extractImageFromNode(item);
+          if (candidate == null) continue;
+          final width = (item['width'] is num)
+              ? (item['width'] as num).toInt()
+              : int.tryParse(item['width']?.toString() ?? '') ?? 0;
+          if (bestUrl == null || width > bestWidth) {
+            bestUrl = candidate;
+            bestWidth = width;
+          }
+        } else {
+          final candidate = _extractImageFromNode(item);
+          if (candidate != null && bestUrl == null) {
+            bestUrl = candidate;
+          }
+        }
+      }
+      return bestUrl;
+    }
+    return null;
+  }
+
+  static String? _resolveHttpUrl(String raw, Uri? baseUri) {
+    final cleaned = raw.replaceAll('&amp;', '&').trim();
+    if (cleaned.isEmpty) return null;
+    final parsed = Uri.tryParse(cleaned);
+    if (parsed == null) return null;
+    final resolved =
+        parsed.hasScheme ? parsed : (baseUri?.resolveUri(parsed) ?? parsed);
+    if (resolved.scheme == 'http' || resolved.scheme == 'https') {
+      return resolved.toString();
+    }
+    return null;
   }
 
   static List<String> _extractTags(Map<String, dynamic> json) {

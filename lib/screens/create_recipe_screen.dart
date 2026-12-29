@@ -20,6 +20,7 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
   final _titleCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
   final _sourceUrlCtrl = TextEditingController();
+  final _imageUrlCtrl = TextEditingController();
   final _servingsCtrl = TextEditingController(text: '2');
   final _prepCtrl = TextEditingController(text: '10');
   final _cookCtrl = TextEditingController(text: '15');
@@ -44,6 +45,7 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
     _titleCtrl.dispose();
     _descCtrl.dispose();
     _sourceUrlCtrl.dispose();
+    _imageUrlCtrl.dispose();
     _servingsCtrl.dispose();
     _prepCtrl.dispose();
     _cookCtrl.dispose();
@@ -256,12 +258,15 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
       sourceUrl: _sourceUrlCtrl.text.trim().isEmpty
           ? null
           : _sourceUrlCtrl.text.trim(),
+      imageUrl: _imageUrlCtrl.text.trim().isEmpty
+          ? null
+          : _imageUrlCtrl.text.trim(),
       tags: const ['Custom'],
       isUserCreated: true,
       createdAt: DateTime.now(),
     );
 
-    await widget.controller.addRecipe(recipe);
+    await widget.controller.addRecipe(recipe, saveToFavorites: true);
     if (mounted) {
       Navigator.of(context).pop(recipe);
     }
@@ -310,6 +315,14 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
               decoration: const InputDecoration(
                 labelText: 'Optional Source URL',
                 hintText: 'https://...',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _imageUrlCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Optional Primary Image URL',
+                hintText: 'https://.../photo.jpg',
               ),
             ),
             const SizedBox(height: 16),

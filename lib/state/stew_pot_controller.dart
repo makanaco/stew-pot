@@ -15,6 +15,8 @@ class StewPotController extends ChangeNotifier {
   })  : _storage = storage ?? StorageService(),
         _healthService = healthService ?? AndroidHealthConnectService();
 
+  static const int maxPlannerDays = 14;
+
   final StorageService _storage;
   final HealthSyncService _healthService;
 
@@ -32,6 +34,12 @@ class StewPotController extends ChangeNotifier {
 
   List<MealLogEntry> _mealLogs = [];
   List<MealLogEntry> get mealLogs => List.unmodifiable(_mealLogs);
+
+  List<String> _savedRecipeIds = [];
+  List<String> get savedRecipeIds => List.unmodifiable(_savedRecipeIds);
+
+  List<PlannedMeal> _plannedMeals = [];
+  List<PlannedMeal> get plannedMeals => List.unmodifiable(_plannedMeals);
 
   DailyMacroTargets _targets = const DailyMacroTargets();
   DailyMacroTargets get targets => _targets;
@@ -52,6 +60,13 @@ class StewPotController extends ChangeNotifier {
     _pantry = snapshot.pantry ?? IngredientCatalog.starterPantry();
     _equipment = snapshot.equipment ?? IngredientCatalog.defaultEquipment();
     _mealLogs = snapshot.mealLogs ?? [];
+    _savedRecipeIds = snapshot.savedRecipeIds ??
+        const [
+          'rec_golden_chicken_stew',
+          'rec_berry_protein_oats',
+          'rec_med_chickpea_bowl',
+        ];
+    _plannedMeals = snapshot.plannedMeals ?? [];
     _targets = snapshot.targets ?? const DailyMacroTargets();
     _autoSyncHealthConnect = snapshot.autoSyncHealthConnect;
 
@@ -89,7 +104,187 @@ class StewPotController extends ChangeNotifier {
     await _storage.saveAutoSync(value);
   }
 
-  // --- Daily Nutrition & Suggestions ---
+  // --- Saved Meals ---
+
+  bool isRecipeSaved(String recipeId) => _savedRecipeIds.contains(recipeId);
+
+  List<Recipe> get savedRecipes {
+    final byId = {for (final r in _recipes) r.id: r};
+    return [
+      for (final id in _savedRecipeIds)
+        if (byId.containsKey(id)) byId[id]!,
+    ];
+  }
+
+  Recipe? findRecipeById(String id) {
+    for (final r in _recipes) {
+      if (r.id == id) return r;
+    }
+    return null;
+  }
+
+  Future<void> toggleSavedRecipe(String recipeId) async {
+    if (_savedRecipeIds.contains(recipeId)) {
+      _savedRecipeIds = _savedRecipeIds.where((id) => id != recipeId).toList();
+    } else {
+      _savedRecipeIds = [recipeId, ..._savedRecipeIds];
+    }
+    notifyListeners();
+    await _storage.saveSavedRecipeIds(_savedRecipeIds);
+  }
+
+  // --- 2-Week Meal Planner ---
+
+  DateTime get _todayDate {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  /// Returns 14 consecutive calendar dates starting today (up to 2 weeks ahead).
+  List<DateTime> get plannerDates => List<DateTime>.generate(
+        maxPlannerDays,
+        (i) => _todayDate.add(Duration(days: i)),
+      );
+
+  DateTime get maxPlannerDate =>
+      _todayDate.add(const Duration(days: maxPlannerDays - 1));
+
+  List<PlannedMeal> plannedMealsForDate(DateTime date) {
+    final target = DateTime(date.year, date.month, date.day);
+    final matches = _plannedMeals.where((p) {
+      final d = p.normalizedDate;
+      return d.year == target.year &&
+          d.month == target.month &&
+          d.day == target.day;
+    }).toList();
+    matches.sort((a, b) => a.slot.index.compareTo(b.slot.index));
+    return matches;
+  }
+
+  NutritionInfo plannedMacrosForDate(DateTime date) {
+    var total = NutritionInfo.zero;
+    for (final planned in plannedMealsForDate(date)) {
+      final recipe = findRecipeById(planned.recipeId);
+      if (recipe != null) {
+        total = total + recipe.nutritionPerServing.scale(planned.servings);
+      }
+    }
+    return total;
+  }
+
+  Future<PlannedMeal> scheduleMeal({
+    required String recipeId,
+    required DateTime date,
+    required MealSlot slot,
+    double servings = 1.0,
+    String notes = '',
+  }) async {
+    final normalized = DateTime(date.year, date.month, date.day);
+    if (normalized.isBefore(_todayDate) || normalized.isAfter(maxPlannerDate)) {
+      throw ArgumentError(
+        'Meals can only be planned between today and 2 weeks ahead.',
+      );
+    }
+
+    final planned = PlannedMeal(
+      id: 'plan_${DateTime.now().microsecondsSinceEpoch}',
+      recipeId: recipeId,
+      date: normalized,
+      slot: slot,
+      servings: servings,
+      notes: notes,
+    );
+
+    _plannedMeals = [..._plannedMeals, planned];
+    notifyListeners();
+    await _storage.savePlannedMeals(_plannedMeals);
+    return planned;
+  }
+
+  Future<void> removePlannedMeal(String plannedMealId) async {
+    _plannedMeals = _plannedMeals.where((p) => p.id != plannedMealId).toList();
+    notifyListeners();
+    await _storage.savePlannedMeals(_plannedMeals);
+  }
+
+  Future<void> reschedulePlannedMeal({
+    required String plannedMealId,
+    required DateTime newDate,
+    MealSlot? newSlot,
+  }) async {
+    final normalized = DateTime(newDate.year, newDate.month, newDate.day);
+    if (normalized.isBefore(_todayDate) || normalized.isAfter(maxPlannerDate)) {
+      throw ArgumentError(
+        'Meals can only be planned between today and 2 weeks ahead.',
+      );
+    }
+    _plannedMeals = _plannedMeals.map((p) {
+      if (p.id != plannedMealId) return p;
+      return p.copyWith(date: normalized, slot: newSlot ?? p.slot);
+    }).toList();
+    notifyListeners();
+    await _storage.savePlannedMeals(_plannedMeals);
+  }
+
+  /// Marks a planned meal as made, records it in Meal History with the current timestamp,
+  /// and sends its nutrition to Health Connect (write-only) if enabled.
+  Future<HealthConnectWriteResult?> completePlannedMeal(
+    String plannedMealId,
+  ) async {
+    final idx = _plannedMeals.indexWhere((p) => p.id == plannedMealId);
+    if (idx == -1) return null;
+    final planned = _plannedMeals[idx];
+    final recipe = findRecipeById(planned.recipeId);
+    if (recipe == null) return null;
+
+    final updated = List<PlannedMeal>.from(_plannedMeals);
+    updated[idx] = planned.copyWith(isCompleted: true);
+    _plannedMeals = updated;
+    await _storage.savePlannedMeals(_plannedMeals);
+
+    return logMeal(
+      recipe: recipe,
+      slot: planned.slot,
+      servings: planned.servings,
+    );
+  }
+
+  /// Automatically fills empty meal slots for [date] using top pantry-matched suggestions.
+  Future<void> autoFillDayPlan(DateTime date) async {
+    final normalized = DateTime(date.year, date.month, date.day);
+    if (normalized.isBefore(_todayDate) || normalized.isAfter(maxPlannerDate)) {
+      return;
+    }
+
+    final existingSlots =
+        plannedMealsForDate(normalized).map((p) => p.slot).toSet();
+    final suggestions = dailySuggestions;
+    final additions = <PlannedMeal>[];
+
+    for (final slot in MealSlot.values) {
+      if (existingSlots.contains(slot)) continue;
+      final candidates = suggestions[slot];
+      if (candidates != null && candidates.isNotEmpty) {
+        additions.add(
+          PlannedMeal(
+            id: 'plan_${DateTime.now().microsecondsSinceEpoch}_${slot.name}',
+            recipeId: candidates.first.recipe.id,
+            date: normalized,
+            slot: slot,
+            servings: 1.0,
+          ),
+        );
+      }
+    }
+
+    if (additions.isNotEmpty) {
+      _plannedMeals = [..._plannedMeals, ...additions];
+      notifyListeners();
+      await _storage.savePlannedMeals(_plannedMeals);
+    }
+  }
+
+  // --- Daily Nutrition, History & Suggestions ---
 
   List<MealLogEntry> get todayMealLogs {
     final now = DateTime.now();
@@ -99,6 +294,22 @@ class StewPotController extends ChangeNotifier {
           entry.loggedAt.day == now.day;
     }).toList()
       ..sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
+  }
+
+  /// Full meal history sorted newest-first, grouped by calendar date.
+  Map<DateTime, List<MealLogEntry>> get mealHistoryByDate {
+    final sorted = List<MealLogEntry>.from(_mealLogs)
+      ..sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
+    final grouped = <DateTime, List<MealLogEntry>>{};
+    for (final entry in sorted) {
+      final day = DateTime(
+        entry.loggedAt.year,
+        entry.loggedAt.month,
+        entry.loggedAt.day,
+      );
+      grouped.putIfAbsent(day, () => []).add(entry);
+    }
+    return grouped;
   }
 
   NutritionInfo get consumedToday {
@@ -121,7 +332,10 @@ class StewPotController extends ChangeNotifier {
   MealSuggestion evaluateRecipe(Recipe recipe, [MealSlot? slot]) {
     return MealSuggestionEngine.evaluateRecipe(
       recipe: recipe,
-      slot: slot ?? (recipe.mealSlots.isNotEmpty ? recipe.mealSlots.first : MealSlot.lunch),
+      slot: slot ??
+          (recipe.mealSlots.isNotEmpty
+              ? recipe.mealSlots.first
+              : MealSlot.lunch),
       pantry: _pantry,
       equipment: _equipment,
       consumedToday: consumedToday,
@@ -140,6 +354,7 @@ class StewPotController extends ChangeNotifier {
     double servings = 1.0,
     Map<String, SubstitutionOption> appliedSubstitutions = const {},
     bool syncToHealthConnect = true,
+    DateTime? loggedAt,
   }) async {
     var nutrition = recipe.nutritionPerServing;
     final subLabels = <String>[];
@@ -156,13 +371,14 @@ class StewPotController extends ChangeNotifier {
     final scaledNutrition = nutrition.scale(servings);
 
     var logEntry = MealLogEntry(
-      id: 'meal_${DateTime.now().millisecondsSinceEpoch}',
+      id: 'meal_${DateTime.now().microsecondsSinceEpoch}',
       recipeId: recipe.id,
       recipeTitle: recipe.title,
       slot: slot,
       servings: servings,
-      loggedAt: DateTime.now(),
+      loggedAt: loggedAt ?? DateTime.now(),
       nutrition: scaledNutrition,
+      imageUrl: recipe.imageUrl,
       appliedSubstitutions: subLabels,
     );
 
@@ -236,27 +452,37 @@ class StewPotController extends ChangeNotifier {
 
   // --- Recipe Library ---
 
-  Future<void> addRecipe(Recipe recipe) async {
+  Future<void> addRecipe(Recipe recipe, {bool saveToFavorites = false}) async {
     _recipes = [recipe, ..._recipes];
+    if (saveToFavorites && !_savedRecipeIds.contains(recipe.id)) {
+      _savedRecipeIds = [recipe.id, ..._savedRecipeIds];
+      await _storage.saveSavedRecipeIds(_savedRecipeIds);
+    }
     notifyListeners();
     await _storage.saveRecipes(_recipes);
   }
 
   Future<void> deleteRecipe(String id) async {
     _recipes = _recipes.where((r) => r.id != id).toList();
+    _savedRecipeIds = _savedRecipeIds.where((sid) => sid != id).toList();
+    _plannedMeals = _plannedMeals.where((p) => p.recipeId != id).toList();
     notifyListeners();
-    await _storage.saveRecipes(_recipes);
+    await Future.wait([
+      _storage.saveRecipes(_recipes),
+      _storage.saveSavedRecipeIds(_savedRecipeIds),
+      _storage.savePlannedMeals(_plannedMeals),
+    ]);
   }
 
   Future<Recipe> importRecipeFromUrl(String url) async {
     final recipe = await RecipeUrlImporter.importFromUrl(url);
-    await addRecipe(recipe);
+    await addRecipe(recipe, saveToFavorites: true);
     return recipe;
   }
 
   Future<Recipe> importSharedRecipeText(String rawText) async {
     final recipe = RecipeUrlImporter.parseSharedRecipeText(rawText);
-    await addRecipe(recipe);
+    await addRecipe(recipe, saveToFavorites: true);
     return recipe;
   }
 
