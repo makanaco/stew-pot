@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 import 'package:xml/xml.dart';
 
+import '../data/ingredient_catalog.dart';
 import '../models/models.dart';
 import 'recipe_repository.dart';
 import 'recipe_url_importer.dart';
@@ -9,14 +13,18 @@ class FeedSyncReport {
   const FeedSyncReport({
     required this.feedsChecked,
     required this.recipesAdded,
+    required this.totalRecipesNow,
     required this.addedTitles,
     required this.errors,
+    this.wasCancelled = false,
   });
 
   final int feedsChecked;
   final int recipesAdded;
+  final int totalRecipesNow;
   final List<String> addedTitles;
   final Map<String, String> errors;
+  final bool wasCancelled;
 }
 
 class FeedSyncProgress {
@@ -25,86 +33,236 @@ class FeedSyncProgress {
     required this.completedFeeds,
     required this.totalFeeds,
     required this.recipesAddedSoFar,
+    required this.totalRecipesNow,
+    required this.targetRecipes,
   });
 
   final String feedName;
   final int completedFeeds;
   final int totalFeeds;
   final int recipesAddedSoFar;
+  final int totalRecipesNow;
+  final int targetRecipes;
 }
 
-/// Dynamically discovers and imports newly published online recipes from
-/// RSS 2.0 and Atom publisher feeds using Schema.org JSON-LD extraction.
+/// Multi-source dynamic recipe sync engine subscribed by default to 85 active,
+/// legitimate RSS/Atom feeds, XML recipe sitemaps (including BBC Good Food,
+/// NYT Cooking, Serious Eats, Simply Recipes, Allrecipes), and TheMealDB.
+///
+/// Uses a concurrent worker pool, O(log N) SQLite URL deduplication, batched
+/// commits, WordPress RSS pagination, and graceful cancellation so users can
+/// grow from the tight 200-recipe bundled app to 10,000+ recipes smoothly.
 class RecipeFeedSyncService {
+  static const int defaultFirstSyncTarget = 10000;
+
+  static const Map<String, String> _requestHeaders = {
+    'User-Agent':
+        'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
+    'Accept':
+        'application/rss+xml, application/atom+xml, application/xml, text/xml, application/json, text/html',
+  };
+
+  /// 85 legitimate, active recipe RSS feeds & public recipe databases enabled by default.
   static const List<RecipeFeed> defaultFeeds = [
+    // --- Major Publications & Open Recipe Databases (11) ---
     RecipeFeed(
-      id: 'feed_budget_bytes',
-      name: 'Budget Bytes',
-      feedUrl: 'https://www.budgetbytes.com/feed/',
-      siteUrl: 'https://www.budgetbytes.com',
+      id: 'db_themealdb',
+      name: 'TheMealDB Open Database',
+      feedUrl: 'https://www.themealdb.com/api/json/v1/1/search.php?f=a',
+      siteUrl: 'https://www.themealdb.com',
+      sourceType: 'themealdb',
+      category: 'Databases & Major',
       enabled: true,
       isBuiltIn: true,
     ),
     RecipeFeed(
-      id: 'feed_cookie_and_kate',
-      name: 'Cookie and Kate',
-      feedUrl: 'https://cookieandkate.com/feed/',
-      siteUrl: 'https://cookieandkate.com',
+      id: 'feed_nyt_food',
+      name: 'NYT Food & Dining',
+      feedUrl: 'https://rss.nytimes.com/services/xml/rss/nyt/DiningandWine.xml',
+      siteUrl: 'https://cooking.nytimes.com',
+      sourceType: 'rss',
+      category: 'Databases & Major',
       enabled: true,
       isBuiltIn: true,
     ),
     RecipeFeed(
-      id: 'feed_minimalist_baker',
-      name: 'Minimalist Baker',
-      feedUrl: 'https://minimalistbaker.com/feed/',
-      siteUrl: 'https://minimalistbaker.com',
+      id: 'sitemap_nyt_cooking',
+      name: 'NYT Cooking Recipes',
+      feedUrl: 'https://cooking.nytimes.com/sitemap.xml',
+      siteUrl: 'https://cooking.nytimes.com',
+      sourceType: 'sitemap',
+      category: 'Databases & Major',
       enabled: true,
       isBuiltIn: true,
     ),
     RecipeFeed(
-      id: 'feed_love_and_lemons',
-      name: 'Love and Lemons',
-      feedUrl: 'https://www.loveandlemons.com/feed/',
-      siteUrl: 'https://www.loveandlemons.com',
+      id: 'sitemap_bbc_good_food',
+      name: 'BBC Good Food Catalogue',
+      feedUrl: 'https://www.bbcgoodfood.com/sitemap.xml',
+      siteUrl: 'https://www.bbcgoodfood.com/recipes',
+      sourceType: 'sitemap',
+      category: 'Databases & Major',
       enabled: true,
       isBuiltIn: true,
     ),
     RecipeFeed(
-      id: 'feed_skinnytaste',
-      name: 'Skinnytaste',
-      feedUrl: 'https://www.skinnytaste.com/feed/',
-      siteUrl: 'https://www.skinnytaste.com',
+      id: 'sitemap_serious_eats',
+      name: 'Serious Eats Recipes',
+      feedUrl: 'https://www.seriouseats.com/sitemap.xml',
+      siteUrl: 'https://www.seriouseats.com',
+      sourceType: 'sitemap',
+      category: 'Databases & Major',
       enabled: true,
       isBuiltIn: true,
     ),
     RecipeFeed(
-      id: 'feed_pinch_of_yum',
-      name: 'Pinch of Yum',
-      feedUrl: 'https://pinchofyum.com/feed/',
-      siteUrl: 'https://pinchofyum.com',
-      enabled: false,
+      id: 'sitemap_simply_recipes',
+      name: 'Simply Recipes',
+      feedUrl: 'https://www.simplyrecipes.com/sitemap.xml',
+      siteUrl: 'https://www.simplyrecipes.com',
+      sourceType: 'sitemap',
+      category: 'Databases & Major',
+      enabled: true,
       isBuiltIn: true,
     ),
     RecipeFeed(
-      id: 'feed_downshiftology',
-      name: 'Downshiftology',
-      feedUrl: 'https://downshiftology.com/feed/',
-      siteUrl: 'https://downshiftology.com',
-      enabled: false,
+      id: 'sitemap_allrecipes',
+      name: 'Allrecipes Database',
+      feedUrl: 'https://www.allrecipes.com/sitemap.xml',
+      siteUrl: 'https://www.allrecipes.com',
+      sourceType: 'sitemap',
+      category: 'Databases & Major',
+      enabled: true,
       isBuiltIn: true,
     ),
     RecipeFeed(
-      id: 'feed_once_upon_a_chef',
-      name: 'Once Upon a Chef',
-      feedUrl: 'https://www.onceuponachef.com/feed',
-      siteUrl: 'https://www.onceuponachef.com',
-      enabled: false,
+      id: 'sitemap_eatingwell',
+      name: 'EatingWell Recipes',
+      feedUrl: 'https://www.eatingwell.com/sitemap.xml',
+      siteUrl: 'https://www.eatingwell.com',
+      sourceType: 'sitemap',
+      category: 'Databases & Major',
+      enabled: true,
       isBuiltIn: true,
     ),
+    RecipeFeed(
+      id: 'feed_bon_appetit',
+      name: 'Bon Appétit Recipes',
+      feedUrl: 'https://www.bonappetit.com/feed/recipes-rss-feed/rss',
+      siteUrl: 'https://www.bonappetit.com/recipes',
+      sourceType: 'rss',
+      category: 'Databases & Major',
+      enabled: true,
+      isBuiltIn: true,
+    ),
+    RecipeFeed(
+      id: 'feed_epicurious',
+      name: 'Epicurious',
+      feedUrl: 'https://www.epicurious.com/feed/rss',
+      siteUrl: 'https://www.epicurious.com',
+      sourceType: 'rss',
+      category: 'Databases & Major',
+      enabled: true,
+      isBuiltIn: true,
+    ),
+    RecipeFeed(
+      id: 'feed_food52',
+      name: 'Food52 Recipes',
+      feedUrl: 'https://food52.com/recipes.rss',
+      siteUrl: 'https://food52.com/recipes',
+      sourceType: 'rss',
+      category: 'Databases & Major',
+      enabled: true,
+      isBuiltIn: true,
+    ),
+
+    // --- Everyday & Home Cooking (22) ---
+    RecipeFeed(id: 'feed_budget_bytes', name: 'Budget Bytes', feedUrl: 'https://www.budgetbytes.com/feed/', siteUrl: 'https://www.budgetbytes.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_recipetin_eats', name: 'RecipeTin Eats', feedUrl: 'https://www.recipetineats.com/feed/', siteUrl: 'https://www.recipetineats.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_smitten_kitchen', name: 'Smitten Kitchen', feedUrl: 'https://smittenkitchen.com/feed/', siteUrl: 'https://smittenkitchen.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_once_upon_a_chef', name: 'Once Upon a Chef', feedUrl: 'https://www.onceuponachef.com/feed/', siteUrl: 'https://www.onceuponachef.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_pinch_of_yum', name: 'Pinch of Yum', feedUrl: 'https://pinchofyum.com/feed/', siteUrl: 'https://pinchofyum.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_natashas_kitchen', name: "Natasha's Kitchen", feedUrl: 'https://natashaskitchen.com/feed/', siteUrl: 'https://natashaskitchen.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_spend_with_pennies', name: 'Spend With Pennies', feedUrl: 'https://www.spendwithpennies.com/feed/', siteUrl: 'https://www.spendwithpennies.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_damn_delicious', name: 'Damn Delicious', feedUrl: 'https://damndelicious.net/feed/', siteUrl: 'https://damndelicious.net', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_gimme_some_oven', name: 'Gimme Some Oven', feedUrl: 'https://www.gimmesomeoven.com/feed/', siteUrl: 'https://www.gimmesomeoven.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_half_baked_harvest', name: 'Half Baked Harvest', feedUrl: 'https://www.halfbakedharvest.com/feed/', siteUrl: 'https://www.halfbakedharvest.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_the_recipe_critic', name: 'The Recipe Critic', feedUrl: 'https://therecipecritic.com/feed/', siteUrl: 'https://therecipecritic.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_tastes_better', name: 'Tastes Better From Scratch', feedUrl: 'https://tastesbetterfromscratch.com/feed/', siteUrl: 'https://tastesbetterfromscratch.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_cafe_delites', name: 'Cafe Delites', feedUrl: 'https://cafedelites.com/feed/', siteUrl: 'https://cafedelites.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_carlsbad_cravings', name: 'Carlsbad Cravings', feedUrl: 'https://carlsbadcravings.com/feed/', siteUrl: 'https://carlsbadcravings.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_closet_cooking', name: 'Closet Cooking', feedUrl: 'https://www.closetcooking.com/feed/', siteUrl: 'https://www.closetcooking.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_two_peas', name: 'Two Peas & Their Pod', feedUrl: 'https://www.twopeasandtheirpod.com/feed/', siteUrl: 'https://www.twopeasandtheirpod.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_inspired_taste', name: 'Inspired Taste', feedUrl: 'https://www.inspiredtaste.net/feed/', siteUrl: 'https://www.inspiredtaste.net', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_alexandra_cooks', name: "Alexandra's Kitchen", feedUrl: 'https://alexandracooks.com/feed/', siteUrl: 'https://alexandracooks.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_whats_gaby_cooking', name: "What's Gaby Cooking", feedUrl: 'https://whatsgabycooking.com/feed/', siteUrl: 'https://whatsgabycooking.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_foodie_crush', name: 'FoodieCrush', feedUrl: 'https://www.foodiecrush.com/feed/', siteUrl: 'https://www.foodiecrush.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_modern_proper', name: 'The Modern Proper', feedUrl: 'https://themodernproper.com/feed/', siteUrl: 'https://themodernproper.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_well_plated', name: 'Well Plated', feedUrl: 'https://www.wellplated.com/feed/', siteUrl: 'https://www.wellplated.com', category: 'Everyday', enabled: true, isBuiltIn: true),
+
+    // --- Healthy, Macro-Friendly & Meal Prep (15) ---
+    RecipeFeed(id: 'feed_skinnytaste', name: 'Skinnytaste', feedUrl: 'https://www.skinnytaste.com/feed/', siteUrl: 'https://www.skinnytaste.com', category: 'Healthy & Macro', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_downshiftology', name: 'Downshiftology', feedUrl: 'https://downshiftology.com/feed/', siteUrl: 'https://downshiftology.com', category: 'Healthy & Macro', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_ambitious_kitchen', name: 'Ambitious Kitchen', feedUrl: 'https://www.ambitiouskitchen.com/feed/', siteUrl: 'https://www.ambitiouskitchen.com', category: 'Healthy & Macro', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_eating_bird_food', name: 'Eating Bird Food', feedUrl: 'https://www.eatingbirdfood.com/feed/', siteUrl: 'https://www.eatingbirdfood.com', category: 'Healthy & Macro', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_fit_foodie_finds', name: 'Fit Foodie Finds', feedUrl: 'https://fitfoodiefinds.com/feed/', siteUrl: 'https://fitfoodiefinds.com', category: 'Healthy & Macro', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_healthy_fitness_meals', name: 'Healthy Fitness Meals', feedUrl: 'https://healthyfitnessmeals.com/feed/', siteUrl: 'https://healthyfitnessmeals.com', category: 'Healthy & Macro', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_clean_and_delicious', name: 'Clean & Delicious', feedUrl: 'https://cleananddelicious.com/feed/', siteUrl: 'https://cleananddelicious.com', category: 'Healthy & Macro', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_defined_dish', name: 'The Defined Dish', feedUrl: 'https://thedefineddish.com/feed/', siteUrl: 'https://thedefineddish.com', category: 'Healthy & Macro', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_lexis_clean_kitchen', name: "Lexi's Clean Kitchen", feedUrl: 'https://lexiscleankitchen.com/feed/', siteUrl: 'https://lexiscleankitchen.com', category: 'Healthy & Macro', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_nom_nom_paleo', name: 'Nom Nom Paleo', feedUrl: 'https://nomnompaleo.com/feed/', siteUrl: 'https://nomnompaleo.com', category: 'Healthy & Macro', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_paleomg', name: 'PaleOMG', feedUrl: 'https://paleomg.com/feed/', siteUrl: 'https://paleomg.com', category: 'Healthy & Macro', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_recipe_runner', name: 'Recipe Runner', feedUrl: 'https://reciperunner.com/feed/', siteUrl: 'https://reciperunner.com', category: 'Healthy & Macro', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_gimme_delicious', name: 'Gimme Delicious', feedUrl: 'https://gimmedelicious.com/feed/', siteUrl: 'https://gimmedelicious.com', category: 'Healthy & Macro', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_kalyns_kitchen', name: "Kalyn's Kitchen", feedUrl: 'https://kalynskitchen.com/feed/', siteUrl: 'https://kalynskitchen.com', category: 'Healthy & Macro', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_iowa_girl_eats', name: 'Iowa Girl Eats', feedUrl: 'https://iowagirleats.com/feed/', siteUrl: 'https://iowagirleats.com', category: 'Healthy & Macro', enabled: true, isBuiltIn: true),
+
+    // --- Plant-Based & Vegetarian (12) ---
+    RecipeFeed(id: 'feed_cookie_and_kate', name: 'Cookie and Kate', feedUrl: 'https://cookieandkate.com/feed/', siteUrl: 'https://cookieandkate.com', category: 'Plant-Based', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_minimalist_baker', name: 'Minimalist Baker', feedUrl: 'https://minimalistbaker.com/feed/', siteUrl: 'https://minimalistbaker.com', category: 'Plant-Based', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_love_and_lemons', name: 'Love and Lemons', feedUrl: 'https://www.loveandlemons.com/feed/', siteUrl: 'https://www.loveandlemons.com', category: 'Plant-Based', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_rainbow_plant_life', name: 'Rainbow Plant Life', feedUrl: 'https://rainbowplantlife.com/feed/', siteUrl: 'https://rainbowplantlife.com', category: 'Plant-Based', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_pick_up_limes', name: 'Pick Up Limes', feedUrl: 'https://www.pickuplimes.com/feed/', siteUrl: 'https://www.pickuplimes.com', category: 'Plant-Based', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_vegan_richa', name: 'Vegan Richa', feedUrl: 'https://www.veganricha.com/feed/', siteUrl: 'https://www.veganricha.com', category: 'Plant-Based', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_oh_she_glows', name: 'Oh She Glows', feedUrl: 'https://ohsheglows.com/feed/', siteUrl: 'https://ohsheglows.com', category: 'Plant-Based', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_nora_cooks', name: 'Nora Cooks', feedUrl: 'https://www.noracooks.com/feed/', siteUrl: 'https://www.noracooks.com', category: 'Plant-Based', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_a_couple_cooks', name: 'A Couple Cooks', feedUrl: 'https://www.acouplecooks.com/feed/', siteUrl: 'https://www.acouplecooks.com', category: 'Plant-Based', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_detoxinista', name: 'Detoxinista', feedUrl: 'https://detoxinista.com/feed/', siteUrl: 'https://detoxinista.com', category: 'Plant-Based', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_making_thyme', name: 'Making Thyme for Health', feedUrl: 'https://www.makingthymeforhealth.com/feed/', siteUrl: 'https://www.makingthymeforhealth.com', category: 'Plant-Based', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_connoisseurus_veg', name: 'Connoisseurus Veg', feedUrl: 'https://www.connoisseurusveg.com/feed/', siteUrl: 'https://www.connoisseurusveg.com', category: 'Plant-Based', enabled: true, isBuiltIn: true),
+
+    // --- Global Cuisines (16) ---
+    RecipeFeed(id: 'feed_woks_of_life', name: 'The Woks of Life', feedUrl: 'https://thewoksoflife.com/feed/', siteUrl: 'https://thewoksoflife.com', category: 'Global', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_just_one_cookbook', name: 'Just One Cookbook', feedUrl: 'https://www.justonecookbook.com/feed/', siteUrl: 'https://www.justonecookbook.com', category: 'Global', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_maangchi', name: 'Maangchi', feedUrl: 'https://www.maangchi.com/feed', siteUrl: 'https://www.maangchi.com', category: 'Global', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_hot_thai_kitchen', name: 'Hot Thai Kitchen', feedUrl: 'https://hot-thai-kitchen.com/feed/', siteUrl: 'https://hot-thai-kitchen.com', category: 'Global', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_omnivores_cookbook', name: "Omnivore's Cookbook", feedUrl: 'https://omnivorescookbook.com/feed/', siteUrl: 'https://omnivorescookbook.com', category: 'Global', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_tiffy_cooks', name: 'Tiffy Cooks', feedUrl: 'https://tiffycooks.com/feed/', siteUrl: 'https://tiffycooks.com', category: 'Global', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_mediterranean_dish', name: 'The Mediterranean Dish', feedUrl: 'https://www.themediterraneandish.com/feed/', siteUrl: 'https://www.themediterraneandish.com', category: 'Global', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_feel_good_foodie', name: 'Feel Good Foodie', feedUrl: 'https://feelgoodfoodie.net/feed/', siteUrl: 'https://feelgoodfoodie.net', category: 'Global', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_swasthis_recipes', name: "Swasthi's Recipes", feedUrl: 'https://www.indianhealthyrecipes.com/feed/', siteUrl: 'https://www.indianhealthyrecipes.com', category: 'Global', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_veg_recipes_india', name: 'Veg Recipes of India', feedUrl: 'https://www.vegrecipesofindia.com/feed/', siteUrl: 'https://www.vegrecipesofindia.com', category: 'Global', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_ministry_of_curry', name: 'Ministry of Curry', feedUrl: 'https://ministryofcurry.com/feed/', siteUrl: 'https://ministryofcurry.com', category: 'Global', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_isabel_eats', name: 'Isabel Eats', feedUrl: 'https://www.isabeleats.com/feed/', siteUrl: 'https://www.isabeleats.com', category: 'Global', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_pati_jinich', name: 'Pati Jinich', feedUrl: 'https://patijinich.com/feed/', siteUrl: 'https://patijinich.com', category: 'Global', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_my_colombian', name: 'My Colombian Recipes', feedUrl: 'https://www.mycolombianrecipes.com/feed/', siteUrl: 'https://www.mycolombianrecipes.com', category: 'Global', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_sip_and_feast', name: 'Sip and Feast', feedUrl: 'https://www.sipandfeast.com/feed/', siteUrl: 'https://www.sipandfeast.com', category: 'Global', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_david_lebovitz', name: 'David Lebovitz', feedUrl: 'https://www.davidlebovitz.com/feed/', siteUrl: 'https://www.davidlebovitz.com', category: 'Global', enabled: true, isBuiltIn: true),
+
+    // --- Baking, Bread & Comfort Classics (9) ---
+    RecipeFeed(id: 'feed_sallys_baking', name: "Sally's Baking Addiction", feedUrl: 'https://sallysbakingaddiction.com/feed/', siteUrl: 'https://sallysbakingaddiction.com', category: 'Baking & Bread', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_king_arthur', name: 'King Arthur Baking', feedUrl: 'https://www.kingarthurbaking.com/blog/feed', siteUrl: 'https://www.kingarthurbaking.com/recipes', category: 'Baking & Bread', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_preppy_kitchen', name: 'Preppy Kitchen', feedUrl: 'https://preppykitchen.com/feed/', siteUrl: 'https://preppykitchen.com', category: 'Baking & Bread', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_sugar_spun_run', name: 'Sugar Spun Run', feedUrl: 'https://sugarspunrun.com/feed/', siteUrl: 'https://sugarspunrun.com', category: 'Baking & Bread', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_handle_the_heat', name: 'Handle the Heat', feedUrl: 'https://handletheheat.com/feed/', siteUrl: 'https://handletheheat.com', category: 'Baking & Bread', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_joy_food_sunshine', name: 'JoyFoodSunshine', feedUrl: 'https://joyfoodsunshine.com/feed/', siteUrl: 'https://joyfoodsunshine.com', category: 'Baking & Bread', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_clever_carrot', name: 'The Clever Carrot', feedUrl: 'https://www.theclevercarrot.com/feed/', siteUrl: 'https://www.theclevercarrot.com', category: 'Baking & Bread', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_southern_bite', name: 'Southern Bite', feedUrl: 'https://southernbite.com/feed/', siteUrl: 'https://southernbite.com', category: 'Baking & Bread', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_joy_the_baker', name: 'Joy the Baker', feedUrl: 'https://joythebaker.com/feed/', siteUrl: 'https://joythebaker.com', category: 'Baking & Bread', enabled: true, isBuiltIn: true),
   ];
 
-  /// Pure RSS 2.0 / Atom XML parser returning candidate article URLs in newest-first order.
-  static List<String> extractFeedLinks(String xmlContent, {int maxLinks = 15}) {
+  /// Pure RSS 2.0, Atom, and XML Sitemap (`<urlset>` / `<sitemapindex>`) link extractor.
+  static List<String> extractFeedLinks(String xmlContent, {int maxLinks = 200}) {
     final doc = XmlDocument.parse(xmlContent);
     final links = <String>[];
     final seen = <String>{};
@@ -120,14 +278,13 @@ class RecipeFeedSyncService {
       }
     }
 
-    // RSS 2.0: <channel><item><link>https://...</link>
+    // 1. RSS 2.0: <channel><item><link>
     for (final item in doc.findAllElements('item')) {
-      final linkElem = item.getElement('link');
-      addCandidate(linkElem?.innerText);
+      addCandidate(item.getElement('link')?.innerText);
       if (links.length >= maxLinks) return links;
     }
 
-    // Atom: <feed><entry><link rel="alternate" href="https://..."/>
+    // 2. Atom: <feed><entry><link rel="alternate" href="..."/>
     if (links.isEmpty) {
       for (final entry in doc.findAllElements('entry')) {
         String? chosen;
@@ -147,42 +304,205 @@ class RecipeFeedSyncService {
       }
     }
 
+    // 3. XML Sitemap: <urlset><url><loc>
+    if (links.isEmpty) {
+      for (final urlNode in doc.findAllElements('url')) {
+        addCandidate(urlNode.getElement('loc')?.innerText);
+        if (links.length >= maxLinks) return links;
+      }
+    }
+
     return links;
   }
 
-  /// Syncs all enabled feeds, importing up to [maxNewPerFeed] newly published
-  /// Schema.org recipes per feed while skipping already-stored URLs in O(log N).
+  /// Extracts child sitemap URLs from a `<sitemapindex>`, prioritizing recipe/post sitemaps.
+  static List<String> extractChildSitemaps(String xmlContent, {int maxSitemaps = 6}) {
+    final doc = XmlDocument.parse(xmlContent);
+    final all = <String>[];
+    for (final node in doc.findAllElements('sitemap')) {
+      final loc = node.getElement('loc')?.innerText.trim();
+      if (loc != null && (loc.startsWith('http://') || loc.startsWith('https://'))) {
+        all.add(loc);
+      }
+    }
+    all.sort((a, b) {
+      int rank(String u) {
+        final l = u.toLowerCase();
+        if (l.contains('recipe')) return 0;
+        if (l.contains('post')) return 1;
+        return 2;
+      }
+
+      return rank(a).compareTo(rank(b));
+    });
+    return all.take(maxSitemaps).toList();
+  }
+
+  /// Converts a TheMealDB JSON meal object into a Stew Pot [Recipe] with USDA-estimated macros.
+  static Recipe? parseTheMealDbMeal(Map<String, dynamic> meal) {
+    final idMeal = meal['idMeal']?.toString();
+    final title = meal['strMeal']?.toString().trim();
+    if (idMeal == null || title == null || title.isEmpty) return null;
+
+    final ingredients = <RecipeIngredient>[];
+    for (int i = 1; i <= 20; i++) {
+      final rawIng = meal['strIngredient$i']?.toString().trim() ?? '';
+      if (rawIng.isEmpty) continue;
+      final rawMeasure = meal['strMeasure$i']?.toString().trim() ?? '';
+      final key = IngredientCatalog.matchIngredientKey(rawIng);
+      final parsedQty = _parseLeadingQty(rawMeasure);
+      final unit = rawMeasure
+          .replaceFirst(RegExp(r'^[\d./\s]+'), '')
+          .trim()
+          .split(' ')
+          .first;
+      ingredients.add(
+        RecipeIngredient(
+          ingredientKey: key,
+          name: rawIng,
+          quantity: parsedQty,
+          unit: unit.length <= 10 ? unit : '',
+        ),
+      );
+    }
+
+    final rawInstructions = meal['strInstructions']?.toString() ?? '';
+    final stepLines = rawInstructions
+        .split(RegExp(r'\r?\n+'))
+        .map((s) => s.trim())
+        .where((s) => s.length > 6)
+        .toList();
+    final steps = stepLines.isEmpty
+        ? const [
+            CookingStep(
+              stepNumber: 1,
+              title: 'Prepare & Cook',
+              instruction: 'Follow source instructions for full method.',
+            ),
+          ]
+        : List<CookingStep>.generate(
+            stepLines.length.clamp(1, 10),
+            (i) => CookingStep(
+              stepNumber: i + 1,
+              title: 'Step ${i + 1}',
+              instruction: stepLines[i],
+            ),
+          );
+
+    final category = meal['strCategory']?.toString() ?? '';
+    final area = meal['strArea']?.toString() ?? '';
+    final slots = _mapTheMealDbSlots(category);
+    final sourceUrl = (meal['strSource']?.toString().trim().isNotEmpty ?? false)
+        ? meal['strSource'].toString().trim()
+        : 'https://www.themealdb.com/meal/$idMeal';
+    final imageUrl = meal['strMealThumb']?.toString().trim();
+
+    // Estimate USDA macros from our 109-item IngredientCatalog
+    var totalNutrition = NutritionInfo.zero;
+    int matched = 0;
+    for (final ing in ingredients) {
+      final profile = IngredientCatalog.findByKey(ing.ingredientKey);
+      if (profile == null) continue;
+      matched++;
+      totalNutrition = totalNutrition +
+          profile.nutritionPer100g.scale(profile.servingGrams / 100.0);
+    }
+    final nutrition = (matched > 0 && totalNutrition.calories > 0)
+        ? totalNutrition.scale(0.5)
+        : const NutritionInfo(
+            calories: 440,
+            proteinGrams: 26,
+            carbsGrams: 44,
+            fatGrams: 16,
+          );
+
+    return Recipe(
+      id: 'tmdb_$idMeal',
+      title: title,
+      description: [
+        if (area.isNotEmpty) '$area cuisine',
+        if (category.isNotEmpty) category,
+        'from TheMealDB Open Recipe Database.',
+      ].join(' • '),
+      mealSlots: slots,
+      servings: 2,
+      prepMinutes: 12,
+      cookMinutes: 22,
+      ingredients: ingredients,
+      requiredEquipmentIds: const ['skillet', 'knife_board'],
+      steps: steps,
+      nutritionPerServing: nutrition,
+      sourceName: 'TheMealDB',
+      sourceUrl: sourceUrl,
+      imageUrl: (imageUrl != null && imageUrl.startsWith('http')) ? imageUrl : null,
+      tags: [
+        if (area.isNotEmpty) area,
+        if (category.isNotEmpty) category,
+        'Database',
+      ],
+      isUserCreated: false,
+      createdAt: DateTime.now(),
+    );
+  }
+
+  /// Syncs enabled feeds, sitemaps, and open databases concurrently.
+  ///
+  /// - [deepSync]: when true, paginates WordPress RSS feeds (`?paged=2..N`), expands
+  ///   XML sitemaps (BBC Good Food, NYT Cooking, Serious Eats, Simply Recipes, Allrecipes),
+  ///   and targets [targetTotalRecipes] (default 10,000) using a concurrent worker pool.
+  /// - [isCancelled]: checked continuously so the user can pause/stop cleanly anytime.
   static Future<FeedSyncReport> syncEnabledFeeds({
     required RecipeRepository repository,
-    int maxNewPerFeed = 3,
+    int maxNewPerFeed = 5,
+    bool deepSync = false,
+    int targetTotalRecipes = defaultFirstSyncTarget,
+    int concurrency = 6,
     http.Client? client,
+    bool Function()? isCancelled,
     void Function(FeedSyncProgress)? onProgress,
+    Future<void> Function()? onBatchCommitted,
   }) async {
     final feeds = (await repository.getFeeds())
         .where((f) => f.enabled)
         .toList();
+    int totalNow = await repository.countRecipes();
+
     if (feeds.isEmpty) {
-      return const FeedSyncReport(
+      return FeedSyncReport(
         feedsChecked: 0,
         recipesAdded: 0,
-        addedTitles: [],
-        errors: {},
+        totalRecipesNow: totalNow,
+        addedTitles: const [],
+        errors: const {},
       );
     }
 
     final httpClient = client ?? http.Client();
     final addedTitles = <String>[];
     final errors = <String, String>{};
-    int completed = 0;
+    int completedFeeds = 0;
+    bool cancelled = false;
+
+    final effectivePerFeedLimit = deepSync ? 180 : maxNewPerFeed;
 
     try {
       for (final feed in feeds) {
+        if (isCancelled?.call() == true) {
+          cancelled = true;
+          break;
+        }
+        if (deepSync && totalNow >= targetTotalRecipes) {
+          break;
+        }
+
         onProgress?.call(
           FeedSyncProgress(
             feedName: feed.name,
-            completedFeeds: completed,
+            completedFeeds: completedFeeds,
             totalFeeds: feeds.length,
             recipesAddedSoFar: addedTitles.length,
+            totalRecipesNow: totalNow,
+            targetRecipes: targetTotalRecipes,
           ),
         );
 
@@ -190,62 +510,112 @@ class RecipeFeedSyncService {
         String? feedError;
 
         try {
-          final uri = Uri.parse(feed.feedUrl);
-          final response = await httpClient.get(
-            uri,
-            headers: const {
-              'User-Agent':
-                  'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
-              'Accept': 'application/rss+xml, application/atom+xml, application/xml, text/xml',
-            },
-          ).timeout(const Duration(seconds: 10));
-
-          if (response.statusCode < 200 || response.statusCode >= 300) {
-            throw Exception('HTTP ${response.statusCode}');
-          }
-
-          final candidateLinks = extractFeedLinks(response.body, maxLinks: 12);
-          final existing = await repository.existingSourceUrls(candidateLinks);
-          final unseen =
-              candidateLinks.where((u) => !existing.contains(u)).toList();
-
-          for (final articleUrl in unseen) {
-            if (importedForFeed >= maxNewPerFeed) break;
-            try {
-              final recipe = await RecipeUrlImporter.importFromUrl(
-                articleUrl,
-                client: httpClient,
-              );
-              // Stamp a deterministic URL-based ID so re-imports stay idempotent.
-              final stableId =
-                  'feed_${feed.id}_${articleUrl.hashCode.abs()}';
-              final stamped = Recipe(
-                id: stableId,
-                title: recipe.title,
-                description: recipe.description,
-                mealSlots: recipe.mealSlots,
-                servings: recipe.servings,
-                prepMinutes: recipe.prepMinutes,
-                cookMinutes: recipe.cookMinutes,
-                ingredients: recipe.ingredients,
-                requiredEquipmentIds: recipe.requiredEquipmentIds,
-                steps: recipe.steps,
-                nutritionPerServing: recipe.nutritionPerServing,
-                sourceName: recipe.sourceName.isEmpty
-                    ? feed.name
-                    : recipe.sourceName,
-                sourceUrl: articleUrl,
-                imageUrl: recipe.imageUrl,
-                tags: {...recipe.tags, 'Auto-Synced'}.toList(),
-                isUserCreated: false,
-                createdAt: DateTime.now(),
-              );
-              await repository.upsertRecipe(stamped);
-              importedForFeed++;
-              addedTitles.add(stamped.title);
-            } catch (_) {
-              // Skip non-recipe blog posts (roundups, newsletters, etc.).
+          if (feed.sourceType == 'themealdb') {
+            final added = await _syncTheMealDb(
+              repository: repository,
+              client: httpClient,
+              isCancelled: isCancelled,
+            );
+            importedForFeed = added.length;
+            addedTitles.addAll(added);
+            totalNow = await repository.countRecipes();
+            if (importedForFeed > 0) {
+              await onBatchCommitted?.call();
             }
+          } else {
+            final candidateLinks = await _discoverUrlsForFeed(
+              feed: feed,
+              client: httpClient,
+              deepSync: deepSync,
+              maxCandidates: effectivePerFeedLimit * 2,
+              isCancelled: isCancelled,
+            );
+
+            final existing = await repository.existingSourceUrls(candidateLinks);
+            final unseen = candidateLinks
+                .where((u) => !existing.contains(u))
+                .take(effectivePerFeedLimit * 2)
+                .toList();
+
+            final pendingBatch = <Recipe>[];
+            int cursor = 0;
+
+            Future<void> flushBatch() async {
+              if (pendingBatch.isEmpty) return;
+              final toCommit = List<Recipe>.from(pendingBatch);
+              pendingBatch.clear();
+              await repository.upsertRecipesBatch(toCommit);
+              totalNow = await repository.countRecipes();
+              await onBatchCommitted?.call();
+              onProgress?.call(
+                FeedSyncProgress(
+                  feedName: feed.name,
+                  completedFeeds: completedFeeds,
+                  totalFeeds: feeds.length,
+                  recipesAddedSoFar: addedTitles.length,
+                  totalRecipesNow: totalNow,
+                  targetRecipes: targetTotalRecipes,
+                ),
+              );
+            }
+
+            Future<void> worker() async {
+              while (true) {
+                if (isCancelled?.call() == true) {
+                  cancelled = true;
+                  return;
+                }
+                if (importedForFeed >= effectivePerFeedLimit) return;
+                if (deepSync && totalNow + pendingBatch.length >= targetTotalRecipes) {
+                  return;
+                }
+                if (cursor >= unseen.length) return;
+                final articleUrl = unseen[cursor++];
+
+                try {
+                  final recipe = await RecipeUrlImporter.importFromUrl(
+                    articleUrl,
+                    client: httpClient,
+                  );
+                  final stableId =
+                      'feed_${feed.id}_${articleUrl.hashCode.abs()}';
+                  final stamped = Recipe(
+                    id: stableId,
+                    title: recipe.title,
+                    description: recipe.description,
+                    mealSlots: recipe.mealSlots,
+                    servings: recipe.servings,
+                    prepMinutes: recipe.prepMinutes,
+                    cookMinutes: recipe.cookMinutes,
+                    ingredients: recipe.ingredients,
+                    requiredEquipmentIds: recipe.requiredEquipmentIds,
+                    steps: recipe.steps,
+                    nutritionPerServing: recipe.nutritionPerServing,
+                    sourceName: recipe.sourceName.isEmpty
+                        ? feed.name
+                        : recipe.sourceName,
+                    sourceUrl: articleUrl,
+                    imageUrl: recipe.imageUrl,
+                    tags: {...recipe.tags, feed.category}.toList(),
+                    isUserCreated: false,
+                    createdAt: DateTime.now(),
+                  );
+                  pendingBatch.add(stamped);
+                  importedForFeed++;
+                  addedTitles.add(stamped.title);
+                  if (pendingBatch.length >= 15) {
+                    await flushBatch();
+                  }
+                } catch (_) {
+                  // Skip non-recipe blog posts or paywalled pages without Schema.org JSON-LD.
+                }
+              }
+            }
+
+            final workerCount =
+                concurrency.clamp(1, unseen.isEmpty ? 1 : unseen.length);
+            await Future.wait(List.generate(workerCount, (_) => worker()));
+            await flushBatch();
           }
         } catch (e) {
           feedError = e.toString();
@@ -261,7 +631,7 @@ class RecipeFeedSyncService {
           ),
         );
 
-        completed++;
+        completedFeeds++;
       }
     } finally {
       if (client == null) {
@@ -273,12 +643,171 @@ class RecipeFeedSyncService {
       'last_feed_auto_sync',
       DateTime.now().toIso8601String(),
     );
+    totalNow = await repository.countRecipes();
 
     return FeedSyncReport(
-      feedsChecked: feeds.length,
+      feedsChecked: completedFeeds,
       recipesAdded: addedTitles.length,
+      totalRecipesNow: totalNow,
       addedTitles: addedTitles,
       errors: errors,
+      wasCancelled: cancelled,
     );
+  }
+
+  static Future<List<String>> _syncTheMealDb({
+    required RecipeRepository repository,
+    required http.Client client,
+    bool Function()? isCancelled,
+  }) async {
+    const letters = 'abcdefghijklmnopqrstuvwxyz';
+    final collected = <Recipe>[];
+
+    for (int i = 0; i < letters.length; i += 6) {
+      if (isCancelled?.call() == true) break;
+      final chunk = letters.substring(i, (i + 6).clamp(0, letters.length));
+      await Future.wait(
+        chunk.split('').map((letter) async {
+          try {
+            final res = await client
+                .get(
+                  Uri.parse(
+                    'https://www.themealdb.com/api/json/v1/1/search.php?f=$letter',
+                  ),
+                  headers: _requestHeaders,
+                )
+                .timeout(const Duration(seconds: 8));
+            if (res.statusCode != 200) return;
+            final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+            final meals = decoded['meals'] as List<dynamic>?;
+            if (meals == null) return;
+            for (final raw in meals) {
+              if (raw is Map<String, dynamic>) {
+                final parsed = parseTheMealDbMeal(raw);
+                if (parsed != null) collected.add(parsed);
+              }
+            }
+          } catch (_) {}
+        }),
+      );
+    }
+
+    if (collected.isEmpty) return [];
+    final existingUrls = await repository.existingSourceUrls(
+      collected.map((r) => r.sourceUrl ?? '').where((u) => u.isNotEmpty),
+    );
+    final fresh = collected
+        .where((r) => r.sourceUrl == null || !existingUrls.contains(r.sourceUrl))
+        .toList();
+    if (fresh.isNotEmpty) {
+      await repository.upsertRecipesBatch(fresh);
+    }
+    return fresh.map((r) => r.title).toList();
+  }
+
+  static Future<List<String>> _discoverUrlsForFeed({
+    required RecipeFeed feed,
+    required http.Client client,
+    required bool deepSync,
+    required int maxCandidates,
+    bool Function()? isCancelled,
+  }) async {
+    final discovered = <String>[];
+    final seen = <String>{};
+
+    void addAllFiltered(Iterable<String> urls, {bool requireRecipePath = false}) {
+      for (final u in urls) {
+        if (discovered.length >= maxCandidates) break;
+        if (requireRecipePath) {
+          final lower = u.toLowerCase();
+          if (!lower.contains('/recipe')) continue;
+        }
+        if (seen.add(u)) discovered.add(u);
+      }
+    }
+
+    final firstRes = await client
+        .get(Uri.parse(feed.feedUrl), headers: _requestHeaders)
+        .timeout(const Duration(seconds: 10));
+    if (firstRes.statusCode < 200 || firstRes.statusCode >= 300) {
+      throw Exception('HTTP ${firstRes.statusCode}');
+    }
+
+    if (feed.sourceType == 'sitemap') {
+      final requireRecipePath = feed.feedUrl.contains('bbcgoodfood') ||
+          feed.feedUrl.contains('nytimes') ||
+          feed.feedUrl.contains('allrecipes');
+      final childSitemaps = extractChildSitemaps(
+        firstRes.body,
+        maxSitemaps: deepSync ? 4 : 1,
+      );
+      if (childSitemaps.isNotEmpty) {
+        for (final childUrl in childSitemaps) {
+          if (isCancelled?.call() == true || discovered.length >= maxCandidates) {
+            break;
+          }
+          try {
+            final childRes = await client
+                .get(Uri.parse(childUrl), headers: _requestHeaders)
+                .timeout(const Duration(seconds: 10));
+            if (childRes.statusCode == 200) {
+              addAllFiltered(
+                extractFeedLinks(childRes.body, maxLinks: maxCandidates),
+                requireRecipePath: requireRecipePath,
+              );
+            }
+          } catch (_) {}
+        }
+      } else {
+        addAllFiltered(
+          extractFeedLinks(firstRes.body, maxLinks: maxCandidates),
+          requireRecipePath: requireRecipePath,
+        );
+      }
+      return discovered;
+    }
+
+    // RSS / Atom feed page 1
+    addAllFiltered(extractFeedLinks(firstRes.body, maxLinks: maxCandidates));
+
+    // In Deep Sync mode, paginate WordPress RSS feeds (?paged=2..10) to reach 10,000+ recipes.
+    if (deepSync && feed.feedUrl.contains('/feed')) {
+      for (int page = 2; page <= 10; page++) {
+        if (isCancelled?.call() == true || discovered.length >= maxCandidates) {
+          break;
+        }
+        final sep = feed.feedUrl.contains('?') ? '&' : '?';
+        final pagedUrl = '${feed.feedUrl}${sep}paged=$page';
+        try {
+          final res = await client
+              .get(Uri.parse(pagedUrl), headers: _requestHeaders)
+              .timeout(const Duration(seconds: 8));
+          if (res.statusCode != 200) break;
+          final pageLinks = extractFeedLinks(res.body, maxLinks: 40);
+          if (pageLinks.isEmpty) break;
+          final before = discovered.length;
+          addAllFiltered(pageLinks);
+          if (discovered.length == before) break;
+        } catch (_) {
+          break;
+        }
+      }
+    }
+
+    return discovered;
+  }
+
+  static double _parseLeadingQty(String raw) {
+    final m = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(raw);
+    return m != null ? (double.tryParse(m.group(1)!) ?? 1.0) : 1.0;
+  }
+
+  static List<MealSlot> _mapTheMealDbSlots(String category) {
+    final lower = category.toLowerCase();
+    if (lower.contains('breakfast')) return [MealSlot.breakfast];
+    if (lower.contains('starter') || lower.contains('side') || lower.contains('dessert')) {
+      return [MealSlot.snack];
+    }
+    return [MealSlot.lunch, MealSlot.dinner];
   }
 }

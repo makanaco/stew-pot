@@ -79,6 +79,8 @@ class StewPotController extends ChangeNotifier {
   bool _isSyncingFeeds = false;
   bool get isSyncingFeeds => _isSyncingFeeds;
 
+  bool _syncCancelled = false;
+
   FeedSyncProgress? _feedSyncProgress;
   FeedSyncProgress? get feedSyncProgress => _feedSyncProgress;
 
@@ -123,7 +125,7 @@ class StewPotController extends ChangeNotifier {
       await _recipeRepo.upsertRecipesBatch(snapshot.recipes!);
     }
 
-    // Seed the bundled 260+ USDA standard recipe catalog atomically.
+    // Seed the bundled 200 top-tier in-house staple recipes atomically.
     await StandardCatalogLoader.seedIfNeeded(_recipeRepo);
     await _recipeRepo.seedDefaultFeedsIfEmpty(RecipeFeedSyncService.defaultFeeds);
 
@@ -132,9 +134,10 @@ class StewPotController extends ChangeNotifier {
     _mealLogs = snapshot.mealLogs ?? [];
     _savedRecipeIds = snapshot.savedRecipeIds ??
         const [
+          'staple_artisan_bread',
+          'staple_caesar_salad',
           'rec_golden_chicken_stew',
           'rec_berry_protein_oats',
-          'rec_med_chickpea_bowl',
         ];
     _plannedMeals = snapshot.plannedMeals ?? [];
     _targets = snapshot.targets ?? const DailyMacroTargets();
@@ -158,13 +161,23 @@ class StewPotController extends ChangeNotifier {
     _isInitialized = true;
     notifyListeners();
 
-    // Non-blocking background RSS sync on mobile if >6h since last sync.
+    // Non-blocking background sync on launch:
+    // - On first launch (< 10,000 recipes): runs Deep Sync across all 85 feeds/databases
+    // - On subsequent launches (>6h since last sync): runs quick refresh for newly published recipes
     if (enableAutoFeedSyncOnInit && !kIsWeb && _autoSyncFeeds) {
-      final shouldSync = _lastFeedAutoSync == null ||
+      final needsFirstDeepSync =
+          _lastFeedAutoSync == null &&
+          _totalRecipeCount < RecipeFeedSyncService.defaultFirstSyncTarget;
+      final needsPeriodicRefresh = _lastFeedAutoSync != null &&
           DateTime.now().difference(_lastFeedAutoSync!) >
               const Duration(hours: 6);
-      if (shouldSync) {
-        syncRecipeFeeds(maxNewPerFeed: 2);
+      if (needsFirstDeepSync) {
+        syncRecipeFeeds(
+          deepSync: true,
+          targetTotalRecipes: RecipeFeedSyncService.defaultFirstSyncTarget,
+        );
+      } else if (needsPeriodicRefresh) {
+        syncRecipeFeeds(deepSync: false, maxNewPerFeed: 3);
       }
     }
   }
@@ -314,22 +327,33 @@ class StewPotController extends ChangeNotifier {
     _dailySuggestions = next;
   }
 
-  // --- Dynamic RSS/Atom Feed Sync ---
+  // --- Dynamic RSS/Atom/Sitemap/Database Feed Sync ---
+
+  void cancelFeedSync() {
+    if (_isSyncingFeeds) {
+      _syncCancelled = true;
+      notifyListeners();
+    }
+  }
 
   Future<FeedSyncReport> syncRecipeFeeds({
-    int maxNewPerFeed = 3,
+    int maxNewPerFeed = 5,
+    bool deepSync = false,
+    int targetTotalRecipes = RecipeFeedSyncService.defaultFirstSyncTarget,
     http.Client? client,
   }) async {
     if (_isSyncingFeeds) {
-      return const FeedSyncReport(
+      return FeedSyncReport(
         feedsChecked: 0,
         recipesAdded: 0,
-        addedTitles: [],
-        errors: {},
+        totalRecipesNow: _totalRecipeCount,
+        addedTitles: const [],
+        errors: const {},
       );
     }
 
     _isSyncingFeeds = true;
+    _syncCancelled = false;
     _feedSyncProgress = null;
     notifyListeners();
 
@@ -337,10 +361,22 @@ class StewPotController extends ChangeNotifier {
       final report = await RecipeFeedSyncService.syncEnabledFeeds(
         repository: _recipeRepo,
         maxNewPerFeed: maxNewPerFeed,
+        deepSync: deepSync,
+        targetTotalRecipes: targetTotalRecipes,
         client: client,
+        isCancelled: () => _syncCancelled,
         onProgress: (progress) {
           _feedSyncProgress = progress;
+          _totalRecipeCount = progress.totalRecipesNow;
           notifyListeners();
+        },
+        onBatchCommitted: () async {
+          _totalRecipeCount = await _recipeRepo.countRecipes();
+          if (_visibleRecipes.length < pageSize) {
+            await _refreshVisibleRecipes(reset: true);
+          } else {
+            notifyListeners();
+          }
         },
       );
 
@@ -355,6 +391,7 @@ class StewPotController extends ChangeNotifier {
       return report;
     } finally {
       _isSyncingFeeds = false;
+      _syncCancelled = false;
       _feedSyncProgress = null;
       notifyListeners();
     }
@@ -852,6 +889,51 @@ class StewPotController extends ChangeNotifier {
     await _storage.savePantry(_pantry);
     await _recomputeSuggestions();
     notifyListeners();
+  }
+
+  bool isIngredientInPantry(String ingredientKey) {
+    return _pantry.any(
+      (p) =>
+          p.ingredientKey == ingredientKey &&
+          !p.isExpired() &&
+          p.quantity > 0,
+    );
+  }
+
+  /// One-click pantry maintenance directly from a recipe view.
+  /// Returns `true` if added to pantry, `false` if removed from pantry.
+  Future<bool> toggleRecipeIngredientInPantry(
+    RecipeIngredient ingredient,
+  ) async {
+    final exists = isIngredientInPantry(ingredient.ingredientKey);
+    if (exists) {
+      _pantry = _pantry
+          .where((p) => p.ingredientKey != ingredient.ingredientKey)
+          .toList();
+      await _storage.savePantry(_pantry);
+      await _recomputeSuggestions();
+      notifyListeners();
+      return false;
+    }
+
+    final profile = IngredientCatalog.findByKey(ingredient.ingredientKey);
+    final now = DateTime.now();
+    final shelfDays = profile?.typicalShelfLifeDays ?? 7;
+    final item = PantryItem(
+      id: 'p_${ingredient.ingredientKey}_${now.microsecondsSinceEpoch}',
+      ingredientKey: ingredient.ingredientKey,
+      name: profile?.name ?? ingredient.name,
+      category:
+          profile?.category ?? IngredientCatalog.inferCategory(ingredient.name),
+      quantity: ingredient.quantity >= 1 ? ingredient.quantity : 1,
+      unit: ingredient.unit.isNotEmpty
+          ? ingredient.unit
+          : (profile?.defaultUnit ?? 'unit'),
+      addedDate: now,
+      expirationDate: now.add(Duration(days: shelfDays)),
+    );
+    await addPantryItem(item);
+    return true;
   }
 
   void _sortPantryByExpiration() {

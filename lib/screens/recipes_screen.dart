@@ -66,157 +66,6 @@ class _RecipesScreenState extends State<RecipesScreen> {
     });
   }
 
-  Future<void> _showImportUrlDialog() async {
-    final urlCtrl = TextEditingController();
-    bool loading = false;
-    String? error;
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          return AlertDialog(
-            title: const Text('Import Recipe from Web URL'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Paste any recipe URL with Schema.org metadata. Stew Pot pulls the primary recipe photo, ingredients, basic cooking steps, macros, and keeps a direct link to the source site.',
-                  style: TextStyle(fontSize: 13, color: StewPotColors.mutedInk),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: urlCtrl,
-                  keyboardType: TextInputType.url,
-                  decoration: const InputDecoration(
-                    labelText: 'Recipe URL',
-                    hintText: 'https://www.budgetbytes.com/...',
-                  ),
-                ),
-                if (error != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    error!,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: StewPotColors.danger,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed:
-                    loading ? null : () => Navigator.of(dialogContext).pop(),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: loading
-                    ? null
-                    : () async {
-                        setDialogState(() {
-                          loading = true;
-                          error = null;
-                        });
-                        try {
-                          final recipe = await widget.controller
-                              .importRecipeFromUrl(urlCtrl.text);
-                          if (!dialogContext.mounted) return;
-                          Navigator.of(dialogContext).pop();
-                          if (!mounted) return;
-                          ScaffoldMessenger.of(this.context).showSnackBar(
-                            SnackBar(
-                              content:
-                                  Text('Imported & saved "${recipe.title}"!'),
-                            ),
-                          );
-                        } catch (e) {
-                          setDialogState(() {
-                            loading = false;
-                            error = e.toString();
-                          });
-                        }
-                      },
-                child: Text(loading ? 'Importing...' : 'Import'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Future<void> _showImportSharedDialog() async {
-    final textCtrl = TextEditingController();
-    String? error;
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          return AlertDialog(
-            title: const Text('Import Shared Stew Pot Recipe'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Paste recipe text shared from another Stew Pot user.',
-                  style: TextStyle(fontSize: 13, color: StewPotColors.mutedInk),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: textCtrl,
-                  maxLines: 5,
-                  decoration: const InputDecoration(
-                    hintText: 'Paste shared recipe JSON or message here...',
-                  ),
-                ),
-                if (error != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    error!,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: StewPotColors.danger,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () async {
-                  try {
-                    final recipe = await widget.controller
-                        .importSharedRecipeText(textCtrl.text);
-                    if (!dialogContext.mounted) return;
-                    Navigator.of(dialogContext).pop();
-                    if (!mounted) return;
-                    ScaffoldMessenger.of(this.context).showSnackBar(
-                      SnackBar(
-                        content: Text('Added shared recipe "${recipe.title}"!'),
-                      ),
-                    );
-                  } catch (e) {
-                    setDialogState(() => error = e.toString());
-                  }
-                },
-                child: const Text('Import'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final ctrl = widget.controller;
@@ -227,6 +76,8 @@ class _RecipesScreenState extends State<RecipesScreen> {
     final query = ctrl.searchQuery;
     final slotFilter = ctrl.searchSlot;
     final onlyReady = ctrl.onlyReadyFilter;
+    final formattedTotal =
+        NumberFormat.decimalPattern().format(ctrl.totalRecipeCount);
 
     return CustomScrollView(
       controller: _scrollCtrl,
@@ -243,7 +94,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search_rounded),
                     hintText:
-                        'Search ${ctrl.totalRecipeCount} recipes, ingredients, or cuisines...',
+                        'Search $formattedTotal recipes, ingredients, or cuisines...',
                     suffixIcon: query.isNotEmpty
                         ? IconButton(
                             icon: const Icon(Icons.clear),
@@ -257,6 +108,8 @@ class _RecipesScreenState extends State<RecipesScreen> {
                   onChanged: _onSearchChanged,
                 ),
                 const SizedBox(height: 10),
+
+                // Streamlined 2-button bar: Create + Unified Import & Feeds modal
                 Row(
                   children: [
                     Expanded(
@@ -269,44 +122,85 @@ class _RecipesScreenState extends State<RecipesScreen> {
                             ),
                           );
                         },
-                        icon: const Icon(Icons.add_rounded, size: 17),
+                        icon: const Icon(Icons.add_rounded, size: 18),
                         label: const Text('Create'),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: _showImportUrlDialog,
-                        icon: const Icon(Icons.link_rounded, size: 17),
-                        label: const Text('Import URL'),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    IconButton.outlined(
-                      tooltip: 'Dynamic RSS Recipe Feeds',
-                      onPressed: () => RecipeFeedsSheet.show(context, ctrl),
-                      icon: ctrl.isSyncingFeeds
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: StewPotColors.terracotta,
-                              ),
-                            )
-                          : const Icon(Icons.rss_feed_rounded, size: 20),
-                    ),
-                    const SizedBox(width: 4),
-                    IconButton.outlined(
-                      tooltip: 'Paste Shared Recipe',
-                      onPressed: _showImportSharedDialog,
-                      icon: const Icon(
-                        Icons.content_paste_go_rounded,
-                        size: 20,
+                        onPressed: () => RecipeFeedsSheet.show(context, ctrl),
+                        icon: ctrl.isSyncingFeeds
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: StewPotColors.terracotta,
+                                ),
+                              )
+                            : const Icon(Icons.rss_feed_rounded, size: 18),
+                        label: Text(
+                          ctrl.isSyncingFeeds
+                              ? 'Syncing...'
+                              : 'Import & Feeds',
+                        ),
                       ),
                     ),
                   ],
                 ),
+
+                // Live subtle sync banner when background 10K sync is running
+                if (ctrl.isSyncingFeeds && ctrl.feedSyncProgress != null) ...[
+                  const SizedBox(height: 10),
+                  InkWell(
+                    onTap: () => RecipeFeedsSheet.show(context, ctrl),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: StewPotColors.terracottaSoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: StewPotColors.terracottaDeep,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Growing library: ${ctrl.feedSyncProgress!.feedName} • $formattedTotal recipes',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: StewPotColors.terracottaDeep,
+                              ),
+                            ),
+                          ),
+                          const Text(
+                            'Manage',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: StewPotColors.terracottaDeep,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
 
                 // Expiring Pantry Alert + Smart Suggestions when not searching
                 if (query.isEmpty) ...[
@@ -418,7 +312,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                     TextButton.icon(
                       onPressed: () => RecipeFeedsSheet.show(context, ctrl),
                       icon: const Icon(Icons.auto_awesome_rounded, size: 15),
-                      label: Text('${ctrl.totalRecipeCount} recipes'),
+                      label: Text('$formattedTotal recipes'),
                       style: TextButton.styleFrom(
                         visualDensity: VisualDensity.compact,
                         foregroundColor: StewPotColors.terracottaDeep,
@@ -462,7 +356,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
           ),
         ),
 
-        // Lazy SliverList.builder for smooth 60fps scrolling at 50K–100K+ recipes
+        // Lazy SliverList.builder for smooth 60fps scrolling at 10,000+ recipes
         if (visible.isEmpty && !ctrl.isLoadingRecipes)
           const SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: 16),
@@ -512,7 +406,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                     ? OutlinedButton(
                         onPressed: () => ctrl.loadMoreRecipes(),
                         child: Text(
-                          'Load More Recipes (showing ${visible.length} of ${ctrl.totalRecipeCount})',
+                          'Load More Recipes (showing ${visible.length} of $formattedTotal)',
                         ),
                       )
                     : const SizedBox.shrink(),

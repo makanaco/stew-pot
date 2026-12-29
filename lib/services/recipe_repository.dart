@@ -86,9 +86,23 @@ class SqliteRecipeRepository implements RecipeRepository {
 
     _db = await openDatabase(
       dbPath,
-      version: 1,
+      version: 2,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          try {
+            await db.execute(
+              "ALTER TABLE recipe_feeds ADD COLUMN source_type TEXT NOT NULL DEFAULT 'rss'",
+            );
+          } catch (_) {}
+          try {
+            await db.execute(
+              "ALTER TABLE recipe_feeds ADD COLUMN category TEXT NOT NULL DEFAULT 'Everyday'",
+            );
+          } catch (_) {}
+        }
       },
       onCreate: (db, version) async {
         await db.execute('''
@@ -145,6 +159,8 @@ class SqliteRecipeRepository implements RecipeRepository {
             name TEXT NOT NULL,
             feed_url TEXT NOT NULL UNIQUE,
             site_url TEXT NOT NULL DEFAULT '',
+            source_type TEXT NOT NULL DEFAULT 'rss',
+            category TEXT NOT NULL DEFAULT 'Everyday',
             enabled INTEGER NOT NULL DEFAULT 1,
             is_built_in INTEGER NOT NULL DEFAULT 0,
             last_synced_at TEXT,
@@ -480,16 +496,16 @@ class SqliteRecipeRepository implements RecipeRepository {
 
   @override
   Future<void> seedDefaultFeedsIfEmpty(List<RecipeFeed> defaults) async {
-    final existing = await getFeeds();
-    if (existing.isNotEmpty) return;
     await _requireDb.transaction((txn) async {
+      final batch = txn.batch();
       for (final feed in defaults) {
-        await txn.insert(
+        batch.insert(
           'recipe_feeds',
           feed.toMap(),
           conflictAlgorithm: ConflictAlgorithm.ignore,
         );
       }
+      await batch.commit(noResult: true);
     });
   }
 
@@ -657,9 +673,8 @@ class InMemoryRecipeRepository implements RecipeRepository {
 
   @override
   Future<void> seedDefaultFeedsIfEmpty(List<RecipeFeed> defaults) async {
-    if (_feeds.isNotEmpty) return;
     for (final f in defaults) {
-      _feeds[f.id] = f;
+      _feeds.putIfAbsent(f.id, () => f);
     }
   }
 

@@ -884,6 +884,8 @@ class RecipeFeed {
     required this.name,
     required this.feedUrl,
     this.siteUrl = '',
+    this.sourceType = 'rss',
+    this.category = 'Everyday',
     this.enabled = true,
     this.isBuiltIn = false,
     this.lastSyncedAt,
@@ -895,6 +897,10 @@ class RecipeFeed {
   final String name;
   final String feedUrl;
   final String siteUrl;
+
+  /// Supported source adapters: `'rss'`, `'sitemap'`, `'themealdb'`.
+  final String sourceType;
+  final String category;
   final bool enabled;
   final bool isBuiltIn;
   final DateTime? lastSyncedAt;
@@ -905,6 +911,8 @@ class RecipeFeed {
     String? name,
     String? feedUrl,
     String? siteUrl,
+    String? sourceType,
+    String? category,
     bool? enabled,
     DateTime? lastSyncedAt,
     int? importedCount,
@@ -916,6 +924,8 @@ class RecipeFeed {
       name: name ?? this.name,
       feedUrl: feedUrl ?? this.feedUrl,
       siteUrl: siteUrl ?? this.siteUrl,
+      sourceType: sourceType ?? this.sourceType,
+      category: category ?? this.category,
       enabled: enabled ?? this.enabled,
       isBuiltIn: isBuiltIn,
       lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
@@ -929,6 +939,8 @@ class RecipeFeed {
         'name': name,
         'feed_url': feedUrl,
         'site_url': siteUrl,
+        'source_type': sourceType,
+        'category': category,
         'enabled': enabled ? 1 : 0,
         'is_built_in': isBuiltIn ? 1 : 0,
         'last_synced_at': lastSyncedAt?.toIso8601String(),
@@ -942,6 +954,8 @@ class RecipeFeed {
       name: map['name'] as String,
       feedUrl: map['feed_url'] as String,
       siteUrl: (map['site_url'] as String?) ?? '',
+      sourceType: (map['source_type'] as String?) ?? 'rss',
+      category: (map['category'] as String?) ?? 'Everyday',
       enabled: (map['enabled'] as num?)?.toInt() != 0,
       isBuiltIn: (map['is_built_in'] as num?)?.toInt() == 1,
       lastSyncedAt: map['last_synced_at'] != null

@@ -12,6 +12,7 @@ import 'package:stew_pot/data/substitution_engine.dart';
 import 'package:stew_pot/main.dart';
 import 'package:stew_pot/models/models.dart';
 import 'package:stew_pot/screens/recipe_detail_screen.dart';
+import 'package:stew_pot/screens/recipe_feeds_sheet.dart';
 import 'package:stew_pot/services/health_connect_service.dart';
 import 'package:stew_pot/services/meal_suggestion_engine.dart';
 import 'package:stew_pot/services/recipe_feed_sync_service.dart';
@@ -61,9 +62,9 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  group('SQLite FTS5, 260+ Standard Catalog & Scale Tests', () {
+  group('SQLite FTS5, Curated 200 Staple Catalog & Scale Tests', () {
     test(
-      'Seeds 260+ USDA recipes into SQLite FTS5, searches fast, and handles 1,500+ rows cleanly',
+      'Seeds exact 200 curated USDA staple recipes into SQLite FTS5 and handles 1,500+ rows cleanly',
       () async {
         final repo = SqliteRecipeRepository(
           dbPathOverride: inMemoryDatabasePath,
@@ -71,8 +72,19 @@ void main() {
         await repo.initialize();
 
         final seeded = await StandardCatalogLoader.seedIfNeeded(repo);
-        expect(seeded, greaterThanOrEqualTo(250));
-        expect(await repo.countRecipes(), greaterThanOrEqualTo(250));
+        expect(seeded, 200);
+        expect(await repo.countRecipes(), 200);
+
+        // Verify iconic in-house staple recipes are present
+        for (final stapleQuery in [
+          'artisan bread',
+          'marinara pasta sauce',
+          'creamy caesar salad',
+          'vegetable chicken stir-fry',
+        ]) {
+          final hits = await repo.queryRecipes(query: stapleQuery);
+          expect(hits, isNotEmpty, reason: 'Expected staple: $stapleQuery');
+        }
 
         // FTS5 search across titles, tags, and ingredients
         final salmonHits = await repo.queryRecipes(query: 'moroccan salmon');
@@ -96,10 +108,10 @@ void main() {
         );
         expect(dinnerCandidates, isNotEmpty);
 
-        // Bulk insert 1,250 additional synthetic recipes -> 1,500+ total in SQLite FTS5
+        // Bulk insert 1,300 additional synthetic recipes -> 1,500 total in SQLite FTS5
         final sample = salmonHits.first;
         final synthetic = List<Recipe>.generate(
-          1250,
+          1300,
           (i) => Recipe(
             id: 'bench_$i',
             title: i == 999
@@ -120,7 +132,7 @@ void main() {
           ),
         );
         await repo.upsertRecipesBatch(synthetic);
-        expect(await repo.countRecipes(), greaterThanOrEqualTo(1500));
+        expect(await repo.countRecipes(), 1500);
 
         final sw = Stopwatch()..start();
         final needle = await repo.queryRecipes(query: 'saffron lentil');
@@ -134,7 +146,76 @@ void main() {
     );
   });
 
-  group('Dynamic RSS / Atom Feed Auto-Sync & USDA Macro Fallback', () {
+  group('85+ Dynamic RSS Feeds, Sitemaps & Public Databases', () {
+    test('Includes 85 enabled default feeds/databases including NYT & BBC Good Food',
+        () {
+      const feeds = RecipeFeedSyncService.defaultFeeds;
+      expect(feeds.length, inInclusiveRange(50, 200));
+      expect(feeds.length, 85);
+      expect(feeds.every((f) => f.enabled), isTrue);
+
+      final ids = feeds.map((f) => f.id).toSet();
+      expect(ids.length, feeds.length, reason: 'Feed IDs must be unique');
+
+      final names = feeds.map((f) => f.name).toList();
+      expect(names, contains('TheMealDB Open Database'));
+      expect(names, contains('NYT Food & Dining'));
+      expect(names, contains('NYT Cooking Recipes'));
+      expect(names, contains('BBC Good Food Catalogue'));
+      expect(names, contains('Serious Eats Recipes'));
+    });
+
+    test('Parses XML sitemapindex, urlset, and TheMealDB JSON meals', () {
+      const sitemapIndexXml = '''
+      <?xml version="1.0" encoding="UTF-8"?>
+      <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+        <sitemap><loc>https://www.bbcgoodfood.com/sitemap-recipes-1.xml</loc></sitemap>
+        <sitemap><loc>https://www.bbcgoodfood.com/sitemap-news.xml</loc></sitemap>
+      </sitemapindex>
+      ''';
+      final childMaps =
+          RecipeFeedSyncService.extractChildSitemaps(sitemapIndexXml);
+      expect(childMaps.length, 2);
+      expect(childMaps.first, contains('sitemap-recipes-1.xml'));
+
+      const urlsetXml = '''
+      <?xml version="1.0" encoding="UTF-8"?>
+      <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+        <url><loc>https://www.bbcgoodfood.com/recipes/classic-lasagne</loc></url>
+        <url><loc>https://www.bbcgoodfood.com/recipes/chicken-curry</loc></url>
+      </urlset>
+      ''';
+      expect(
+        RecipeFeedSyncService.extractFeedLinks(urlsetXml),
+        [
+          'https://www.bbcgoodfood.com/recipes/classic-lasagne',
+          'https://www.bbcgoodfood.com/recipes/chicken-curry',
+        ],
+      );
+
+      final meal = RecipeFeedSyncService.parseTheMealDbMeal({
+        'idMeal': '52772',
+        'strMeal': 'Teriyaki Chicken Casserole',
+        'strCategory': 'Chicken',
+        'strArea': 'Japanese',
+        'strInstructions':
+            'Preheat oven to 350F. Simmer soy sauce and honey, glaze chicken, and bake 30 minutes.',
+        'strMealThumb': 'https://www.themealdb.com/images/media/meals/wvpsxx1468256321.jpg',
+        'strSource': 'https://www.themealdb.com/meal/52772',
+        'strIngredient1': 'Chicken Breast',
+        'strMeasure1': '1 lb',
+        'strIngredient2': 'Soy Sauce',
+        'strMeasure2': '3 tbsp',
+        'strIngredient3': 'Jasmine Rice',
+        'strMeasure3': '1 cup',
+      });
+      expect(meal, isNotNull);
+      expect(meal!.title, 'Teriyaki Chicken Casserole');
+      expect(meal.ingredients.length, 3);
+      expect(meal.nutritionPerServing.calories, greaterThan(100));
+      expect(meal.imageUrl, contains('themealdb.com'));
+    });
+
     test('Parses RSS 2.0 & Atom XML, auto-imports new recipes, and deduplicates',
         () async {
       const rssXml = '''
@@ -511,9 +592,40 @@ void main() {
     });
   });
 
+  group('One-Click Pantry Toggle & Always-On Smart Swaps', () {
+    test('One-click toggleRecipeIngredientInPantry adds and removes cleanly',
+        () async {
+      final controller = StewPotController(
+        healthService: _FakeWriteOnlyHealthSyncService(),
+        recipeRepository: InMemoryRecipeRepository(),
+        enableAutoFeedSyncOnInit: false,
+      );
+      await controller.initialize();
+
+      const ingredient = RecipeIngredient(
+        ingredientKey: 'tahini',
+        name: 'Tahini',
+        quantity: 2,
+        unit: 'tbsp',
+      );
+      expect(controller.isIngredientInPantry('tahini'), isFalse);
+
+      // 1st click adds to pantry
+      final added = await controller.toggleRecipeIngredientInPantry(ingredient);
+      expect(added, isTrue);
+      expect(controller.isIngredientInPantry('tahini'), isTrue);
+
+      // 2nd click removes from pantry
+      final removed =
+          await controller.toggleRecipeIngredientInPantry(ingredient);
+      expect(removed, isFalse);
+      expect(controller.isIngredientInPantry('tahini'), isFalse);
+    });
+  });
+
   group('Narrow-Phone Overflow & 3-Tab UI Verification', () {
     testWidgets(
-      'Renders 260+ lazy Recipes, RSS Feeds sheet, Settings cog, Shelves/Spice Rack, Equipment & RecipeDetail with zero overflows on 360dp phone',
+      'Renders 200 curated Recipes, unified Import & Feeds modal (no paste button), Pantry, Saved & RecipeDetail one-click pantry/swaps with zero overflows on 360dp phone',
       (tester) async {
         tester.view.physicalSize = const Size(360, 780);
         tester.view.devicePixelRatio = 1.0;
@@ -528,7 +640,8 @@ void main() {
           enableAutoFeedSyncOnInit: false,
         );
         await tester.runAsync(() => controller.initialize());
-        expect(controller.totalRecipeCount, greaterThanOrEqualTo(250));
+        expect(controller.totalRecipeCount, 200);
+        expect(controller.feeds.length, 85);
 
         await tester.pumpWidget(
           MediaQuery(
@@ -542,14 +655,34 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
-        expect(find.byIcon(Icons.rss_feed_rounded), findsOneWidget);
+        expect(find.text('Import & Feeds'), findsOneWidget);
+        // Copied-text paste button must be completely removed
+        expect(find.byIcon(Icons.content_paste_go_rounded), findsNothing);
 
-        // Open Dynamic Recipe Feeds sheet
-        await tester.tap(find.byIcon(Icons.rss_feed_rounded));
+        // Open unified Import & Feeds modal
+        await tester.tap(find.text('Import & Feeds'));
         await tester.pumpAndSettle();
-        expect(find.text('Dynamic Recipe Feeds'), findsOneWidget);
-        expect(find.text('Budget Bytes'), findsOneWidget);
-        Navigator.of(tester.element(find.text('Dynamic Recipe Feeds'))).pop();
+        expect(find.text('Import & Recipe Feeds'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('NYT Food & Dining'),
+          200,
+          scrollable: find.descendant(
+            of: find.descendant(
+              of: find.byType(RecipeFeedsSheet),
+              matching: find.byType(ListView),
+            ),
+            matching: find.byType(Scrollable),
+          ).first,
+        );
+        expect(find.text('TheMealDB Open Database'), findsOneWidget);
+        expect(find.text('NYT Food & Dining'), findsOneWidget);
+
+        // Switch to Import Recipe URL tab inside the same unified modal
+        await tester.tap(find.text('Import Recipe URL'));
+        await tester.pumpAndSettle();
+        expect(find.text('Import a Recipe from Any Website'), findsOneWidget);
+
+        Navigator.of(tester.element(find.text('Import & Recipe Feeds'))).pop();
         await tester.pumpAndSettle();
 
         // Tab 2: Pantry (Virtual Shelves + Equipment)
@@ -566,7 +699,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining('2-Wk Plan'), findsOneWidget);
 
-        // Recipe Details
+        // Recipe Details: verify one-click pantry toggle & always-on smart swaps
+        final stewMatches = await tester.runAsync(
+          () => controller.searchRecipesNow('One-Pot Golden Chicken'),
+        );
+        final chickenStew = stewMatches!.first;
         await tester.pumpWidget(
           MediaQuery(
             data: const MediaQueryData(
@@ -576,7 +713,7 @@ void main() {
             child: MaterialApp(
               home: RecipeDetailScreen(
                 controller: controller,
-                recipe: controller.visibleRecipes.first,
+                recipe: chickenStew,
               ),
             ),
           ),
@@ -588,6 +725,41 @@ void main() {
           scrollable: find.byType(Scrollable).first,
         );
         expect(find.text('Portion & Meal Slot'), findsOneWidget);
+
+        await tester.scrollUntilVisible(
+          find.text('Ingredients'),
+          220,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.drag(find.byType(ListView).first, const Offset(0, -260));
+        await tester.pumpAndSettle();
+
+        // Verify one-click In Pantry pill and always-on Smart swap strip render
+        // even for ingredients already in the pantry (e.g. Chicken Breast).
+        expect(find.text('In Pantry'), findsWidgets);
+        expect(find.textContaining('Smart swap:'), findsWidgets);
+
+        // Tap first In Pantry pill -> one-click removes from pantry live
+        final initialInPantryCount =
+            tester.widgetList(find.text('In Pantry')).length;
+        await tester.ensureVisible(find.text('In Pantry').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('In Pantry').first);
+        await tester.pumpAndSettle();
+        final afterRemoveCount =
+            tester.widgetList(find.text('In Pantry')).length;
+        expect(afterRemoveCount, initialInPantryCount - 1);
+
+        // Scroll all the way to the bottom nutrition card to guarantee zero overflows
+        await tester.scrollUntilVisible(
+          find.text('Detailed Nutrition (Health Connect Payload)'),
+          260,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(
+          find.text('Detailed Nutrition (Health Connect Payload)'),
+          findsOneWidget,
+        );
       },
     );
   });

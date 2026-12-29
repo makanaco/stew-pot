@@ -254,18 +254,17 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     final ctrl = widget.controller;
     final nutrition = _effectiveNutrition();
 
-    final ownedGear = {
-      for (final g in ctrl.equipment)
-        if (g.isOwned) g.id,
-    };
-    final activePantryKeys = {
-      for (final p in ctrl.pantry)
-        if (!p.isExpired() && p.quantity > 0) p.ingredientKey,
-    };
-
     return AnimatedBuilder(
       animation: ctrl,
       builder: (context, _) {
+        final ownedGear = {
+          for (final g in ctrl.equipment)
+            if (g.isOwned) g.id,
+        };
+        final activePantryKeys = {
+          for (final p in ctrl.pantry)
+            if (!p.isExpired() && p.quantity > 0) p.ingredientKey,
+        };
         final isSaved = ctrl.isRecipeSaved(recipe.id);
         return Scaffold(
           appBar: AppBar(
@@ -454,7 +453,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
               const SizedBox(width: 8),
               const Expanded(
                 child: Text(
-                  'Tap swap icon for smart substitutes',
+                  '1-tap pantry & smart swaps',
                   textAlign: TextAlign.end,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, color: StewPotColors.mutedInk),
@@ -482,11 +481,14 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
           // Basic Cooking Steps Preview
           Row(
             children: [
-              const Text(
-                'Basic Cooking Steps',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              const Expanded(
+                child: Text(
+                  'Basic Cooking Steps',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                ),
               ),
-              const Spacer(),
               if (recipe.sourceUrl != null && recipe.sourceUrl!.isNotEmpty)
                 TextButton.icon(
                   onPressed: _openSourceUrl,
@@ -566,27 +568,34 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
               child: Column(
                 children: [
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _MacroBigStat(
-                        label: 'Calories',
-                        value: '${nutrition.calories.round()}',
-                        unit: 'kcal',
+                      Expanded(
+                        child: _MacroBigStat(
+                          label: 'Calories',
+                          value: '${nutrition.calories.round()}',
+                          unit: 'kcal',
+                        ),
                       ),
-                      _MacroBigStat(
-                        label: 'Protein',
-                        value: '${nutrition.proteinGrams.round()}',
-                        unit: 'g',
+                      Expanded(
+                        child: _MacroBigStat(
+                          label: 'Protein',
+                          value: '${nutrition.proteinGrams.round()}',
+                          unit: 'g',
+                        ),
                       ),
-                      _MacroBigStat(
-                        label: 'Carbs',
-                        value: '${nutrition.carbsGrams.round()}',
-                        unit: 'g',
+                      Expanded(
+                        child: _MacroBigStat(
+                          label: 'Carbs',
+                          value: '${nutrition.carbsGrams.round()}',
+                          unit: 'g',
+                        ),
                       ),
-                      _MacroBigStat(
-                        label: 'Fat',
-                        value: '${nutrition.fatGrams.round()}',
-                        unit: 'g',
+                      Expanded(
+                        child: _MacroBigStat(
+                          label: 'Fat',
+                          value: '${nutrition.fatGrams.round()}',
+                          unit: 'g',
+                        ),
                       ),
                     ],
                   ),
@@ -662,7 +671,6 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
       pantry: widget.controller.pantry,
     );
     final bestSwap = availableSwaps.isNotEmpty ? availableSwaps.first : null;
-
     final displayKey = appliedSwap?.substituteKey ?? ingredient.ingredientKey;
 
     return Padding(
@@ -699,31 +707,80 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                   ],
                 ),
               ),
-              if (inPantry && appliedSwap == null)
-                const Icon(
-                  Icons.check_circle_rounded,
-                  color: StewPotColors.sage,
-                  size: 20,
-                )
-              else if (appliedSwap != null)
-                const Icon(
-                  Icons.swap_horiz_rounded,
-                  color: StewPotColors.terracotta,
-                  size: 22,
-                ),
-              if (availableSwaps.isNotEmpty)
-                IconButton(
-                  tooltip: 'Smart Substitutions',
-                  onPressed: () => _showSubstitutionsPicker(ingredient),
-                  icon: const Icon(
-                    Icons.auto_fix_high_rounded,
-                    size: 20,
-                    color: StewPotColors.terracottaDeep,
+              const SizedBox(width: 6),
+              // One-click add/remove pantry button
+              InkWell(
+                onTap: () async {
+                  final added = await widget.controller
+                      .toggleRecipeIngredientInPantry(ingredient);
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          added
+                              ? 'Added ${ingredient.name} to Pantry.'
+                              : 'Removed ${ingredient.name} from Pantry.',
+                        ),
+                        action: SnackBarAction(
+                          label: 'Undo',
+                          onPressed: () {
+                            widget.controller
+                                .toggleRecipeIngredientInPantry(ingredient);
+                          },
+                        ),
+                      ),
+                    );
+                },
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: inPantry
+                        ? StewPotColors.sageSoft
+                        : StewPotColors.cream,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: inPantry
+                          ? StewPotColors.sage
+                          : StewPotColors.border,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        inPantry
+                            ? Icons.check_circle_rounded
+                            : Icons.add_circle_outline_rounded,
+                        size: 15,
+                        color: inPantry
+                            ? StewPotColors.sage
+                            : StewPotColors.terracottaDeep,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        inPantry ? 'In Pantry' : 'Pantry',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: inPantry
+                              ? StewPotColors.sage
+                              : StewPotColors.charcoal,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+              ),
             ],
           ),
-          if (!inPantry && appliedSwap == null && bestSwap != null) ...[
+          // Always-on Smart Swap strip whenever substitutions exist (even if in pantry!)
+          if (bestSwap != null) ...[
             const SizedBox(height: 8),
             InkWell(
               onTap: () => _showSubstitutionsPicker(ingredient),
@@ -732,35 +789,49 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                 decoration: BoxDecoration(
-                  color: bestSwap.inPantry
-                      ? StewPotColors.sageSoft
-                      : StewPotColors.saffronSoft,
+                  color: appliedSwap != null
+                      ? StewPotColors.terracottaSoft
+                      : (!inPantry && bestSwap.inPantry)
+                          ? StewPotColors.sageSoft
+                          : StewPotColors.cream,
                   borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: appliedSwap != null
+                        ? StewPotColors.terracotta.withValues(alpha: 0.45)
+                        : StewPotColors.border,
+                  ),
                 ),
                 child: Row(
                   children: [
                     Icon(
-                      Icons.swap_horizontal_circle_outlined,
+                      Icons.swap_horiz_rounded,
                       size: 16,
-                      color: bestSwap.inPantry
-                          ? StewPotColors.sage
-                          : StewPotColors.saffron,
+                      color: appliedSwap != null
+                          ? StewPotColors.terracottaDeep
+                          : (!inPantry && bestSwap.inPantry)
+                              ? StewPotColors.sage
+                              : StewPotColors.terracottaDeep,
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 7),
                     Expanded(
                       child: Text(
-                        bestSwap.inPantry
-                            ? 'Smart swap in your pantry: ${bestSwap.substituteName} (${bestSwap.macroDeltaLabel})'
-                            : 'Missing — suggested swap: ${bestSwap.substituteName}',
+                        appliedSwap != null
+                            ? 'Active swap: ${appliedSwap.substituteName} (${appliedSwap.macroDeltaLabel})'
+                            : (!inPantry && bestSwap.inPantry)
+                                ? 'In-pantry swap: ${bestSwap.substituteName} (${bestSwap.macroDeltaLabel})'
+                                : 'Smart swap: ${bestSwap.substituteName}${availableSwaps.length > 1 ? ' +${availableSwaps.length - 1} more' : ''}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                    const Text(
-                      'Swap',
-                      style: TextStyle(
+                    const SizedBox(width: 6),
+                    Text(
+                      appliedSwap != null ? 'Change' : 'Swap',
+                      style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                         color: StewPotColors.terracottaDeep,
@@ -797,9 +868,13 @@ class _InfoChip extends StatelessWidget {
         children: [
           Icon(icon, size: 14, color: StewPotColors.mutedInk),
           const SizedBox(width: 5),
-          Text(
-            label,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
           ),
         ],
       ),
@@ -822,18 +897,23 @@ class _MacroBigStat extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Text(
-          '$value$unit',
-          style: const TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-            color: StewPotColors.charcoal,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            '$value$unit',
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: StewPotColors.charcoal,
+            ),
           ),
         ),
         const SizedBox(height: 2),
         Text(
           label,
-          style: const TextStyle(fontSize: 11.5, color: StewPotColors.mutedInk),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 11, color: StewPotColors.mutedInk),
         ),
       ],
     );
@@ -851,12 +931,24 @@ class _NutrientRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontSize: 13)),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            ),
           ),
         ],
       ),
