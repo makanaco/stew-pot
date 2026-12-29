@@ -223,25 +223,25 @@ class _PlanMealSheetState extends State<PlanMealSheet> {
             }).toList(),
           ),
           const SizedBox(height: 14),
-          Row(
-            children: [
-              const Text(
-                'Servings',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
-              ),
-              const Spacer(),
-              SegmentedButton<double>(
-                segments: const [
-                  ButtonSegment(value: 0.5, label: Text('0.5x')),
-                  ButtonSegment(value: 1.0, label: Text('1x')),
-                  ButtonSegment(value: 1.5, label: Text('1.5x')),
-                  ButtonSegment(value: 2.0, label: Text('2x')),
-                ],
-                selected: {_servings},
-                onSelectionChanged: (s) => setState(() => _servings = s.first),
-                style: const ButtonStyle(visualDensity: VisualDensity.compact),
-              ),
-            ],
+          const Text(
+            'Servings',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<double>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: 0.5, label: Text('0.5x')),
+                ButtonSegment(value: 1.0, label: Text('1x')),
+                ButtonSegment(value: 1.5, label: Text('1.5x')),
+                ButtonSegment(value: 2.0, label: Text('2x')),
+              ],
+              selected: {_servings},
+              onSelectionChanged: (s) => setState(() => _servings = s.first),
+              style: const ButtonStyle(visualDensity: VisualDensity.compact),
+            ),
           ),
           const SizedBox(height: 18),
           SizedBox(

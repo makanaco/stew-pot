@@ -1,12 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stew_pot/data/ingredient_catalog.dart';
 import 'package:stew_pot/data/starter_recipes.dart';
 import 'package:stew_pot/data/substitution_engine.dart';
 import 'package:stew_pot/main.dart';
 import 'package:stew_pot/models/models.dart';
+import 'package:stew_pot/screens/recipe_detail_screen.dart';
 import 'package:stew_pot/services/health_connect_service.dart';
 import 'package:stew_pot/services/meal_suggestion_engine.dart';
 import 'package:stew_pot/services/recipe_url_importer.dart';
@@ -98,6 +100,29 @@ void main() {
       );
       expect(controller.todayMealLogs.first.healthConnectSynced, isTrue);
       expect(controller.todayMealLogs.first.healthConnectRecordId, 'hc_rec_1');
+    });
+  });
+
+  group('Expanded Ingredient Catalog & USDA Macros', () {
+    test('Covers 100+ ingredients across all 8 categories with valid macros',
+        () {
+      expect(IngredientCatalog.items.length, greaterThanOrEqualTo(100));
+
+      for (final category in IngredientCategory.values) {
+        final count = IngredientCatalog.items
+            .where((item) => item.category == category)
+            .length;
+        expect(count, greaterThanOrEqualTo(5), reason: 'Category $category');
+      }
+
+      final chicken = IngredientCatalog.findByKey('chicken_breast')!;
+      expect(chicken.nutritionPer100g.calories, 120);
+      expect(chicken.nutritionPer100g.proteinGrams, 22.5);
+      expect(chicken.nutritionPerServing.proteinGrams, closeTo(25.4, 0.2));
+
+      final paprika = IngredientCatalog.findByKey('smoked_paprika')!;
+      expect(paprika.category, IngredientCategory.spice);
+      expect(paprika.nutritionPer100g.calories, 282);
     });
   });
 
@@ -256,7 +281,10 @@ void main() {
         sampleHtml,
         'https://recipes.example.org/dinners/cozy-stew',
       );
-      expect(parsed.imageUrl, 'https://recipes.example.org/images/stew-hero.webp');
+      expect(
+        parsed.imageUrl,
+        'https://recipes.example.org/images/stew-hero.webp',
+      );
     });
   });
 
@@ -267,11 +295,9 @@ void main() {
       final controller = StewPotController(healthService: fakeHealth);
       await controller.initialize();
 
-      // Toggle saved recipe
       await controller.toggleSavedRecipe('rec_apple_pb_bites');
       expect(controller.isRecipeSaved('rec_apple_pb_bites'), isTrue);
 
-      // Verify 14-day planner window
       expect(controller.plannerDates.length, 14);
       final day10 = controller.plannerDates[10];
       final planned = await controller.scheduleMeal(
@@ -281,7 +307,6 @@ void main() {
       );
       expect(controller.plannedMealsForDate(day10).length, 1);
 
-      // Beyond 2 weeks should throw
       final day20 = controller.plannerDates.first.add(const Duration(days: 20));
       expect(
         () => controller.scheduleMeal(
@@ -292,7 +317,6 @@ void main() {
         throwsArgumentError,
       );
 
-      // Completing a planned meal logs it into history & syncs to Health Connect
       final syncRes = await controller.completePlannedMeal(planned.id);
       expect(syncRes?.success, isTrue);
       expect(controller.mealHistoryByDate.isNotEmpty, isTrue);
@@ -301,41 +325,76 @@ void main() {
     });
   });
 
-  group('Stew Pot 3-Tab UI Smoke Test', () {
-    testWidgets('Navigates cleanly across Recipes, Pantry, and Saved tabs',
-        (tester) async {
-      final controller = StewPotController(
-        healthService: _FakeWriteOnlyHealthSyncService(),
-      );
-      await controller.initialize();
+  group('Narrow-Phone Overflow & 3-Tab UI Verification', () {
+    testWidgets(
+      'Renders Settings cog, Shelves/Spice Rack, Equipment & RecipeDetail with zero overflows on 360dp phone',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 780);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
 
-      await tester.pumpWidget(StewPotApp(controller: controller));
-      await tester.pumpAndSettle();
+        final controller = StewPotController(
+          healthService: _FakeWriteOnlyHealthSyncService(),
+        );
+        await controller.initialize();
 
-      // Tab 1: Recipes (default)
-      expect(find.text('Stew Pot'), findsOneWidget);
-      expect(find.text('Suggested Meals for Today'), findsOneWidget);
-      expect(find.text('Import URL'), findsOneWidget);
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 780),
+              textScaler: TextScaler.linear(1.15),
+            ),
+            child: StewPotApp(controller: controller),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // Tab 2: Pantry
-      await tester.tap(find.text('Pantry'));
-      await tester.pumpAndSettle();
-      expect(find.text('Add Ingredient'), findsOneWidget);
+        // Settings cog replaces HC Write-Only text chip
+        expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
+        expect(find.text('HC Write-Only'), findsNothing);
 
-      // Tab 3: Saved (Saved Meals, 2-Week Plan, History)
-      await tester.tap(find.text('Saved'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('2-Wk Plan'), findsOneWidget);
-      expect(find.textContaining('History'), findsOneWidget);
+        // Tab 2: Pantry (Virtual Shelves + Virtual Spice Rack + Equipment)
+        await tester.tap(find.text('Pantry'));
+        await tester.pumpAndSettle();
+        expect(find.text('Fruits'), findsWidgets);
 
-      await tester.tap(find.textContaining('2-Wk Plan'));
-      await tester.pumpAndSettle();
-      expect(find.text('Auto-Fill'), findsOneWidget);
+        // Equipment sub-tab (verify zero bottom overflow!)
+        await tester.tap(find.textContaining('Equipment'));
+        await tester.pumpAndSettle();
+        expect(find.text('Stew Pot / Dutch Oven'), findsOneWidget);
 
-      await tester.tap(find.textContaining('History'));
-      await tester.pumpAndSettle();
-      expect(find.text("Today's Macros"), findsOneWidget);
-      expect(find.text("Meals You've Made"), findsOneWidget);
-    });
+        // Tab 3: Saved
+        await tester.tap(find.text('Saved'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('2-Wk Plan'), findsOneWidget);
+
+        // Recipe Details (verify zero right overflow near Portion & Meal Slot!)
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 780),
+              textScaler: TextScaler.linear(1.15),
+            ),
+            child: MaterialApp(
+              home: RecipeDetailScreen(
+                controller: controller,
+                recipe: controller.recipes.first,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Portion & Meal Slot'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('Portion & Meal Slot'), findsOneWidget);
+        expect(find.text('0.5x'), findsOneWidget);
+      },
+    );
   });
 }

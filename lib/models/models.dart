@@ -21,24 +21,45 @@ enum MealSlot {
 }
 
 enum IngredientCategory {
-  protein('Protein'),
-  produce('Produce'),
-  dairy('Dairy & Alt'),
-  grain('Grains & Bakery'),
-  pantry('Pantry'),
-  fat('Oils & Fats'),
-  spice('Herbs & Spices'),
-  liquid('Broths & Liquids');
+  fruit('Fruits', 'Produce Shelf'),
+  vegetable('Vegetables', 'Crisper Shelf'),
+  protein('Proteins', 'Chilled Shelf'),
+  dairy('Dairy & Eggs', 'Dairy Shelf'),
+  dryGoods('Dry Goods', 'Pantry Shelf'),
+  spice('Spices', 'Spice Rack'),
+  condiment('Oils & Condiments', 'Bottle Shelf'),
+  liquid('Broths & Liquids', 'Pantry Shelf');
 
-  const IngredientCategory(this.label);
+  const IngredientCategory(this.label, this.shelfName);
 
   final String label;
+  final String shelfName;
 
   static IngredientCategory fromName(String? value) {
-    return IngredientCategory.values.firstWhere(
-      (c) => c.name == value,
-      orElse: () => IngredientCategory.pantry,
-    );
+    switch (value) {
+      case 'fruit':
+        return IngredientCategory.fruit;
+      case 'vegetable':
+      case 'produce':
+        return IngredientCategory.vegetable;
+      case 'protein':
+        return IngredientCategory.protein;
+      case 'dairy':
+        return IngredientCategory.dairy;
+      case 'dryGoods':
+      case 'grain':
+      case 'pantry':
+        return IngredientCategory.dryGoods;
+      case 'spice':
+        return IngredientCategory.spice;
+      case 'condiment':
+      case 'fat':
+        return IngredientCategory.condiment;
+      case 'liquid':
+        return IngredientCategory.liquid;
+      default:
+        return IngredientCategory.dryGoods;
+    }
   }
 }
 
@@ -211,6 +232,9 @@ class IngredientProfile {
     required this.category,
     required this.defaultUnit,
     required this.typicalShelfLifeDays,
+    required this.nutritionPer100g,
+    this.servingGrams = 100,
+    this.servingLabel = '100 g',
     this.aliases = const [],
   });
 
@@ -219,7 +243,13 @@ class IngredientProfile {
   final IngredientCategory category;
   final String defaultUnit;
   final int typicalShelfLifeDays;
+  final NutritionInfo nutritionPer100g;
+  final double servingGrams;
+  final String servingLabel;
   final List<String> aliases;
+
+  NutritionInfo get nutritionPerServing =>
+      nutritionPer100g.scale(servingGrams / 100.0);
 }
 
 class PantryItem {

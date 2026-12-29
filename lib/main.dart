@@ -4,7 +4,6 @@ import 'screens/pantry_screen.dart';
 import 'screens/recipes_screen.dart';
 import 'screens/saved_screen.dart';
 import 'screens/settings_sheet.dart';
-import 'services/health_connect_service.dart';
 import 'state/stew_pot_controller.dart';
 import 'theme/stew_pot_theme.dart';
 
@@ -100,9 +99,6 @@ class _StewPotShellState extends State<StewPotShell> {
 
         final isWide = MediaQuery.of(context).size.width >= 760;
         final ctrl = widget.controller;
-        final hcConnected =
-            ctrl.healthAvailability == HealthConnectAvailability.available &&
-                ctrl.hasHealthWritePermission;
 
         final page = switch (_selectedIndex) {
           0 => RecipesScreen(controller: ctrl),
@@ -130,28 +126,12 @@ class _StewPotShellState extends State<StewPotShell> {
             ],
           ),
           actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: ActionChip(
-                avatar: Icon(
-                  hcConnected
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                  size: 16,
-                  color: hcConnected
-                      ? StewPotColors.sage
-                      : StewPotColors.terracottaDeep,
-                ),
-                label: Text(
-                  hcConnected ? 'HC Write-Only' : 'Health Connect',
-                  style: const TextStyle(fontSize: 12),
-                ),
-                backgroundColor: hcConnected
-                    ? StewPotColors.sageSoft
-                    : StewPotColors.cardSurface,
-                onPressed: () => SettingsSheet.show(context, ctrl),
-              ),
+            IconButton(
+              tooltip: 'Settings',
+              onPressed: () => SettingsSheet.show(context, ctrl),
+              icon: const Icon(Icons.settings_outlined),
             ),
+            const SizedBox(width: 4),
           ],
         );
 

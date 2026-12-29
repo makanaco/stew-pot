@@ -368,32 +368,33 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      const Text(
-                        'Portion & Meal Slot',
-                        style: TextStyle(fontWeight: FontWeight.w800),
+                  const Text(
+                    'Portion & Meal Slot',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<double>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: 0.5, label: Text('0.5x')),
+                        ButtonSegment(value: 1.0, label: Text('1x')),
+                        ButtonSegment(value: 1.5, label: Text('1.5x')),
+                        ButtonSegment(value: 2.0, label: Text('2x')),
+                      ],
+                      selected: {_servings},
+                      onSelectionChanged: (s) =>
+                          setState(() => _servings = s.first),
+                      style: const ButtonStyle(
+                        visualDensity: VisualDensity.compact,
                       ),
-                      const Spacer(),
-                      SegmentedButton<double>(
-                        segments: const [
-                          ButtonSegment(value: 0.5, label: Text('0.5x')),
-                          ButtonSegment(value: 1.0, label: Text('1x')),
-                          ButtonSegment(value: 1.5, label: Text('1.5x')),
-                          ButtonSegment(value: 2.0, label: Text('2x')),
-                        ],
-                        selected: {_servings},
-                        onSelectionChanged: (s) =>
-                            setState(() => _servings = s.first),
-                        style: const ButtonStyle(
-                          visualDensity: VisualDensity.compact,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
+                    runSpacing: 6,
                     children: [
                       for (final slot in MealSlot.values)
                         ChoiceChip(
@@ -450,10 +451,14 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 'Ingredients',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
               ),
-              const Spacer(),
-              const Text(
-                'Tap swap icon for smart substitutes',
-                style: TextStyle(fontSize: 12, color: StewPotColors.mutedInk),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Tap swap icon for smart substitutes',
+                  textAlign: TextAlign.end,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: StewPotColors.mutedInk),
+                ),
               ),
             ],
           ),
