@@ -1438,9 +1438,194 @@ void main() {
     });
   });
 
+  group(
+      'Editable History Timestamps, Full Recipe Editing, Nutrition Toggle & Clean Sync',
+      () {
+    test(
+        'Editing a meal history timestamp updates local log and syncs delete+write to Health Connect',
+        () async {
+      final fakeHealth = _FakeHealthSyncService();
+      final controller = StewPotController(
+        healthService: fakeHealth,
+        recipeRepository: InMemoryRecipeRepository(),
+        enableAutoFeedSyncOnInit: false,
+      );
+      await controller.initialize();
+
+      final stew =
+          (await controller.searchRecipesNow('One-Pot Golden Chicken')).first;
+      final originalTime = DateTime(2026, 12, 29, 12, 30);
+      await controller.logMeal(
+        recipe: stew,
+        slot: MealSlot.lunch,
+        loggedAt: originalTime,
+      );
+      expect(fakeHealth.writtenEntries.length, 1);
+      final logged = controller.mealLogs.first;
+
+      final editedTime = DateTime(2026, 12, 29, 18, 45);
+      final res = await controller.updateMealLogTimestamp(logged.id, editedTime);
+      expect(res?.success, isTrue);
+      expect(controller.mealLogs.first.loggedAt, editedTime);
+      // Old record deleted and new timestamped record written to Health Connect
+      expect(fakeHealth.deletedEntries.length, 1);
+      expect(fakeHealth.deletedEntries.first.loggedAt, originalTime);
+      expect(fakeHealth.writtenEntries.length, 2);
+      expect(fakeHealth.writtenEntries.last.loggedAt, editedTime);
+    });
+
+    test(
+        'Imported recipes can be freely edited and toggled between Recipe vs From Ingredients nutrition (synced to Health Connect)',
+        () async {
+      final fakeHealth = _FakeHealthSyncService();
+      final controller = StewPotController(
+        healthService: fakeHealth,
+        recipeRepository: InMemoryRecipeRepository(),
+        enableAutoFeedSyncOnInit: false,
+      );
+      await controller.initialize();
+
+      final imported = Recipe(
+        id: 'imp_edit_test',
+        title: 'Imported Chicken Bowl',
+        description: 'Original description',
+        mealSlots: const [MealSlot.dinner],
+        servings: 2,
+        prepMinutes: 10,
+        cookMinutes: 15,
+        ingredients: const [
+          RecipeIngredient(
+            ingredientKey: 'chicken_breast',
+            name: 'Chicken Breast',
+            quantity: 12,
+            unit: 'oz',
+          ),
+          RecipeIngredient(
+            ingredientKey: 'olive_oil',
+            name: 'Olive Oil',
+            quantity: 2,
+            unit: 'tbsp',
+          ),
+        ],
+        requiredEquipmentIds: const ['skillet'],
+        steps: const [
+          CookingStep(stepNumber: 1, title: 'Step 1', instruction: 'Cook.'),
+        ],
+        nutritionPerServing: const NutritionInfo(
+          calories: 600,
+          proteinGrams: 50,
+          carbsGrams: 20,
+          fatGrams: 30,
+        ),
+        sourceName: 'Example Blog',
+        sourceUrl: 'https://example.com/chicken-bowl',
+        imageUrl: 'https://example.com/old.jpg',
+        isUserCreated: false,
+      );
+      await controller.addRecipe(imported);
+
+      // Edit imported recipe fields (name, description, image, ingredients, steps, recipe nutrition)
+      final edited = await controller.updateRecipe(
+        imported.copyWith(
+          title: 'My Custom Chicken Bowl',
+          description: 'Updated notes',
+          imageUrl: 'https://example.com/new.jpg',
+          nutritionPerServing: const NutritionInfo(
+            calories: 550,
+            proteinGrams: 48,
+            carbsGrams: 18,
+            fatGrams: 26,
+          ),
+        ),
+      );
+      expect(edited.title, 'My Custom Chicken Bowl');
+      expect(edited.imageUrl, 'https://example.com/new.jpg');
+      expect(controller.findRecipeById(imported.id)?.title, 'My Custom Chicken Bowl');
+
+      // Log with Recipe-level nutrition (default false) -> Health Connect receives 550 kcal
+      await controller.logMeal(recipe: edited, slot: MealSlot.dinner);
+      expect(fakeHealth.writtenEntries.last.nutrition.calories, closeTo(550, 1));
+
+      // Toggle to From Ingredients -> persisted and Health Connect receives calculated (~328 kcal)
+      final toggledCalc = await controller.setRecipeNutritionMode(
+        imported.id,
+        useCalculatedNutrition: true,
+      );
+      expect(toggledCalc!.useCalculatedNutrition, isTrue);
+      await controller.logMeal(recipe: toggledCalc, slot: MealSlot.dinner);
+      expect(fakeHealth.writtenEntries.last.nutrition.calories, closeTo(328, 35));
+
+      // Toggle back to Recipe -> Health Connect receives 550 kcal again
+      final toggledRecipe = await controller.setRecipeNutritionMode(
+        imported.id,
+        useCalculatedNutrition: false,
+      );
+      expect(toggledRecipe!.useCalculatedNutrition, isFalse);
+      await controller.logMeal(recipe: toggledRecipe, slot: MealSlot.dinner);
+      expect(fakeHealth.writtenEntries.last.nutrition.calories, closeTo(550, 1));
+    });
+
+    test(
+        'Sync friendlyError uses plain non-technical language and sync prioritizes 0-recipe sources first',
+        () async {
+      for (final err in [
+        Exception('HTTP 403'),
+        Exception('HTTP 429'),
+        Exception('HTTP 404'),
+        Exception('ClientException with SocketException: Failed host lookup'),
+        Exception('TimeoutException: timed out'),
+      ]) {
+        final msg = RecipeFeedSyncService.friendlyError(err);
+        expect(msg, isNot(contains('HTTP')));
+        expect(msg, isNot(contains('403')));
+        expect(msg, isNot(contains('404')));
+        expect(msg, isNot(contains('429')));
+        expect(msg, isNot(contains('DNS')));
+        expect(msg, isNot(contains('Rate-limited')));
+        expect(msg, isNot(contains('Feed address moved')));
+        expect(msg, isNot(contains('automated sync')));
+      }
+
+      final visitedOrder = <String>[];
+      final repo = SqliteRecipeRepository(dbPathOverride: inMemoryDatabasePath);
+      await repo.initialize();
+      await repo.upsertFeed(
+        RecipeFeed(
+          id: 'already_populated',
+          name: 'Already Populated',
+          feedUrl: 'https://pop.example.com/feed/',
+          enabled: true,
+          importedCount: 25,
+          lastSyncedAt: DateTime.now(),
+        ),
+      );
+      await repo.upsertFeed(
+        const RecipeFeed(
+          id: 'zero_source',
+          name: 'Zero Recipe Source',
+          feedUrl: 'https://zero.example.com/feed/',
+          enabled: true,
+          importedCount: 0,
+        ),
+      );
+
+      final mockClient = MockClient((req) async {
+        visitedOrder.add(req.url.host);
+        return http.Response('<rss><channel></channel></rss>', 200);
+      });
+
+      await RecipeFeedSyncService.syncEnabledFeeds(
+        repository: repo,
+        client: mockClient,
+      );
+      expect(visitedOrder.first, 'zero.example.com');
+      await repo.close();
+    });
+  });
+
   group('Narrow-Phone Overflow & 4-Tab UI Verification', () {
     testWidgets(
-      'Renders 4 bottom tabs (Recipes, Pantry, Plan, Saved), simplified cards, interactive Pantry Use Soon/Expired filters, zero Health Connect text outside Settings, and zero overflows on 360dp phone',
+      'Renders 4 bottom tabs (Recipes, Pantry, Plan, Saved), simplified sync UI, editable recipes & nutrition toggle, interactive Pantry filters, and zero overflows on 360dp phone',
       (tester) async {
         tester.view.physicalSize = const Size(360, 780);
         tester.view.devicePixelRatio = 1.0;
@@ -1497,13 +1682,15 @@ void main() {
         // Clear ingredient filter back to normal library
         await tester.tap(find.text('Clear'));
         await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'Recipes tab');
 
-        // Open Settings -> check Dietary Preferences + exclusive Import & Recipe Feeds + Health Connect setting
+        // Open Settings -> check Dietary Preferences + Recipe Sources & Import + Health Connect setting
         await tester.tap(find.byIcon(Icons.settings_outlined));
         await tester.pumpAndSettle();
         expect(find.text('Dietary Preferences'), findsOneWidget);
-        expect(find.text('Import & Recipe Feeds'), findsOneWidget);
+        expect(find.text('Recipe Sources & Import'), findsOneWidget);
         expect(find.text('Health Connect'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'Settings sheet');
 
         // Toggle a dietary preference from Settings
         await tester.tap(find.text('Edit'));
@@ -1519,10 +1706,19 @@ void main() {
         await tester.runAsync(() => controller.clearDietaryPreferences());
         await tester.pumpAndSettle();
 
-        // Open Import & Recipe Feeds exclusively from Settings
-        await tester.tap(find.text('Import & Recipe Feeds'));
+        // Open simplified Recipe Sources & Import modal from Settings
+        await tester.tap(find.text('Recipe Sources & Import'));
         await tester.pumpAndSettle();
-        expect(find.text('Import & Recipe Feeds'), findsOneWidget);
+        expect(find.text('Recipe Sources & Import'), findsOneWidget);
+        // Single simple Sync Recipes button; zero Quick Sync / Deep Sync / coding jargon
+        expect(find.text('Sync Recipes'), findsOneWidget);
+        expect(find.text('Quick Sync'), findsNothing);
+        expect(find.textContaining('Deep Sync'), findsNothing);
+        expect(find.textContaining('SQLite'), findsNothing);
+        expect(find.textContaining('FTS5'), findsNothing);
+        expect(find.textContaining('Schema.org'), findsNothing);
+        expect(find.text('DB API'), findsNothing);
+        expect(find.text('RSS'), findsNothing);
         await tester.scrollUntilVisible(
           find.text('NYT Food & Dining'),
           200,
@@ -1536,13 +1732,15 @@ void main() {
         );
         expect(find.text('TheMealDB Open Database'), findsOneWidget);
         expect(find.text('NYT Food & Dining'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'RecipeSourcesSheet Sources');
 
-        // Switch to Import Recipe URL tab inside the same unified modal
-        await tester.tap(find.text('Import Recipe URL'));
+        // Switch to Import Link tab inside the same modal
+        await tester.tap(find.text('Import Link'));
         await tester.pumpAndSettle();
-        expect(find.text('Import a Recipe from Any Website'), findsOneWidget);
+        expect(find.text('Import a Recipe'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'RecipeSourcesSheet Import');
 
-        Navigator.of(tester.element(find.text('Import & Recipe Feeds'))).pop();
+        Navigator.of(tester.element(find.text('Recipe Sources & Import'))).pop();
         await tester.pumpAndSettle();
 
         // Tab 2: Pantry — no shelf subtitles, interactive Use Soon & Expired filters, long-press details
@@ -1560,10 +1758,11 @@ void main() {
         await tester.tap(find.text('Expired'));
         await tester.pumpAndSettle();
         expect(find.text('No expired ingredients.'), findsOneWidget);
-        // Tap "Total" (or "Show All") -> restores full Pantry view!
+        // Tap "Total" -> restores full Pantry view!
         await tester.tap(find.text('Total'));
         await tester.pumpAndSettle();
         expect(find.text('Fruits'), findsWidgets);
+        expect(tester.takeException(), isNull, reason: 'Pantry tab');
 
         // Long-press Avocado on the top Fruits shelf -> opens endless-scroll IngredientDetailModal
         await tester.ensureVisible(find.text('Avocado').first);
@@ -1578,6 +1777,7 @@ void main() {
           scrollable: find.byType(Scrollable).last,
         );
         expect(find.text('Recipes Using Avocado'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'IngredientDetailModal');
         Navigator.of(
           tester.element(find.text('Recipes Using Avocado')),
         ).pop();
@@ -1608,6 +1808,7 @@ void main() {
         await tester.tap(find.textContaining('Equipment'));
         await tester.pumpAndSettle();
         expect(find.text('Stew Pot / Dutch Oven'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'Equipment tab');
 
         // Tab 3: Dedicated Plan tab (between Pantry and Saved)
         await tester.tap(find.text('Plan'));
@@ -1615,8 +1816,18 @@ void main() {
         expect(find.text('Auto-Fill'), findsOneWidget);
         expect(find.text('Day Total'), findsOneWidget);
         expect(find.textContaining('Health Connect'), findsNothing);
+        expect(tester.takeException(), isNull, reason: 'Plan tab');
 
-        // Tab 4: Saved (only Saved + History tabs; no 2-Wk Plan tab, no Health Connect copy)
+        // Log a meal so History shows a meal card with editable timestamp icon
+        final stewMatches = await tester.runAsync(
+          () => controller.searchRecipesNow('One-Pot Golden Chicken'),
+        );
+        final chickenStew = stewMatches!.first;
+        await tester.runAsync(
+          () => controller.logMeal(recipe: chickenStew, slot: MealSlot.dinner),
+        );
+
+        // Tab 4: Saved (Saved + History with editable timestamp clock button)
         await tester.tap(find.text('Saved'));
         await tester.pumpAndSettle();
         expect(find.textContaining('2-Wk Plan'), findsNothing);
@@ -1624,13 +1835,11 @@ void main() {
         await tester.tap(find.textContaining('History'));
         await tester.pumpAndSettle();
         expect(find.text('Meal History'), findsOneWidget);
+        expect(find.byIcon(Icons.schedule_rounded), findsOneWidget);
         expect(find.textContaining('Health Connect'), findsNothing);
+        expect(tester.takeException(), isNull, reason: 'Saved History tab');
 
-        // Recipe Details: Servings scaler, LogMealSheet, Compact Swaps, Long-Press, & Clean Nutrition Facts
-        final stewMatches = await tester.runAsync(
-          () => controller.searchRecipesNow('One-Pot Golden Chicken'),
-        );
-        final chickenStew = stewMatches!.first;
+        // Recipe Details: Edit Recipe, Servings scaler, LogMealSheet, Compact Swaps, Long-Press, & Nutrition Toggle
         await tester.pumpWidget(
           MediaQuery(
             data: const MediaQueryData(
@@ -1645,6 +1854,16 @@ void main() {
             ),
           ),
         );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'RecipeDetailScreen top');
+
+        // Tap Edit Recipe -> opens Edit Recipe form pre-populated with zero overflows
+        await tester.tap(find.byIcon(Icons.edit_outlined));
+        await tester.pumpAndSettle();
+        expect(find.text('Edit Recipe'), findsOneWidget);
+        expect(find.text('Save Changes'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'Edit Recipe screen');
+        Navigator.of(tester.element(find.text('Edit Recipe'))).pop();
         await tester.pumpAndSettle();
 
         // Portion & Meal Slot must NOT appear on RecipeDetailScreen anymore
@@ -1663,6 +1882,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Portion & Meal Slot'), findsOneWidget);
         expect(find.textContaining('Log to '), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'LogMealSheet');
         Navigator.of(tester.element(find.text('Portion & Meal Slot'))).pop();
         await tester.pumpAndSettle();
 
@@ -1728,14 +1948,23 @@ void main() {
             tester.widgetList(find.text('In Pantry')).length;
         expect(afterRemoveCount, initialInPantryCount - 1);
 
-        // Scroll all the way to the bottom nutrition card to guarantee zero overflows & zero Health Connect text
+        // Scroll to Nutrition Facts card -> toggle Recipe vs From Ingredients live with zero overflows!
         await tester.scrollUntilVisible(
-          find.text('Nutrition Facts'),
+          find.text('From Ingredients'),
           260,
           scrollable: find.byType(Scrollable).first,
         );
         expect(find.text('Nutrition Facts'), findsOneWidget);
+        expect(find.text('Recipe'), findsOneWidget);
+        expect(find.text('From Ingredients'), findsOneWidget);
+        await tester.tap(find.text('From Ingredients'));
+        await tester.pumpAndSettle();
+        expect(
+          controller.findRecipeById(chickenStew.id)?.useCalculatedNutrition,
+          isTrue,
+        );
         expect(find.textContaining('Health Connect'), findsNothing);
+        expect(tester.takeException(), isNull, reason: 'RecipeDetailScreen Nutrition');
       },
     );
   });

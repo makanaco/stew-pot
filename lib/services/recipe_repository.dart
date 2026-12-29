@@ -381,14 +381,17 @@ class SqliteRecipeRepository implements RecipeRepository {
           title: rawRecipe.title,
           totalMinutes: rawRecipe.totalMinutes,
         );
-        final resolvedNutrition =
-            HealthConnectNutrientEnricher.hasPublishedMacros(
-                    rawRecipe.nutritionPerServing)
-                ? rawRecipe.nutritionPerServing
-                : HealthConnectNutrientEnricher.calculateFromIngredients(
-                    rawRecipe.ingredients,
-                    servings: rawRecipe.servings,
-                  );
+        final hasSourceMacros = HealthConnectNutrientEnricher.hasPublishedMacros(
+          rawRecipe.nutritionPerServing,
+        );
+        final resolvedNutrition = hasSourceMacros
+            ? rawRecipe.nutritionPerServing
+            : HealthConnectNutrientEnricher.calculateFromIngredients(
+                rawRecipe.ingredients,
+                servings: rawRecipe.servings,
+              );
+        final useCalculated =
+            rawRecipe.useCalculatedNutrition || !hasSourceMacros;
         final normalizedSlots = Recipe.ensureDefaultMealSlots(
           rawRecipe.mealSlots,
           title: rawRecipe.title,
@@ -412,8 +415,11 @@ class SqliteRecipeRepository implements RecipeRepository {
           imageUrl: rawRecipe.imageUrl,
           tags: normalizedTags,
           isUserCreated: rawRecipe.isUserCreated,
+          useCalculatedNutrition: useCalculated,
           createdAt: rawRecipe.createdAt,
         );
+        final effectiveNutrition =
+            HealthConnectNutrientEnricher.enrichRecipeNutrition(recipe);
 
         final ingredientsText =
             recipe.ingredients.map((i) => i.name).join(' ');
@@ -432,8 +438,8 @@ class SqliteRecipeRepository implements RecipeRepository {
             'is_user_created': recipe.isUserCreated ? 1 : 0,
             'created_at':
                 (recipe.createdAt ?? DateTime(2026, 1, 1)).millisecondsSinceEpoch,
-            'calories': recipe.nutritionPerServing.calories,
-            'protein': recipe.nutritionPerServing.proteinGrams,
+            'calories': effectiveNutrition.calories,
+            'protein': effectiveNutrition.proteinGrams,
             'total_minutes': recipe.totalMinutes,
             'search_blob': searchBlob,
             'payload_json': jsonEncode(recipe.toJson()),
@@ -778,6 +784,18 @@ class SqliteRecipeRepository implements RecipeRepository {
           feed.toMap(),
           conflictAlgorithm: ConflictAlgorithm.ignore,
         );
+        batch.update(
+          'recipe_feeds',
+          {
+            'feed_url': feed.feedUrl,
+            'source_type': feed.sourceType,
+            'site_url': feed.siteUrl,
+            'last_error': null,
+          },
+          where:
+              'id = ? AND is_built_in = 1 AND (feed_url != ? OR source_type != ?)',
+          whereArgs: [feed.id, feed.feedUrl, feed.sourceType],
+        );
       }
       await batch.commit(noResult: true);
     });
@@ -872,28 +890,13 @@ class SqliteRecipeRepository implements RecipeRepository {
         raw.ingredients.isEmpty) {
       return raw;
     }
-    return Recipe(
-      id: raw.id,
-      title: raw.title,
-      description: raw.description,
-      mealSlots: raw.mealSlots,
-      servings: raw.servings,
-      prepMinutes: raw.prepMinutes,
-      cookMinutes: raw.cookMinutes,
-      ingredients: raw.ingredients,
-      requiredEquipmentIds: raw.requiredEquipmentIds,
-      steps: raw.steps,
+    return raw.copyWith(
       nutritionPerServing:
           HealthConnectNutrientEnricher.calculateFromIngredients(
         raw.ingredients,
         servings: raw.servings,
       ),
-      sourceName: raw.sourceName,
-      sourceUrl: raw.sourceUrl,
-      imageUrl: raw.imageUrl,
-      tags: raw.tags,
-      isUserCreated: raw.isUserCreated,
-      createdAt: raw.createdAt,
+      useCalculatedNutrition: true,
     );
   }
 }
@@ -938,38 +941,27 @@ class InMemoryRecipeRepository implements RecipeRepository {
       title: raw.title,
       totalMinutes: raw.totalMinutes,
     );
-    final resolvedNutrition =
-        HealthConnectNutrientEnricher.hasPublishedMacros(
-                raw.nutritionPerServing)
-            ? raw.nutritionPerServing
-            : HealthConnectNutrientEnricher.calculateFromIngredients(
-                raw.ingredients,
-                servings: raw.servings,
-              );
+    final hasSourceMacros = HealthConnectNutrientEnricher.hasPublishedMacros(
+      raw.nutritionPerServing,
+    );
+    final resolvedNutrition = hasSourceMacros
+        ? raw.nutritionPerServing
+        : HealthConnectNutrientEnricher.calculateFromIngredients(
+            raw.ingredients,
+            servings: raw.servings,
+          );
+    final useCalculated = raw.useCalculatedNutrition || !hasSourceMacros;
     final slots = Recipe.ensureDefaultMealSlots(
       raw.mealSlots,
       title: raw.title,
       tags: normalized,
       calories: resolvedNutrition.calories,
     );
-    return Recipe(
-      id: raw.id,
-      title: raw.title,
-      description: raw.description,
+    return raw.copyWith(
       mealSlots: slots,
-      servings: raw.servings,
-      prepMinutes: raw.prepMinutes,
-      cookMinutes: raw.cookMinutes,
-      ingredients: raw.ingredients,
-      requiredEquipmentIds: raw.requiredEquipmentIds,
-      steps: raw.steps,
       nutritionPerServing: resolvedNutrition,
-      sourceName: raw.sourceName,
-      sourceUrl: raw.sourceUrl,
-      imageUrl: raw.imageUrl,
       tags: normalized,
-      isUserCreated: raw.isUserCreated,
-      createdAt: raw.createdAt,
+      useCalculatedNutrition: useCalculated,
     );
   }
 

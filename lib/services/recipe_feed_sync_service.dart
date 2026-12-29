@@ -63,8 +63,10 @@ class _ResilientSyncHttp {
   http.Client _client;
   final Map<String, int> _hostFailures = {};
   final Set<String> _trippedHosts = {};
+  final Map<String, DateTime> _hostNextAllowed = {};
 
   http.Client get client => _client;
+  bool get isLiveNetwork => _injectedClient == null;
 
   bool isHostTripped(Uri uri) => _trippedHosts.contains(uri.host.toLowerCase());
 
@@ -75,11 +77,23 @@ class _ResilientSyncHttp {
 
   void recordHostFailure(Uri uri, {bool hardBlock = false}) {
     final host = uri.host.toLowerCase();
-    final next = (_hostFailures[host] ?? 0) + (hardBlock ? 2 : 1);
+    final next = (_hostFailures[host] ?? 0) + (hardBlock ? 3 : 1);
     _hostFailures[host] = next;
-    if (next >= 2) {
+    if (next >= 3) {
       _trippedHosts.add(host);
     }
+  }
+
+  Future<void> _paceHost(Uri uri) async {
+    if (!isLiveNetwork) return;
+    final host = uri.host.toLowerCase();
+    final nextAllowed = _hostNextAllowed[host];
+    final now = DateTime.now();
+    if (nextAllowed != null && nextAllowed.isAfter(now)) {
+      await Future<void>.delayed(nextAllowed.difference(now));
+    }
+    _hostNextAllowed[host] =
+        DateTime.now().add(const Duration(milliseconds: 220));
   }
 
   void _rotateClientIfOwned() {
@@ -93,21 +107,38 @@ class _ResilientSyncHttp {
   Future<http.Response> getWithRetry(
     Uri uri, {
     required Map<String, String> headers,
-    Duration timeout = const Duration(seconds: 10),
+    Duration timeout = const Duration(seconds: 12),
     int maxAttempts = 2,
   }) async {
     if (isHostTripped(uri)) {
-      throw const _HostSkippedException('Source temporarily unreachable');
+      throw const _HostSkippedException('Temporarily unavailable');
     }
 
     Object? lastError;
     for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+      await _paceHost(uri);
       try {
         final response = await _client
             .get(uri, headers: headers)
             .timeout(timeout);
-        if (response.statusCode == 403 || response.statusCode == 429) {
-          recordHostFailure(uri, hardBlock: true);
+        if (response.statusCode == 429) {
+          // Politely honor Retry-After (bounded to 4s) and retry instead of immediately failing.
+          final retryAfterSec =
+              int.tryParse(response.headers['retry-after'] ?? '') ?? 2;
+          final waitMs = (retryAfterSec.clamp(1, 4)) * 1000;
+          if (isLiveNetwork) {
+            _hostNextAllowed[uri.host.toLowerCase()] =
+                DateTime.now().add(Duration(milliseconds: waitMs));
+          }
+          if (attempt < maxAttempts) {
+            if (isLiveNetwork) {
+              await Future<void>.delayed(Duration(milliseconds: waitMs));
+            }
+            continue;
+          }
+          recordHostFailure(uri);
+        } else if (response.statusCode == 403) {
+          recordHostFailure(uri);
         } else if (response.statusCode >= 200 && response.statusCode < 300) {
           recordHostSuccess(uri);
         }
@@ -125,7 +156,7 @@ class _ResilientSyncHttp {
         // Transient socket reset, connection closed, or timeout: rotate client & retry once
         _rotateClientIfOwned();
         if (attempt < maxAttempts) {
-          await Future<void>.delayed(Duration(milliseconds: 450 * attempt));
+          await Future<void>.delayed(Duration(milliseconds: 500 * attempt));
           continue;
         }
         recordHostFailure(uri);
@@ -151,53 +182,37 @@ class _HostSkippedException implements Exception {
   String toString() => message;
 }
 
-/// Multi-source dynamic recipe sync engine subscribed by default to 85 active,
-/// legitimate RSS/Atom feeds, XML recipe sitemaps (including BBC Good Food,
-/// NYT Cooking, Serious Eats, Simply Recipes, Allrecipes), and TheMealDB.
-///
-/// Uses a concurrent worker pool, O(log N) SQLite URL deduplication, batched
-/// commits, WordPress RSS pagination, per-host circuit breakers, and graceful
-/// cancellation so users can grow from the tight 200-recipe bundled app to
-/// 10,000+ recipes smoothly — including in the background.
+/// Multi-source dynamic recipe sync engine subscribed by default to 85 active
+/// recipe sites and open databases.
 class RecipeFeedSyncService {
   static const int defaultFirstSyncTarget = 10000;
 
   static const Map<String, String> _requestHeaders = {
     'User-Agent':
-        'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36',
     'Accept':
-        'application/rss+xml, application/atom+xml, application/xml, text/xml, application/json, text/html',
-    'Connection': 'close',
+        'application/rss+xml, application/atom+xml, application/xml, text/xml, application/json, text/html;q=0.9, */*;q=0.8',
+    'Accept-Language': 'en-US,en;q=0.9',
+    'Cache-Control': 'no-cache',
   };
 
-  /// Turns noisy low-level network/socket exceptions into concise user-friendly text.
+  /// Turns any low-level network/site issue into plain, everyday language with
+  /// zero technical or coding jargon.
   static String friendlyError(Object error) {
     if (error is _HostSkippedException) return error.message;
     final lower = error.toString().toLowerCase();
     if (lower.contains('failed host lookup') ||
         lower.contains('nodename nor servname')) {
-      return 'Source unreachable (DNS/offline)';
+      return 'Offline — will try again later';
     }
     if (lower.contains('socketexception') ||
         lower.contains('clientexception') ||
         lower.contains('connection reset') ||
         lower.contains('connection closed')) {
-      return 'Connection interrupted — will retry next sync';
+      return 'Connection interrupted — will try again';
     }
     if (lower.contains('timeoutexception') || lower.contains('timed out')) {
-      return 'Source timed out — skipped for now';
-    }
-    if (lower.contains('handshake') || lower.contains('certificate')) {
-      return 'Secure connection unavailable';
-    }
-    if (lower.contains('http 403')) {
-      return 'Site restricts automated sync (HTTP 403)';
-    }
-    if (lower.contains('http 429')) {
-      return 'Rate-limited by site (HTTP 429)';
-    }
-    if (lower.contains('http 404')) {
-      return 'Feed address moved (HTTP 404)';
+      return 'Took too long to respond';
     }
     return 'Temporarily unavailable';
   }
@@ -298,7 +313,7 @@ class RecipeFeedSyncService {
     RecipeFeed(
       id: 'feed_epicurious',
       name: 'Epicurious',
-      feedUrl: 'https://www.epicurious.com/feed/rss',
+      feedUrl: 'https://www.epicurious.com/feed/recipes-rss-feed/rss',
       siteUrl: 'https://www.epicurious.com',
       sourceType: 'rss',
       category: 'Databases & Major',
@@ -308,7 +323,7 @@ class RecipeFeedSyncService {
     RecipeFeed(
       id: 'feed_food52',
       name: 'Food52 Recipes',
-      feedUrl: 'https://food52.com/recipes.rss',
+      feedUrl: 'https://food52.com/blog.rss',
       siteUrl: 'https://food52.com/recipes',
       sourceType: 'rss',
       category: 'Databases & Major',
@@ -362,7 +377,7 @@ class RecipeFeedSyncService {
     RecipeFeed(id: 'feed_minimalist_baker', name: 'Minimalist Baker', feedUrl: 'https://minimalistbaker.com/feed/', siteUrl: 'https://minimalistbaker.com', category: 'Plant-Based', enabled: true, isBuiltIn: true),
     RecipeFeed(id: 'feed_love_and_lemons', name: 'Love and Lemons', feedUrl: 'https://www.loveandlemons.com/feed/', siteUrl: 'https://www.loveandlemons.com', category: 'Plant-Based', enabled: true, isBuiltIn: true),
     RecipeFeed(id: 'feed_rainbow_plant_life', name: 'Rainbow Plant Life', feedUrl: 'https://rainbowplantlife.com/feed/', siteUrl: 'https://rainbowplantlife.com', category: 'Plant-Based', enabled: true, isBuiltIn: true),
-    RecipeFeed(id: 'feed_pick_up_limes', name: 'Pick Up Limes', feedUrl: 'https://www.pickuplimes.com/feed/', siteUrl: 'https://www.pickuplimes.com', category: 'Plant-Based', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_pick_up_limes', name: 'Pick Up Limes', feedUrl: 'https://www.pickuplimes.com/sitemap.xml', siteUrl: 'https://www.pickuplimes.com', sourceType: 'sitemap', category: 'Plant-Based', enabled: true, isBuiltIn: true),
     RecipeFeed(id: 'feed_vegan_richa', name: 'Vegan Richa', feedUrl: 'https://www.veganricha.com/feed/', siteUrl: 'https://www.veganricha.com', category: 'Plant-Based', enabled: true, isBuiltIn: true),
     RecipeFeed(id: 'feed_oh_she_glows', name: 'Oh She Glows', feedUrl: 'https://ohsheglows.com/feed/', siteUrl: 'https://ohsheglows.com', category: 'Plant-Based', enabled: true, isBuiltIn: true),
     RecipeFeed(id: 'feed_nora_cooks', name: 'Nora Cooks', feedUrl: 'https://www.noracooks.com/feed/', siteUrl: 'https://www.noracooks.com', category: 'Plant-Based', enabled: true, isBuiltIn: true),
@@ -374,7 +389,7 @@ class RecipeFeedSyncService {
     // --- Global Cuisines (16) ---
     RecipeFeed(id: 'feed_woks_of_life', name: 'The Woks of Life', feedUrl: 'https://thewoksoflife.com/feed/', siteUrl: 'https://thewoksoflife.com', category: 'Global', enabled: true, isBuiltIn: true),
     RecipeFeed(id: 'feed_just_one_cookbook', name: 'Just One Cookbook', feedUrl: 'https://www.justonecookbook.com/feed/', siteUrl: 'https://www.justonecookbook.com', category: 'Global', enabled: true, isBuiltIn: true),
-    RecipeFeed(id: 'feed_maangchi', name: 'Maangchi', feedUrl: 'https://www.maangchi.com/feed', siteUrl: 'https://www.maangchi.com', category: 'Global', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_maangchi', name: 'Maangchi', feedUrl: 'https://www.maangchi.com/feed/', siteUrl: 'https://www.maangchi.com', category: 'Global', enabled: true, isBuiltIn: true),
     RecipeFeed(id: 'feed_hot_thai_kitchen', name: 'Hot Thai Kitchen', feedUrl: 'https://hot-thai-kitchen.com/feed/', siteUrl: 'https://hot-thai-kitchen.com', category: 'Global', enabled: true, isBuiltIn: true),
     RecipeFeed(id: 'feed_omnivores_cookbook', name: "Omnivore's Cookbook", feedUrl: 'https://omnivorescookbook.com/feed/', siteUrl: 'https://omnivorescookbook.com', category: 'Global', enabled: true, isBuiltIn: true),
     RecipeFeed(id: 'feed_tiffy_cooks', name: 'Tiffy Cooks', feedUrl: 'https://tiffycooks.com/feed/', siteUrl: 'https://tiffycooks.com', category: 'Global', enabled: true, isBuiltIn: true),
@@ -391,7 +406,7 @@ class RecipeFeedSyncService {
 
     // --- Baking, Bread & Comfort Classics (9) ---
     RecipeFeed(id: 'feed_sallys_baking', name: "Sally's Baking Addiction", feedUrl: 'https://sallysbakingaddiction.com/feed/', siteUrl: 'https://sallysbakingaddiction.com', category: 'Baking & Bread', enabled: true, isBuiltIn: true),
-    RecipeFeed(id: 'feed_king_arthur', name: 'King Arthur Baking', feedUrl: 'https://www.kingarthurbaking.com/blog/feed', siteUrl: 'https://www.kingarthurbaking.com/recipes', category: 'Baking & Bread', enabled: true, isBuiltIn: true),
+    RecipeFeed(id: 'feed_king_arthur', name: 'King Arthur Baking', feedUrl: 'https://www.kingarthurbaking.com/blog/rss.xml', siteUrl: 'https://www.kingarthurbaking.com/recipes', category: 'Baking & Bread', enabled: true, isBuiltIn: true),
     RecipeFeed(id: 'feed_preppy_kitchen', name: 'Preppy Kitchen', feedUrl: 'https://preppykitchen.com/feed/', siteUrl: 'https://preppykitchen.com', category: 'Baking & Bread', enabled: true, isBuiltIn: true),
     RecipeFeed(id: 'feed_sugar_spun_run', name: 'Sugar Spun Run', feedUrl: 'https://sugarspunrun.com/feed/', siteUrl: 'https://sugarspunrun.com', category: 'Baking & Bread', enabled: true, isBuiltIn: true),
     RecipeFeed(id: 'feed_handle_the_heat', name: 'Handle the Heat', feedUrl: 'https://handletheheat.com/feed/', siteUrl: 'https://handletheheat.com', category: 'Baking & Bread', enabled: true, isBuiltIn: true),
@@ -580,22 +595,20 @@ class RecipeFeedSyncService {
         totalMinutes: 34,
       ),
       isUserCreated: false,
+      useCalculatedNutrition: true,
       createdAt: DateTime.now(),
     );
   }
 
-  /// Syncs enabled feeds, sitemaps, and open databases concurrently.
-  ///
-  /// - [deepSync]: when true, paginates WordPress RSS feeds (`?paged=2..N`), expands
-  ///   XML sitemaps (BBC Good Food, NYT Cooking, Serious Eats, Simply Recipes, Allrecipes),
-  ///   and targets [targetTotalRecipes] (default 10,000) using a concurrent worker pool.
-  /// - [isCancelled]: checked continuously so the user can pause/stop cleanly anytime.
+  /// Syncs enabled recipe sources in priority order (0-recipe and oldest-synced
+  /// sources first), using polite per-host concurrency, automatic moved-address
+  /// recovery, and batched commits so progress is never lost.
   static Future<FeedSyncReport> syncEnabledFeeds({
     required RecipeRepository repository,
-    int maxNewPerFeed = 5,
-    bool deepSync = false,
+    int maxNewPerFeed = 120,
+    bool deepSync = true,
     int targetTotalRecipes = defaultFirstSyncTarget,
-    int concurrency = 6,
+    int concurrency = 2,
     http.Client? client,
     bool Function()? isCancelled,
     void Function(FeedSyncProgress)? onProgress,
@@ -604,6 +617,16 @@ class RecipeFeedSyncService {
     final feeds = (await repository.getFeeds())
         .where((f) => f.enabled)
         .toList();
+    // Prioritize sources with 0 imported recipes or oldest sync time so every
+    // enabled source gets a fair turn even if an earlier run stopped midway.
+    feeds.sort((a, b) {
+      final aZero = a.importedCount == 0 ? 0 : 1;
+      final bZero = b.importedCount == 0 ? 0 : 1;
+      if (aZero != bZero) return aZero.compareTo(bZero);
+      final aTime = a.lastSyncedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final bTime = b.lastSyncedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return aTime.compareTo(bTime);
+    });
     int totalNow = await repository.countRecipes();
 
     if (feeds.isEmpty) {
@@ -622,7 +645,7 @@ class RecipeFeedSyncService {
     int completedFeeds = 0;
     bool cancelled = false;
 
-    final effectivePerFeedLimit = deepSync ? 180 : maxNewPerFeed;
+    final effectivePerFeedLimit = deepSync ? maxNewPerFeed : maxNewPerFeed.clamp(1, 20);
 
     try {
       for (final feed in feeds) {
@@ -647,6 +670,8 @@ class RecipeFeedSyncService {
 
         int importedForFeed = 0;
         String? feedError;
+        String effectiveFeedUrl = feed.feedUrl;
+        String effectiveSourceType = feed.sourceType;
 
         try {
           if (feed.sourceType == 'themealdb') {
@@ -662,13 +687,16 @@ class RecipeFeedSyncService {
               await onBatchCommitted?.call();
             }
           } else {
-            final candidateLinks = await _discoverUrlsForFeed(
+            final discovery = await _discoverUrlsForFeed(
               feed: feed,
               session: session,
               deepSync: deepSync,
               maxCandidates: effectivePerFeedLimit * 2,
               isCancelled: isCancelled,
             );
+            effectiveFeedUrl = discovery.resolvedFeedUrl;
+            effectiveSourceType = discovery.resolvedSourceType;
+            final candidateLinks = discovery.urls;
 
             final existing = await repository.existingSourceUrls(candidateLinks);
             final unseen = candidateLinks
@@ -725,12 +753,12 @@ class RecipeFeedSyncService {
                     uri,
                     headers: const {
                       'User-Agent':
-                          'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
+                          'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36',
                       'Accept':
-                          'text/html,application/xhtml+xml,application/json',
-                      'Connection': 'close',
+                          'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
+                      'Accept-Language': 'en-US,en;q=0.9',
                     },
-                    timeout: const Duration(seconds: 10),
+                    timeout: const Duration(seconds: 12),
                     maxAttempts: 2,
                   );
                   if (res.statusCode < 200 || res.statusCode >= 300) continue;
@@ -763,12 +791,13 @@ class RecipeFeedSyncService {
                       totalMinutes: recipe.totalMinutes,
                     ),
                     isUserCreated: false,
+                    useCalculatedNutrition: recipe.useCalculatedNutrition,
                     createdAt: DateTime.now(),
                   );
                   pendingBatch.add(stamped);
                   importedForFeed++;
                   addedTitles.add(stamped.title);
-                  if (pendingBatch.length >= 12) {
+                  if (pendingBatch.length >= 10) {
                     await flushBatch();
                   }
                 } catch (_) {
@@ -790,6 +819,8 @@ class RecipeFeedSyncService {
         try {
           await repository.upsertFeed(
             feed.copyWith(
+              feedUrl: effectiveFeedUrl,
+              sourceType: effectiveSourceType,
               lastSyncedAt: DateTime.now(),
               importedCount: feed.importedCount + importedForFeed,
               lastError: feedError,
@@ -828,9 +859,9 @@ class RecipeFeedSyncService {
     const letters = 'abcdefghijklmnopqrstuvwxyz';
     final collected = <Recipe>[];
 
-    for (int i = 0; i < letters.length; i += 4) {
+    for (int i = 0; i < letters.length; i += 3) {
       if (isCancelled?.call() == true) break;
-      final chunk = letters.substring(i, (i + 4).clamp(0, letters.length));
+      final chunk = letters.substring(i, (i + 3).clamp(0, letters.length));
       await Future.wait(
         chunk.split('').map((letter) async {
           try {
@@ -839,7 +870,7 @@ class RecipeFeedSyncService {
                 'https://www.themealdb.com/api/json/v1/1/search.php?f=$letter',
               ),
               headers: _requestHeaders,
-              timeout: const Duration(seconds: 9),
+              timeout: const Duration(seconds: 10),
               maxAttempts: 2,
             );
             if (res.statusCode != 200) return;
@@ -870,7 +901,7 @@ class RecipeFeedSyncService {
     return fresh.map((r) => r.title).toList();
   }
 
-  static Future<List<String>> _discoverUrlsForFeed({
+  static Future<_FeedDiscoveryResult> _discoverUrlsForFeed({
     required RecipeFeed feed,
     required _ResilientSyncHttp session,
     required bool deepSync,
@@ -891,20 +922,105 @@ class RecipeFeedSyncService {
       }
     }
 
-    final firstRes = await session.getWithRetry(
-      Uri.parse(feed.feedUrl),
-      headers: _requestHeaders,
-      timeout: const Duration(seconds: 10),
-      maxAttempts: 2,
-    );
-    if (firstRes.statusCode < 200 || firstRes.statusCode >= 300) {
-      throw Exception('HTTP ${firstRes.statusCode}');
+    String resolvedFeedUrl = feed.feedUrl;
+    String resolvedSourceType = feed.sourceType;
+    http.Response? firstRes;
+
+    try {
+      final res = await session.getWithRetry(
+        Uri.parse(feed.feedUrl),
+        headers: _requestHeaders,
+        timeout: const Duration(seconds: 12),
+        maxAttempts: 2,
+      );
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        firstRes = res;
+      }
+    } catch (_) {
+      // Fall through to alternate feed discovery if live network.
     }
 
-    if (feed.sourceType == 'sitemap') {
-      final requireRecipePath = feed.feedUrl.contains('bbcgoodfood') ||
-          feed.feedUrl.contains('nytimes') ||
-          feed.feedUrl.contains('allrecipes');
+    // Automatic moved-address recovery on 404/403: check common alternate
+    // feed/sitemap paths or HTML <link rel="alternate"> from the site homepage.
+    if (firstRes == null && session.isLiveNetwork && feed.siteUrl.isNotEmpty) {
+      final siteUri = Uri.tryParse(feed.siteUrl);
+      if (siteUri != null && !session.isHostTripped(siteUri)) {
+        final origin = '${siteUri.scheme}://${siteUri.host}';
+        final fallbacks = <(String, String)>[
+          ('$origin/feed/', 'rss'),
+          ('$origin/recipes/feed/', 'rss'),
+          ('$origin/rss.xml', 'rss'),
+          ('$origin/sitemap_index.xml', 'sitemap'),
+          ('$origin/sitemap.xml', 'sitemap'),
+        ].where((c) => c.$1 != feed.feedUrl).toList();
+
+        for (final candidate in fallbacks) {
+          if (isCancelled?.call() == true) break;
+          try {
+            final alt = await session.getWithRetry(
+              Uri.parse(candidate.$1),
+              headers: _requestHeaders,
+              timeout: const Duration(seconds: 9),
+              maxAttempts: 1,
+            );
+            if (alt.statusCode >= 200 &&
+                alt.statusCode < 300 &&
+                (alt.body.contains('<rss') ||
+                    alt.body.contains('<feed') ||
+                    alt.body.contains('<urlset') ||
+                    alt.body.contains('<sitemapindex'))) {
+              firstRes = alt;
+              resolvedFeedUrl = candidate.$1;
+              resolvedSourceType = candidate.$2;
+              break;
+            }
+          } catch (_) {}
+        }
+
+        // Last resort: inspect homepage <link rel="alternate" type="application/rss+xml">
+        if (firstRes == null && isCancelled?.call() != true) {
+          try {
+            final home = await session.getWithRetry(
+              siteUri,
+              headers: _requestHeaders,
+              timeout: const Duration(seconds: 9),
+              maxAttempts: 1,
+            );
+            if (home.statusCode >= 200 && home.statusCode < 300) {
+              final linkMatch = RegExp(
+                r'''<link[^>]+type=["']application/(?:rss|atom)\+xml["'][^>]+href=["']([^"']+)["']''',
+                caseSensitive: false,
+              ).firstMatch(home.body);
+              final rawHref = linkMatch?.group(1)?.trim();
+              if (rawHref != null && rawHref.isNotEmpty) {
+                final resolvedUri = siteUri.resolve(rawHref);
+                final alt = await session.getWithRetry(
+                  resolvedUri,
+                  headers: _requestHeaders,
+                  timeout: const Duration(seconds: 9),
+                  maxAttempts: 1,
+                );
+                if (alt.statusCode >= 200 && alt.statusCode < 300) {
+                  firstRes = alt;
+                  resolvedFeedUrl = resolvedUri.toString();
+                  resolvedSourceType = 'rss';
+                }
+              }
+            }
+          } catch (_) {}
+        }
+      }
+    }
+
+    if (firstRes == null) {
+      throw const _HostSkippedException('Temporarily unavailable');
+    }
+
+    if (resolvedSourceType == 'sitemap') {
+      final requireRecipePath = resolvedFeedUrl.contains('bbcgoodfood') ||
+          resolvedFeedUrl.contains('nytimes') ||
+          resolvedFeedUrl.contains('allrecipes') ||
+          resolvedFeedUrl.contains('pickuplimes');
       final childSitemaps = extractChildSitemaps(
         firstRes.body,
         maxSitemaps: deepSync ? 4 : 1,
@@ -935,25 +1051,29 @@ class RecipeFeedSyncService {
           requireRecipePath: requireRecipePath,
         );
       }
-      return discovered;
+      return _FeedDiscoveryResult(
+        urls: discovered,
+        resolvedFeedUrl: resolvedFeedUrl,
+        resolvedSourceType: resolvedSourceType,
+      );
     }
 
     // RSS / Atom feed page 1
     addAllFiltered(extractFeedLinks(firstRes.body, maxLinks: maxCandidates));
 
-    // In Deep Sync mode, paginate WordPress RSS feeds (?paged=2..10) to reach 10,000+ recipes.
-    if (deepSync && feed.feedUrl.contains('/feed')) {
-      for (int page = 2; page <= 10; page++) {
+    // Paginate WordPress feeds (?paged=2..8) to steadily grow the library.
+    if (deepSync && resolvedFeedUrl.contains('/feed')) {
+      for (int page = 2; page <= 8; page++) {
         if (isCancelled?.call() == true || discovered.length >= maxCandidates) {
           break;
         }
-        final sep = feed.feedUrl.contains('?') ? '&' : '?';
-        final pagedUrl = '${feed.feedUrl}${sep}paged=$page';
+        final sep = resolvedFeedUrl.contains('?') ? '&' : '?';
+        final pagedUrl = '$resolvedFeedUrl${sep}paged=$page';
         try {
           final res = await session.getWithRetry(
             Uri.parse(pagedUrl),
             headers: _requestHeaders,
-            timeout: const Duration(seconds: 8),
+            timeout: const Duration(seconds: 9),
             maxAttempts: 2,
           );
           if (res.statusCode != 200) break;
@@ -968,7 +1088,11 @@ class RecipeFeedSyncService {
       }
     }
 
-    return discovered;
+    return _FeedDiscoveryResult(
+      urls: discovered,
+      resolvedFeedUrl: resolvedFeedUrl,
+      resolvedSourceType: resolvedSourceType,
+    );
   }
 
   static double _parseLeadingQty(String raw) {
@@ -984,4 +1108,16 @@ class RecipeFeedSyncService {
     }
     return [MealSlot.lunch, MealSlot.dinner];
   }
+}
+
+class _FeedDiscoveryResult {
+  const _FeedDiscoveryResult({
+    required this.urls,
+    required this.resolvedFeedUrl,
+    required this.resolvedSourceType,
+  });
+
+  final List<String> urls;
+  final String resolvedFeedUrl;
+  final String resolvedSourceType;
 }

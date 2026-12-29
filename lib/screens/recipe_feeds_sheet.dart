@@ -1,15 +1,11 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../services/recipe_feed_sync_service.dart';
 import '../state/stew_pot_controller.dart';
 import '../theme/stew_pot_theme.dart';
 
-/// Unified modal combining:
-/// 1. Dynamic Online Recipe Feeds & Databases (85+ active RSS feeds, NYT Cooking,
-///    BBC Good Food, TheMealDB, Serious Eats, Allrecipes, plus custom RSS feeds)
-///    with Quick Sync & 10,000+ Deep Catalog Sync.
-/// 2. Direct single-recipe Web URL Importer (Schema.org JSON-LD + primary photo).
+/// Unified modal for managing online recipe sources and importing individual
+/// recipe links, using clean everyday language with a single Sync button.
 class RecipeFeedsSheet extends StatefulWidget {
   const RecipeFeedsSheet({
     super.key,
@@ -47,7 +43,7 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
 
-  // Feeds tab state
+  // Sources tab state
   final _feedSearchCtrl = TextEditingController();
   final _customNameCtrl = TextEditingController();
   final _customUrlCtrl = TextEditingController();
@@ -55,7 +51,7 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
   String? _selectedCategory;
   String? _addFeedError;
 
-  // Import URL tab state
+  // Import link tab state
   final _recipeUrlCtrl = TextEditingController();
   bool _importingUrl = false;
   String? _importUrlError;
@@ -91,33 +87,29 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
       setState(() => _addFeedError = null);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Subscribed to custom recipe feed!')),
+          const SnackBar(content: Text('Added recipe source.')),
         );
       }
-    } catch (e) {
-      setState(() => _addFeedError = e.toString());
+    } catch (_) {
+      setState(() => _addFeedError = 'Please enter a valid website link.');
     }
   }
 
-  Future<void> _handleSync({required bool deepSync}) async {
-    final report = await widget.controller.syncRecipeFeeds(
-      deepSync: deepSync,
-      maxNewPerFeed: deepSync ? 180 : 4,
-      targetTotalRecipes: RecipeFeedSyncService.defaultFirstSyncTarget,
-    );
+  Future<void> _handleSync() async {
+    final report = await widget.controller.syncRecipeFeeds();
     if (!mounted) return;
     final msg = report.wasCancelled
-        ? 'Sync paused — added ${report.recipesAdded} recipes (${report.totalRecipesNow} total).'
+        ? 'Sync paused — ${report.recipesAdded} new recipes saved.'
         : report.recipesAdded > 0
-            ? 'Added ${report.recipesAdded} new recipes (${report.totalRecipesNow} total in library)!'
-            : 'Checked ${report.feedsChecked} sources — library up to date (${report.totalRecipesNow} total).';
+            ? 'Added ${report.recipesAdded} new recipes!'
+            : 'All checked sources are up to date.';
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   Future<void> _handleImportSingleUrl() async {
     final raw = _recipeUrlCtrl.text.trim();
     if (raw.isEmpty) {
-      setState(() => _importUrlError = 'Please enter a recipe URL.');
+      setState(() => _importUrlError = 'Please enter a recipe link.');
       return;
     }
     setState(() {
@@ -131,13 +123,14 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
       setState(() => _importingUrl = false);
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Imported & saved "${recipe.title}"!')),
+        SnackBar(content: Text('Imported "${recipe.title}"!')),
       );
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _importingUrl = false;
-        _importUrlError = e.toString();
+        _importUrlError =
+            'Could not find a recipe at that link. Please double-check the address.';
       });
     }
   }
@@ -176,26 +169,17 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
                 Row(
                   children: [
                     const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Import & Recipe Feeds',
-                            style: TextStyle(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          Text(
-                            'SQLite FTS5 library • Schema.org & open databases',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: StewPotColors.mutedInk,
-                            ),
-                          ),
-                        ],
+                      child: Text(
+                        'Recipe Sources & Import',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 18.5,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
@@ -223,8 +207,8 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
                   unselectedLabelColor: StewPotColors.mutedInk,
                   indicatorColor: StewPotColors.terracotta,
                   tabs: [
-                    Tab(text: 'Feeds & Databases ($enabledCount/${ctrl.feeds.length})'),
-                    const Tab(text: 'Import Recipe URL'),
+                    Tab(text: 'Sources ($enabledCount/${ctrl.feeds.length})'),
+                    const Tab(text: 'Import Link'),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -232,8 +216,8 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
                   child: TabBarView(
                     controller: _tabController,
                     children: [
-                      _buildFeedsTab(ctrl),
-                      _buildImportUrlTab(),
+                      _buildSourcesTab(ctrl),
+                      _buildImportLinkTab(),
                     ],
                   ),
                 ),
@@ -245,7 +229,7 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
     );
   }
 
-  Widget _buildFeedsTab(StewPotController ctrl) {
+  Widget _buildSourcesTab(StewPotController ctrl) {
     final progress = ctrl.feedSyncProgress;
     final categories = ctrl.feeds.map((f) => f.category).toSet().toList();
 
@@ -256,8 +240,7 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
       if (_feedSearch.isNotEmpty) {
         final q = _feedSearch.toLowerCase();
         return f.name.toLowerCase().contains(q) ||
-            f.category.toLowerCase().contains(q) ||
-            f.feedUrl.toLowerCase().contains(q);
+            f.category.toLowerCase().contains(q);
       }
       return true;
     }).toList();
@@ -273,23 +256,23 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   title: const Text(
-                    'Auto-grow library from active feeds',
+                    'Auto-sync recipes on launch',
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                   ),
-                  subtitle: Text(
-                    ctrl.lastFeedAutoSync == null
-                        ? 'Targets 10,000+ recipes on first sync (resumable)'
-                        : 'Last synced ${DateFormat('MMM d • h:mm a').format(ctrl.lastFeedAutoSync!)}',
-                    style: const TextStyle(fontSize: 12),
-                  ),
+                  subtitle: ctrl.lastFeedAutoSync == null
+                      ? null
+                      : Text(
+                          'Last updated ${DateFormat('MMM d • h:mm a').format(ctrl.lastFeedAutoSync!)}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
                   value: ctrl.autoSyncFeeds,
                   onChanged: (v) => ctrl.setAutoSyncFeeds(v),
                 ),
                 if (ctrl.isSyncingFeeds && progress != null) ...[
                   const SizedBox(height: 6),
                   LinearProgressIndicator(
-                    value: progress.targetRecipes > 0
-                        ? (progress.totalRecipesNow / progress.targetRecipes)
+                    value: progress.totalFeeds > 0
+                        ? ((progress.completedFeeds + 1) / progress.totalFeeds)
                             .clamp(0.02, 1.0)
                         : null,
                     color: StewPotColors.terracotta,
@@ -297,7 +280,9 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Syncing ${progress.feedName} (${progress.completedFeeds + 1}/${progress.totalFeeds}) • ${NumberFormat.decimalPattern().format(progress.totalRecipesNow)} / ${NumberFormat.decimalPattern().format(progress.targetRecipes)} recipes',
+                    'Updating ${progress.feedName} (${progress.completedFeeds + 1}/${progress.totalFeeds})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -316,29 +301,17 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
                         side: const BorderSide(color: StewPotColors.danger),
                       ),
                       icon: const Icon(Icons.pause_circle_outline, size: 18),
-                      label: const Text('Pause Sync (Progress Saved)'),
+                      label: const Text('Stop Sync'),
                     ),
                   )
                 else
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => _handleSync(deepSync: false),
-                          icon: const Icon(Icons.refresh_rounded, size: 17),
-                          label: const Text('Quick Sync'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: () => _handleSync(deepSync: true),
-                          icon: const Icon(Icons.cloud_download_outlined,
-                              size: 17),
-                          label: const Text('Deep Sync (10K)'),
-                        ),
-                      ),
-                    ],
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _handleSync,
+                      icon: const Icon(Icons.sync_rounded, size: 18),
+                      label: const Text('Sync Recipes'),
+                    ),
                   ),
               ],
             ),
@@ -349,7 +322,7 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
           controller: _feedSearchCtrl,
           decoration: InputDecoration(
             prefixIcon: const Icon(Icons.search_rounded, size: 20),
-            hintText: 'Filter ${ctrl.feeds.length} feeds (NYT, BBC Good Food, etc.)...',
+            hintText: 'Search recipe sources...',
             suffixIcon: _feedSearch.isNotEmpty
                 ? IconButton(
                     icon: const Icon(Icons.clear, size: 18),
@@ -368,7 +341,7 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
           child: Row(
             children: [
               ChoiceChip(
-                label: Text('All (${ctrl.feeds.length})'),
+                label: const Text('All'),
                 selected: _selectedCategory == null,
                 onSelected: (_) => setState(() => _selectedCategory = null),
               ),
@@ -389,57 +362,25 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
             margin: const EdgeInsets.only(bottom: 8),
             child: ListTile(
               dense: true,
-              title: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      feed.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13.5,
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: feed.sourceType == 'rss'
-                          ? StewPotColors.cream
-                          : StewPotColors.sageSoft,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      feed.sourceType == 'themealdb'
-                          ? 'DB API'
-                          : feed.sourceType == 'sitemap'
-                              ? 'CATALOG'
-                              : 'RSS',
-                      style: TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w800,
-                        color: feed.sourceType == 'rss'
-                            ? StewPotColors.mutedInk
-                            : StewPotColors.sage,
-                      ),
-                    ),
-                  ),
-                ],
+              title: Text(
+                feed.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                ),
               ),
               subtitle: Text(
                 feed.lastError != null
-                    ? 'Note: ${feed.lastError}'
-                    : '${feed.category} • ${feed.importedCount} imported',
+                    ? feed.lastError!
+                    : '${feed.category} • ${feed.importedCount} recipes',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 11.5,
                   color: feed.lastError != null
-                      ? StewPotColors.danger
+                      ? StewPotColors.mutedInk
                       : StewPotColors.mutedInk,
                 ),
               ),
@@ -448,7 +389,7 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
                 children: [
                   if (!feed.isBuiltIn)
                     IconButton(
-                      tooltip: 'Remove custom feed',
+                      tooltip: 'Remove source',
                       onPressed: () => ctrl.deleteFeed(feed.id),
                       icon: const Icon(Icons.delete_outline, size: 18),
                     ),
@@ -468,14 +409,14 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Add Custom Recipe Blog RSS / Atom / Sitemap',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                  'Add a Recipe Source',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
                 ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: _customNameCtrl,
                   decoration: const InputDecoration(
-                    labelText: 'Source Name (optional)',
+                    labelText: 'Name (optional)',
                     hintText: 'e.g., RecipeTin Eats',
                   ),
                 ),
@@ -484,8 +425,8 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
                   controller: _customUrlCtrl,
                   keyboardType: TextInputType.url,
                   decoration: const InputDecoration(
-                    labelText: 'RSS / Atom Feed URL *',
-                    hintText: 'https://example.com/feed/',
+                    labelText: 'Website Link *',
+                    hintText: 'https://example.com',
                   ),
                 ),
                 if (_addFeedError != null) ...[
@@ -504,7 +445,7 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
                   child: OutlinedButton.icon(
                     onPressed: _handleAddFeed,
                     icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Subscribe to Feed'),
+                    label: const Text('Add Source'),
                   ),
                 ),
               ],
@@ -516,7 +457,7 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
     );
   }
 
-  Widget _buildImportUrlTab() {
+  Widget _buildImportLinkTab() {
     return ListView(
       children: [
         Card(
@@ -526,12 +467,12 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Import a Recipe from Any Website',
+                  'Import a Recipe',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Paste any recipe page URL (NYT Cooking, BBC Good Food, Serious Eats, food blogs, etc.). Stew Pot extracts the primary photo, ingredients, basic cooking steps, nutrition (with USDA fallback), and keeps a direct link back to the original site.',
+                  'Paste a link to any online recipe to save its photo, ingredients, steps, and nutrition.',
                   style: TextStyle(
                     fontSize: 13,
                     color: StewPotColors.mutedInk,
@@ -544,8 +485,8 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
                   keyboardType: TextInputType.url,
                   decoration: const InputDecoration(
                     prefixIcon: Icon(Icons.link_rounded),
-                    labelText: 'Recipe Page URL',
-                    hintText: 'https://www.bbcgoodfood.com/recipes/...',
+                    labelText: 'Recipe Link',
+                    hintText: 'https://...',
                   ),
                 ),
                 if (_importUrlError != null) ...[
@@ -574,7 +515,7 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
                           )
                         : const Icon(Icons.download_rounded, size: 18),
                     label: Text(
-                      _importingUrl ? 'Importing Recipe...' : 'Import Recipe',
+                      _importingUrl ? 'Importing...' : 'Import Recipe',
                     ),
                   ),
                 ),

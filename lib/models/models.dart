@@ -1011,6 +1011,7 @@ class Recipe {
     this.imageUrl,
     this.tags = const [],
     this.isUserCreated = false,
+    this.useCalculatedNutrition = false,
     this.createdAt,
   });
 
@@ -1030,6 +1031,7 @@ class Recipe {
   final String? imageUrl;
   final List<String> tags;
   final bool isUserCreated;
+  final bool useCalculatedNutrition;
   final DateTime? createdAt;
 
   int get totalMinutes => prepMinutes + cookMinutes;
@@ -1038,6 +1040,51 @@ class Recipe {
   /// (Breakfast, Lunch, Dinner, or Snack).
   MealSlot get defaultMealSlot =>
       mealSlots.isNotEmpty ? mealSlots.first : MealSlot.dinner;
+
+  Recipe copyWith({
+    String? id,
+    String? title,
+    String? description,
+    List<MealSlot>? mealSlots,
+    int? servings,
+    int? prepMinutes,
+    int? cookMinutes,
+    List<RecipeIngredient>? ingredients,
+    List<String>? requiredEquipmentIds,
+    List<CookingStep>? steps,
+    NutritionInfo? nutritionPerServing,
+    String? sourceName,
+    String? sourceUrl,
+    bool clearSourceUrl = false,
+    String? imageUrl,
+    bool clearImageUrl = false,
+    List<String>? tags,
+    bool? isUserCreated,
+    bool? useCalculatedNutrition,
+    DateTime? createdAt,
+  }) {
+    return Recipe(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      description: description ?? this.description,
+      mealSlots: mealSlots ?? this.mealSlots,
+      servings: servings ?? this.servings,
+      prepMinutes: prepMinutes ?? this.prepMinutes,
+      cookMinutes: cookMinutes ?? this.cookMinutes,
+      ingredients: ingredients ?? this.ingredients,
+      requiredEquipmentIds: requiredEquipmentIds ?? this.requiredEquipmentIds,
+      steps: steps ?? this.steps,
+      nutritionPerServing: nutritionPerServing ?? this.nutritionPerServing,
+      sourceName: sourceName ?? this.sourceName,
+      sourceUrl: clearSourceUrl ? null : (sourceUrl ?? this.sourceUrl),
+      imageUrl: clearImageUrl ? null : (imageUrl ?? this.imageUrl),
+      tags: tags ?? this.tags,
+      isUserCreated: isUserCreated ?? this.isUserCreated,
+      useCalculatedNutrition:
+          useCalculatedNutrition ?? this.useCalculatedNutrition,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
 
   /// Guarantees a non-empty list of [MealSlot]s by inferring a sensible default
   /// from recipe title, tags, and calories if none were explicitly provided.
@@ -1104,6 +1151,7 @@ class Recipe {
         'imageUrl': imageUrl,
         'tags': tags,
         'isUserCreated': isUserCreated,
+        'useCalculatedNutrition': useCalculatedNutrition,
         'createdAt': createdAt?.toIso8601String(),
       };
 
@@ -1150,6 +1198,8 @@ class Recipe {
       imageUrl: json['imageUrl'] as String?,
       tags: tags,
       isUserCreated: (json['isUserCreated'] as bool?) ?? false,
+      useCalculatedNutrition:
+          (json['useCalculatedNutrition'] as bool?) ?? false,
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'] as String)
           : null,
@@ -1360,6 +1410,8 @@ class MealLogEntry {
   final String? healthConnectRecordId;
 
   MealLogEntry copyWith({
+    MealSlot? slot,
+    DateTime? loggedAt,
     bool? healthConnectSynced,
     String? healthConnectRecordId,
   }) {
@@ -1367,9 +1419,9 @@ class MealLogEntry {
       id: id,
       recipeId: recipeId,
       recipeTitle: recipeTitle,
-      slot: slot,
+      slot: slot ?? this.slot,
       servings: servings,
-      loggedAt: loggedAt,
+      loggedAt: loggedAt ?? this.loggedAt,
       nutrition: nutrition,
       imageUrl: imageUrl,
       appliedSubstitutions: appliedSubstitutions,

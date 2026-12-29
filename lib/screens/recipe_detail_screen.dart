@@ -15,6 +15,7 @@ import '../widgets/log_meal_sheet.dart';
 import '../widgets/plan_meal_sheet.dart';
 import '../widgets/recipe_hero_image.dart';
 import 'cooking_mode_screen.dart';
+import 'create_recipe_screen.dart';
 
 class RecipeDetailScreen extends StatefulWidget {
   const RecipeDetailScreen({
@@ -35,25 +36,32 @@ class RecipeDetailScreen extends StatefulWidget {
 }
 
 class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
+  late Recipe _recipe;
   late MealSlot _defaultSlot;
   late int _targetServings;
   late Map<String, SubstitutionOption> _appliedSubstitutions;
 
+  Recipe get _currentRecipe =>
+      widget.controller.findRecipeById(_recipe.id) ?? _recipe;
+
   int get _baseServings =>
-      widget.recipe.servings > 0 ? widget.recipe.servings : 2;
+      _currentRecipe.servings > 0 ? _currentRecipe.servings : 2;
 
   double get _recipeScaleFactor => _targetServings / _baseServings;
 
   @override
   void initState() {
     super.initState();
-    _defaultSlot = widget.initialSlot ?? widget.recipe.defaultMealSlot;
+    _recipe = widget.recipe;
+    _defaultSlot = widget.initialSlot ?? _currentRecipe.defaultMealSlot;
     _targetServings = _baseServings;
     _appliedSubstitutions = Map.of(widget.initialSubstitutions);
   }
 
   NutritionInfo _effectivePerServingNutrition() {
-    var base = HealthConnectNutrientEnricher.enrichRecipeNutrition(widget.recipe);
+    var base = HealthConnectNutrientEnricher.enrichRecipeNutrition(
+      _currentRecipe,
+    );
     for (final sub in _appliedSubstitutions.values) {
       base = base.applyDelta(
         caloriesDelta: sub.caloriesDelta,
@@ -65,8 +73,30 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     return base;
   }
 
+  Future<void> _openEditRecipe() async {
+    final current = _currentRecipe;
+    final edited = await Navigator.of(context).push<Recipe>(
+      MaterialPageRoute<Recipe>(
+        builder: (_) => CreateRecipeScreen(
+          controller: widget.controller,
+          initialRecipe: current,
+        ),
+      ),
+    );
+    if (edited != null && mounted) {
+      setState(() {
+        _recipe = edited;
+        _targetServings = edited.servings > 0 ? edited.servings : 2;
+        _defaultSlot = edited.defaultMealSlot;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Saved changes to "${edited.title}".')),
+      );
+    }
+  }
+
   Future<void> _openSourceUrl() async {
-    final raw = widget.recipe.sourceUrl;
+    final raw = _currentRecipe.sourceUrl;
     if (raw == null || raw.isEmpty) return;
     final uri = Uri.tryParse(raw);
     if (uri == null) return;
@@ -79,28 +109,29 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   }
 
   Future<void> _shareRecipe() async {
-    final n = HealthConnectNutrientEnricher.enrichRecipeNutrition(widget.recipe);
+    final recipe = _currentRecipe;
+    final n = HealthConnectNutrientEnricher.enrichRecipeNutrition(recipe);
     final summary = StringBuffer()
-      ..writeln('${widget.recipe.title} (Stew Pot Recipe)')
+      ..writeln('${recipe.title} (Stew Pot Recipe)')
       ..writeln(
         '${n.calories.round()} kcal • ${n.proteinGrams.round()}g P • ${n.carbsGrams.round()}g C • ${n.fatGrams.round()}g F',
       )
       ..writeln('')
       ..writeln('Ingredients:');
-    for (final i in widget.recipe.ingredients) {
+    for (final i in recipe.ingredients) {
       summary.writeln('- ${i.formattedAmount} ${i.name}');
     }
-    if (widget.recipe.sourceUrl != null) {
-      summary.writeln('\nSource: ${widget.recipe.sourceUrl}');
+    if (recipe.sourceUrl != null) {
+      summary.writeln('\nSource: ${recipe.sourceUrl}');
     }
     summary
       ..writeln('\n--- Import into Stew Pot ---')
-      ..writeln(widget.recipe.toShareJson());
+      ..writeln(recipe.toShareJson());
 
     await SharePlus.instance.share(
       ShareParams(
         text: summary.toString(),
-        subject: 'Stew Pot Recipe: ${widget.recipe.title}',
+        subject: 'Stew Pot Recipe: ${recipe.title}',
       ),
     );
   }
@@ -453,11 +484,12 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   }
 
   Future<void> _openLogMealModal() async {
+    final recipe = _currentRecipe;
     final beforeCount = widget.controller.mealLogs.length;
     await LogMealSheet.show(
       context,
       controller: widget.controller,
-      recipe: widget.recipe,
+      recipe: recipe,
       initialSlot: _defaultSlot,
       appliedSubstitutions: _appliedSubstitutions,
     );
@@ -465,19 +497,19 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     if (widget.controller.mealLogs.length <= beforeCount) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Logged ${widget.recipe.title}!')),
+      SnackBar(content: Text('Logged ${recipe.title}!')),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final recipe = widget.recipe;
     final ctrl = widget.controller;
-    final nutrition = _effectivePerServingNutrition();
 
     return AnimatedBuilder(
       animation: ctrl,
       builder: (context, _) {
+        final recipe = _currentRecipe;
+        final nutrition = _effectivePerServingNutrition();
         final ownedGear = {
           for (final g in ctrl.equipment)
             if (g.isOwned) g.id,
@@ -492,6 +524,11 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
             title: const Text('Recipe Details'),
             actions: [
               IconButton(
+                tooltip: 'Edit Recipe',
+                onPressed: _openEditRecipe,
+                icon: const Icon(Icons.edit_outlined),
+              ),
+              IconButton(
                 tooltip: isSaved ? 'Remove from Saved' : 'Save Recipe',
                 onPressed: () => ctrl.toggleSavedRecipe(recipe.id),
                 icon: Icon(
@@ -502,7 +539,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 ),
               ),
               IconButton(
-                tooltip: 'Plan Meal (Next 2 Weeks)',
+                tooltip: 'Plan Meal',
                 onPressed: () async {
                   final planned = await PlanMealSheet.show(
                     context,
@@ -817,6 +854,34 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<bool>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('Recipe')),
+                        ButtonSegment(
+                          value: true,
+                          label: Text('From Ingredients'),
+                        ),
+                      ],
+                      selected: {recipe.useCalculatedNutrition},
+                      onSelectionChanged: (selection) async {
+                        final useCalc = selection.first;
+                        final updated = await ctrl.setRecipeNutritionMode(
+                          recipe.id,
+                          useCalculatedNutrition: useCalc,
+                        );
+                        if (updated != null && mounted) {
+                          setState(() => _recipe = updated);
+                        }
+                      },
+                      style: const ButtonStyle(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
                   Row(
                     children: [
                       Expanded(

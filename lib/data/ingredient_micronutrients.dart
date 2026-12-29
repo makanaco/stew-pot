@@ -155,15 +155,15 @@ class HealthConnectNutrientEnricher {
     return aggregate.scale(1.0 / safeServings);
   }
 
-  /// Enriches a recipe's `nutritionPerServing` with the full 42 Health Connect
+  /// Enriches a recipe's nutrition per serving with the full 42 Health Connect
   /// nutrients:
-  /// - If the recipe provides nutrition facts, preserves its published macros
-  ///   and fills only missing extended micronutrients from its ingredients.
-  /// - If the recipe has NO provided nutrition facts, calculates the full
-  ///   macro + micronutrient totals from the sum of its ingredients.
+  /// - If [recipe.useCalculatedNutrition] is true OR the recipe has no published
+  ///   nutrition facts, calculates totals from the sum of its ingredients.
+  /// - Otherwise preserves the recipe's published macros and fills only missing
+  ///   extended micronutrients from its ingredients.
   static NutritionInfo enrichRecipeNutrition(Recipe recipe) {
     final base = recipe.nutritionPerServing;
-    if (!hasPublishedMacros(base)) {
+    if (recipe.useCalculatedNutrition || !hasPublishedMacros(base)) {
       return calculateFromIngredients(
         recipe.ingredients,
         servings: recipe.servings,

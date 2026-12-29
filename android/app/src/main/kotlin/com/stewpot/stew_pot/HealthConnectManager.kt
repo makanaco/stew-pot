@@ -99,7 +99,10 @@ class HealthConnectManager(private val context: Context) {
         val mealType = mapMealType(args["mealType"] as? String)
 
         val metadata = if (clientRecordId != null) {
-            Metadata.manualEntry(clientRecordId = clientRecordId)
+            Metadata.manualEntry(
+                clientRecordId = clientRecordId,
+                clientRecordVersion = System.currentTimeMillis(),
+            )
         } else {
             Metadata.manualEntry()
         }

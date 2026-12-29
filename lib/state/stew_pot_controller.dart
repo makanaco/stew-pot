@@ -455,24 +455,10 @@ class StewPotController extends ChangeNotifier {
     _isInitialized = true;
     notifyListeners();
 
-    // Non-blocking background sync on launch:
-    // - On first launch (< 10,000 recipes): runs Deep Sync across all 85 feeds/databases
-    // - On subsequent launches (>6h since last sync): runs quick refresh for newly published recipes
+    // Always start a non-blocking background sync when the app launches
+    // so new recipes and any 0-recipe sources catch up automatically.
     if (enableAutoFeedSyncOnInit && !kIsWeb && _autoSyncFeeds) {
-      final needsFirstDeepSync =
-          _lastFeedAutoSync == null &&
-          _totalRecipeCount < RecipeFeedSyncService.defaultFirstSyncTarget;
-      final needsPeriodicRefresh = _lastFeedAutoSync != null &&
-          DateTime.now().difference(_lastFeedAutoSync!) >
-              const Duration(hours: 6);
-      if (needsFirstDeepSync) {
-        syncRecipeFeeds(
-          deepSync: true,
-          targetTotalRecipes: RecipeFeedSyncService.defaultFirstSyncTarget,
-        );
-      } else if (needsPeriodicRefresh) {
-        syncRecipeFeeds(deepSync: false, maxNewPerFeed: 3);
-      }
+      syncRecipeFeeds();
     }
   }
 
@@ -764,8 +750,8 @@ class StewPotController extends ChangeNotifier {
   }
 
   Future<FeedSyncReport> syncRecipeFeeds({
-    int maxNewPerFeed = 5,
-    bool deepSync = false,
+    int maxNewPerFeed = 120,
+    bool deepSync = true,
     int targetTotalRecipes = RecipeFeedSyncService.defaultFirstSyncTarget,
     http.Client? client,
   }) async {
@@ -786,10 +772,10 @@ class StewPotController extends ChangeNotifier {
 
     DateTime lastNotificationUpdate = DateTime.fromMillisecondsSinceEpoch(0);
     await BackgroundSyncService.startOrUpdate(
-      title: deepSync ? 'Growing Stew Pot Library' : 'Checking Recipe Feeds',
-      text: 'Syncing online recipes in the background...',
-      progress: _totalRecipeCount,
-      max: deepSync ? targetTotalRecipes : 0,
+      title: 'Updating Recipes',
+      text: 'Checking your recipe sources in the background...',
+      progress: 0,
+      max: _feeds.where((f) => f.enabled).length,
     );
 
     try {
@@ -808,16 +794,17 @@ class StewPotController extends ChangeNotifier {
           if (now.difference(lastNotificationUpdate).inMilliseconds >= 1500) {
             lastNotificationUpdate = now;
             BackgroundSyncService.startOrUpdate(
-              title: 'Syncing ${progress.feedName}',
+              title: 'Updating ${progress.feedName}',
               text:
-                  '${progress.totalRecipesNow} recipes saved (${progress.completedFeeds + 1}/${progress.totalFeeds} sources)',
-              progress: progress.totalRecipesNow,
-              max: deepSync ? progress.targetRecipes : progress.totalFeeds,
+                  '${progress.completedFeeds + 1} of ${progress.totalFeeds} sources • ${progress.totalRecipesNow} recipes saved',
+              progress: progress.completedFeeds + 1,
+              max: progress.totalFeeds,
             );
           }
         },
         onBatchCommitted: () async {
           _totalRecipeCount = await _recipeRepo.countRecipes();
+          _feeds = await _recipeRepo.getFeeds();
           if (_visibleRecipes.length < pageSize) {
             await _refreshVisibleRecipes(reset: true);
           } else {
@@ -875,7 +862,7 @@ class StewPotController extends ChangeNotifier {
             : 'https://$cleanUrl';
     final uri = Uri.tryParse(normalizedUrl);
     if (uri == null || !uri.hasAuthority) {
-      throw ArgumentError('Please enter a valid RSS/Atom feed URL.');
+      throw ArgumentError('Please enter a valid website link.');
     }
     final cleanName = name.trim().isEmpty
         ? uri.host.replaceFirst('www.', '')
@@ -1415,6 +1402,47 @@ class StewPotController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Updates the date/time (and optional meal slot) of an existing logged meal
+  /// in History and syncs the updated timestamp to Health Connect.
+  Future<HealthConnectWriteResult?> updateMealLogTimestamp(
+    String id,
+    DateTime newLoggedAt, {
+    MealSlot? newSlot,
+  }) async {
+    final index = _mealLogs.indexWhere((m) => m.id == id);
+    if (index == -1) return null;
+
+    final previous = _mealLogs[index];
+    var updatedEntry = previous.copyWith(
+      loggedAt: newLoggedAt,
+      slot: newSlot ?? previous.slot,
+    );
+
+    HealthConnectWriteResult? syncResult;
+    if (_autoSyncHealthConnect &&
+        _healthAvailability == HealthConnectAvailability.available &&
+        _hasHealthWritePermission) {
+      // Remove the previous timestamped record and write the updated timestamp cleanly.
+      await _healthService.deleteMealNutrition(previous);
+      syncResult = await _healthService.writeMealNutrition(updatedEntry);
+      if (syncResult.success) {
+        updatedEntry = updatedEntry.copyWith(
+          healthConnectSynced: true,
+          healthConnectRecordId: syncResult.recordId,
+        );
+      }
+    }
+
+    final nextLogs = List<MealLogEntry>.from(_mealLogs);
+    nextLogs[index] = updatedEntry;
+    nextLogs.sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
+    _mealLogs = nextLogs;
+    await _storage.saveMealLogs(_mealLogs);
+    await _recomputeSuggestions();
+    notifyListeners();
+    return syncResult;
+  }
+
   Future<void> updateMacroTargets(DailyMacroTargets newTargets) async {
     _targets = newTargets;
     await _storage.saveTargets(newTargets);
@@ -1437,6 +1465,39 @@ class StewPotController extends ChangeNotifier {
     await _refreshVisibleRecipes(reset: true);
     await _recomputeSuggestions();
     notifyListeners();
+  }
+
+  /// Updates any recipe (including imported or built-in recipes) in SQLite,
+  /// cache, suggestions, and visible feeds.
+  Future<Recipe> updateRecipe(Recipe recipe) async {
+    await _recipeRepo.upsertRecipe(recipe);
+    final persisted = (await _recipeRepo.getRecipeById(recipe.id)) ?? recipe;
+    _recipeCache[persisted.id] = persisted;
+    _visibleRecipes = [
+      for (final r in _visibleRecipes) r.id == persisted.id ? persisted : r,
+    ];
+    await _refreshAvailableTags();
+    await _recomputeSuggestions();
+    notifyListeners();
+    return persisted;
+  }
+
+  /// Toggles whether [recipeId] uses its recipe-level nutrition or dynamically
+  /// calculates total nutrition from its ingredients, persisting the choice.
+  Future<Recipe?> setRecipeNutritionMode(
+    String recipeId, {
+    required bool useCalculatedNutrition,
+  }) async {
+    final existing =
+        findRecipeById(recipeId) ?? await _recipeRepo.getRecipeById(recipeId);
+    if (existing == null) return null;
+    if (existing.useCalculatedNutrition == useCalculatedNutrition) {
+      return existing;
+    }
+    final updated = existing.copyWith(
+      useCalculatedNutrition: useCalculatedNutrition,
+    );
+    return updateRecipe(updated);
   }
 
   Future<void> deleteRecipe(String id) async {

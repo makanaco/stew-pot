@@ -304,19 +304,23 @@ class _SavedScreenState extends State<SavedScreen>
               padding: const EdgeInsets.only(top: 8, bottom: 8),
               child: Row(
                 children: [
-                  Text(
-                    entry.key == today
-                        ? 'Today • ${DateFormat.MMMd().format(entry.key)}'
-                        : entry.key == yesterday
-                            ? 'Yesterday • ${DateFormat.MMMd().format(entry.key)}'
-                            : DateFormat.yMMMEd().format(entry.key),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14,
-                      color: StewPotColors.terracottaDeep,
+                  Expanded(
+                    child: Text(
+                      entry.key == today
+                          ? 'Today • ${DateFormat.MMMd().format(entry.key)}'
+                          : entry.key == yesterday
+                              ? 'Yesterday • ${DateFormat.MMMd().format(entry.key)}'
+                              : DateFormat.yMMMEd().format(entry.key),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                        color: StewPotColors.terracottaDeep,
+                      ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   Text(
                     '${entry.value.fold<double>(0, (s, e) => s + e.nutrition.calories).round()} kcal',
                     style: const TextStyle(
@@ -344,6 +348,40 @@ class _HistoryMealCard extends StatelessWidget {
 
   final StewPotController controller;
   final MealLogEntry log;
+
+  Future<void> _editTimestamp(BuildContext context) async {
+    final initial = log.loggedAt;
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime.now().subtract(const Duration(days: 365)),
+      lastDate: DateTime.now().add(const Duration(days: 1)),
+    );
+    if (pickedDate == null || !context.mounted) return;
+
+    final pickedTime = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+    );
+    if (pickedTime == null || !context.mounted) return;
+
+    final updated = DateTime(
+      pickedDate.year,
+      pickedDate.month,
+      pickedDate.day,
+      pickedTime.hour,
+      pickedTime.minute,
+    );
+    await controller.updateMealLogTimestamp(log.id, updated);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Updated time to ${DateFormat('MMM d • h:mm a').format(updated)}.',
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -392,12 +430,34 @@ class _HistoryMealCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    '${log.slot.label} • $dateTimeLabel',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: StewPotColors.terracottaDeep,
+                  InkWell(
+                    onTap: () => _editTimestamp(context),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              '${log.slot.label} • $dateTimeLabel',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: StewPotColors.terracottaDeep,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          const Icon(
+                            Icons.edit_outlined,
+                            size: 13,
+                            color: StewPotColors.terracottaDeep,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 3),
@@ -423,15 +483,30 @@ class _HistoryMealCard extends StatelessWidget {
                 ],
               ),
             ),
-            IconButton(
-              tooltip: 'Delete',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => controller.deleteMealLog(log.id),
-              icon: const Icon(
-                Icons.delete_outline,
-                size: 19,
-                color: StewPotColors.mutedInk,
-              ),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Edit time',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _editTimestamp(context),
+                  icon: const Icon(
+                    Icons.schedule_rounded,
+                    size: 19,
+                    color: StewPotColors.terracottaDeep,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Delete',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => controller.deleteMealLog(log.id),
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    size: 19,
+                    color: StewPotColors.mutedInk,
+                  ),
+                ),
+              ],
             ),
           ],
         ),

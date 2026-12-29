@@ -125,13 +125,14 @@ class RecipeUrlImporter {
       totalMinutes: prepMinutes + cookMinutes,
     );
 
-    final resolvedNutrition =
-        HealthConnectNutrientEnricher.hasPublishedMacros(nutrition)
-            ? nutrition
-            : HealthConnectNutrientEnricher.calculateFromIngredients(
-                ingredients,
-                servings: servings,
-              );
+    final hasSourceMacros =
+        HealthConnectNutrientEnricher.hasPublishedMacros(nutrition);
+    final resolvedNutrition = hasSourceMacros
+        ? nutrition
+        : HealthConnectNutrientEnricher.calculateFromIngredients(
+            ingredients,
+            servings: servings,
+          );
 
     return Recipe(
       id: 'imp_${DateTime.now().millisecondsSinceEpoch}',
@@ -161,6 +162,7 @@ class RecipeUrlImporter {
       imageUrl: imageUrl,
       tags: tags,
       isUserCreated: false,
+      useCalculatedNutrition: !hasSourceMacros,
       createdAt: DateTime.now(),
     );
   }
@@ -185,23 +187,8 @@ class RecipeUrlImporter {
           ? decoded['recipe'] as Map<String, dynamic>
           : decoded;
       final parsed = Recipe.fromJson(recipeMap);
-      return Recipe(
+      return parsed.copyWith(
         id: 'shared_${DateTime.now().millisecondsSinceEpoch}',
-        title: parsed.title,
-        description: parsed.description,
-        mealSlots: parsed.mealSlots,
-        servings: parsed.servings,
-        prepMinutes: parsed.prepMinutes,
-        cookMinutes: parsed.cookMinutes,
-        ingredients: parsed.ingredients,
-        requiredEquipmentIds: parsed.requiredEquipmentIds,
-        steps: parsed.steps,
-        nutritionPerServing: parsed.nutritionPerServing,
-        sourceName: parsed.sourceName,
-        sourceUrl: parsed.sourceUrl,
-        imageUrl: parsed.imageUrl,
-        tags: parsed.tags,
-        isUserCreated: parsed.isUserCreated,
         createdAt: DateTime.now(),
       );
     } catch (e) {

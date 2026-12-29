@@ -417,7 +417,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
                             ),
                     ),
                     title: const Text(
-                      'Import & Recipe Feeds',
+                      'Recipe Sources & Import',
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 14.5,
@@ -425,8 +425,8 @@ class _SettingsSheetState extends State<SettingsSheet> {
                     ),
                     subtitle: Text(
                       ctrl.isSyncingFeeds && ctrl.feedSyncProgress != null
-                          ? 'Syncing ${ctrl.feedSyncProgress!.feedName} ($formattedRecipes recipes)'
-                          : '$formattedRecipes recipes • ${ctrl.feeds.where((f) => f.enabled).length} active sources',
+                          ? 'Updating ${ctrl.feedSyncProgress!.feedName} ($formattedRecipes recipes)'
+                          : '$formattedRecipes recipes • ${ctrl.feeds.where((f) => f.enabled).length} sources',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12),
