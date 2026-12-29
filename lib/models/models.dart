@@ -1376,7 +1376,7 @@ class MealSuggestion {
       return 'All ingredients on hand';
     }
     if (missingIngredientCount == 0 && substitutedIngredientCount > 0) {
-      return 'Ready with $substitutedIngredientCount smart swap${substitutedIngredientCount > 1 ? 's' : ''}';
+      return 'Ready with $substitutedIngredientCount substitution${substitutedIngredientCount > 1 ? 's' : ''}';
     }
     return 'Missing $missingIngredientCount item${missingIngredientCount > 1 ? 's' : ''}';
   }

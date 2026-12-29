@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,7 @@ import 'package:stew_pot/data/starter_recipes.dart';
 import 'package:stew_pot/data/substitution_engine.dart';
 import 'package:stew_pot/main.dart';
 import 'package:stew_pot/models/models.dart';
+import 'package:stew_pot/screens/cooking_mode_screen.dart';
 import 'package:stew_pot/screens/recipe_detail_screen.dart';
 import 'package:stew_pot/screens/recipe_feeds_sheet.dart';
 import 'package:stew_pot/services/dietary_engine.dart';
@@ -412,6 +414,9 @@ void main() {
 
       final wrapMatches = await controller.searchRecipesNow('Tangy Herb Chicken');
       final wrapRecipe = wrapMatches.first;
+      await controller.addPantryItemsBatch([
+        IngredientCatalog.findByKey('greek_yogurt')!,
+      ]);
       final yogurtSwap = SubstitutionEngine.bestInPantrySubstitution(
         ingredientKey: 'sour_cream',
         pantry: controller.pantry,
@@ -1623,9 +1628,187 @@ void main() {
     });
   });
 
+  group(
+      'Cooking Cleanliness, Plain-Text Sharing, Terminology, Verified Images & Fresh Onboarding',
+      () {
+    test(
+        'buildShareText formats clean plain text with name, optional link, ingredients, and basic steps (no JSON)',
+        () {
+      final recipeWithLink = Recipe(
+        id: 'share_test_1',
+        title: 'Lemon Herb Chicken',
+        description: 'Bright weeknight skillet.',
+        mealSlots: const [MealSlot.dinner],
+        servings: 2,
+        prepMinutes: 5,
+        cookMinutes: 15,
+        ingredients: const [
+          RecipeIngredient(
+            ingredientKey: 'chicken_breast',
+            name: 'Chicken Breast',
+            quantity: 12,
+            unit: 'oz',
+          ),
+          RecipeIngredient(
+            ingredientKey: 'butter',
+            name: 'Butter',
+            quantity: 1,
+            unit: 'tbsp',
+          ),
+        ],
+        requiredEquipmentIds: const ['skillet'],
+        steps: const [
+          CookingStep(
+            stepNumber: 1,
+            title: 'Sear',
+            instruction: 'Sear chicken 6 minutes per side.',
+          ),
+          CookingStep(
+            stepNumber: 2,
+            title: 'Finish',
+            instruction: 'Add lemon juice and serve.',
+          ),
+        ],
+        nutritionPerServing: NutritionInfo.zero,
+        sourceName: 'Test Kitchen',
+        sourceUrl: 'https://example.com/lemon-herb-chicken',
+      );
+
+      final text = RecipeDetailScreen.buildShareText(
+        recipeWithLink,
+        appliedSubstitutions: const {
+          'butter': SubstitutionOption(
+            originalKey: 'butter',
+            substituteKey: 'olive_oil',
+            substituteName: 'Extra Virgin Olive Oil',
+            ratioText: '1:1 substitution',
+            culinaryNote: 'Lighter everyday fat.',
+            caloriesDelta: 0,
+            proteinDelta: 0,
+            carbsDelta: 0,
+            fatDelta: 0,
+            compatibilityScore: 0.92,
+            inPantry: true,
+          ),
+        },
+      );
+
+      expect(text, contains('Lemon Herb Chicken'));
+      expect(text, contains('https://example.com/lemon-herb-chicken'));
+      expect(text, contains('Ingredients:'));
+      expect(text, contains('- 12 oz Chicken Breast'));
+      expect(
+        text,
+        contains('- 1 tbsp Extra Virgin Olive Oil (replaces Butter)'),
+      );
+      expect(text, contains('Cooking Steps:'));
+      expect(text, contains('1. Sear chicken 6 minutes per side.'));
+      expect(text, contains('2. Add lemon juice and serve.'));
+      expect(text, isNot(contains('{')));
+      expect(text, isNot(contains('"id"')));
+      expect(text, isNot(contains('Import into Stew Pot')));
+      expect(text.toLowerCase(), isNot(contains('swap')));
+
+      // When no sourceUrl exists, no empty link line is inserted
+      final noLink = recipeWithLink.copyWith(clearSourceUrl: true);
+      final noLinkText = RecipeDetailScreen.buildShareText(noLink);
+      expect(noLinkText, startsWith('Lemon Herb Chicken\n\nIngredients:'));
+    });
+
+    test(
+        'Consistent terminology uses substitution / replaces and never swap in user-facing copy',
+        () async {
+      final subs = SubstitutionEngine.findSubstitutions(
+        ingredientKey: 'heavy_cream',
+        pantry: const [],
+      );
+      expect(subs, isNotEmpty);
+      for (final s in subs) {
+        expect(s.ratioText.toLowerCase(), isNot(contains('swap')));
+        expect(s.culinaryNote.toLowerCase(), isNot(contains('swap')));
+      }
+
+      final fakeHealth = _FakeHealthSyncService();
+      final controller = StewPotController(
+        healthService: fakeHealth,
+        recipeRepository: InMemoryRecipeRepository(),
+        enableAutoFeedSyncOnInit: false,
+      );
+      await controller.initialize();
+      final stew =
+          (await controller.searchRecipesNow('One-Pot Golden Chicken')).first;
+      await controller.logMeal(
+        recipe: stew,
+        slot: MealSlot.dinner,
+        appliedSubstitutions: const {
+          'chicken_breast': SubstitutionOption(
+            originalKey: 'chicken_breast',
+            substituteKey: 'chicken_thigh',
+            substituteName: 'Chicken Thigh',
+            ratioText: '1:1 substitution',
+            culinaryNote: 'Richer flavor.',
+            caloriesDelta: 25,
+            proteinDelta: -3,
+            carbsDelta: 0,
+            fatDelta: 4,
+            compatibilityScore: 0.94,
+            inPantry: true,
+          ),
+        },
+      );
+      expect(
+        controller.mealLogs.first.appliedSubstitutions,
+        contains('Chicken Thigh replaces Chicken Breast'),
+      );
+    });
+
+    test(
+        'All 200 curated original recipes have verified non-mismatched photos and zero swap text',
+        () {
+      final raw = File('assets/recipes/standard_catalog.json').readAsStringSync();
+      expect(raw.toLowerCase(), isNot(contains('swap')));
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final list = decoded['recipes'] as List<dynamic>;
+      expect(list.length, 200);
+      final urls = <String>{};
+      for (final item in list) {
+        final r = item as Map<String, dynamic>;
+        final url = (r['imageUrl'] as String?) ?? '';
+        expect(url, startsWith('https://'));
+        // Never use the unrelated stack-of-books photo or single plain studio apple
+        expect(url, isNot(contains('1517673132405-a56a62b18caf')));
+        expect(url, isNot(contains('1568702846914-96b305d2aaeb')));
+        urls.add(url);
+      }
+      expect(urls.length, greaterThanOrEqualTo(60));
+    });
+
+    test(
+        'Fresh install starts with completely empty pantry, empty saved list, and tutorial pending',
+        () async {
+      final controller = StewPotController(
+        healthService: _FakeHealthSyncService(),
+        recipeRepository: InMemoryRecipeRepository(),
+        enableAutoFeedSyncOnInit: false,
+      );
+      await controller.initialize();
+
+      expect(controller.pantry, isEmpty);
+      expect(controller.savedRecipeIds, isEmpty);
+      expect(controller.savedRecipes, isEmpty);
+      expect(controller.shouldShowTutorial, isTrue);
+
+      await controller.completeTutorial();
+      expect(controller.shouldShowTutorial, isFalse);
+
+      await controller.restartTutorial();
+      expect(controller.shouldShowTutorial, isTrue);
+    });
+  });
+
   group('Narrow-Phone Overflow & 4-Tab UI Verification', () {
     testWidgets(
-      'Renders 4 bottom tabs (Recipes, Pantry, Plan, Saved), simplified sync UI, editable recipes & nutrition toggle, interactive Pantry filters, and zero overflows on 360dp phone',
+      'Walks 4-step interactive tutorial on fresh empty install, verifies 4 tabs, per-row History substitutions, clean Cooking Mode, and zero overflows on 360dp phone',
       (tester) async {
         tester.view.physicalSize = const Size(360, 780);
         tester.view.devicePixelRatio = 1.0;
@@ -1642,6 +1825,9 @@ void main() {
         await tester.runAsync(() => controller.initialize());
         expect(controller.totalRecipeCount, 200);
         expect(controller.feeds.length, 85);
+        expect(controller.pantry, isEmpty);
+        expect(controller.savedRecipeIds, isEmpty);
+        expect(controller.shouldShowTutorial, isTrue);
 
         await tester.pumpWidget(
           MediaQuery(
@@ -1653,6 +1839,38 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+
+        // Walk interactively through all 4 onboarding tutorial steps (one per tab)
+        expect(find.text('Step 1 of 4 • Recipes'), findsOneWidget);
+        expect(find.text('Browse & Search Recipes'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'Tutorial step 1');
+
+        await tester.tap(find.text('Next'));
+        await tester.pumpAndSettle();
+        expect(find.text('Step 2 of 4 • Pantry'), findsOneWidget);
+        expect(find.text('Track Your Pantry & Gear'), findsOneWidget);
+        // Fresh Pantry is genuinely empty behind the overlay
+        expect(find.text('Your pantry is empty.'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'Tutorial step 2');
+
+        await tester.tap(find.text('Next'));
+        await tester.pumpAndSettle();
+        expect(find.text('Step 3 of 4 • Plan'), findsOneWidget);
+        expect(find.text('Plan Two Weeks Ahead'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'Tutorial step 3');
+
+        await tester.tap(find.text('Next'));
+        await tester.pumpAndSettle();
+        expect(find.text('Step 4 of 4 • Saved'), findsOneWidget);
+        expect(find.text('Favorites & Meal History'), findsOneWidget);
+        // Fresh Saved tab is genuinely empty behind the overlay
+        expect(find.text('No Saved Meals Yet'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'Tutorial step 4');
+
+        await tester.tap(find.text('Get Started'));
+        await tester.pumpAndSettle();
+        expect(controller.shouldShowTutorial, isFalse);
+        expect(find.text('Step 4 of 4 • Saved'), findsNothing);
 
         // 4 bottom navigation tabs: Recipes, Pantry, Plan (calendar icon), Saved
         expect(find.text('Recipes'), findsOneWidget);
@@ -1669,6 +1887,18 @@ void main() {
         expect(find.byIcon(Icons.content_paste_go_rounded), findsNothing);
         expect(find.byIcon(Icons.tune_rounded), findsOneWidget);
 
+        // Add a few pantry items as a user would so we can test Pantry filters & ingredient matching
+        await tester.runAsync(() async {
+          await controller.addPantryItemsBatch([
+            IngredientCatalog.findByKey('avocado')!,
+            IngredientCatalog.findByKey('chicken_breast')!,
+            IngredientCatalog.findByKey('olive_oil')!,
+            IngredientCatalog.findByKey('garlic')!,
+            IngredientCatalog.findByKey('carrot')!,
+          ]);
+        });
+        await tester.pumpAndSettle();
+
         // Open Multi-Ingredient Filter modal & verify zero overflow
         await tester.tap(find.byIcon(Icons.tune_rounded));
         await tester.pumpAndSettle();
@@ -1684,7 +1914,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: 'Recipes tab');
 
-        // Open Settings -> check Dietary Preferences + Recipe Sources & Import + Health Connect setting
+        // Open Settings -> check Dietary Preferences + Recipe Sources & Import + Health Connect + Replay App Tour
         await tester.tap(find.byIcon(Icons.settings_outlined));
         await tester.pumpAndSettle();
         expect(find.text('Dietary Preferences'), findsOneWidget);
@@ -1818,16 +2048,48 @@ void main() {
         expect(find.textContaining('Health Connect'), findsNothing);
         expect(tester.takeException(), isNull, reason: 'Plan tab');
 
-        // Log a meal so History shows a meal card with editable timestamp icon
+        // Log a meal with TWO substitutions so History renders each pair on its own row!
         final stewMatches = await tester.runAsync(
           () => controller.searchRecipesNow('One-Pot Golden Chicken'),
         );
         final chickenStew = stewMatches!.first;
+        const twoSubs = {
+          'chicken_breast': SubstitutionOption(
+            originalKey: 'chicken_breast',
+            substituteKey: 'chicken_thigh',
+            substituteName: 'Chicken Thigh',
+            ratioText: '1:1 substitution',
+            culinaryNote: 'Richer flavor.',
+            caloriesDelta: 25,
+            proteinDelta: -3,
+            carbsDelta: 0,
+            fatDelta: 4,
+            compatibilityScore: 0.94,
+            inPantry: true,
+          ),
+          'olive_oil': SubstitutionOption(
+            originalKey: 'olive_oil',
+            substituteKey: 'avocado_oil',
+            substituteName: 'Avocado Oil',
+            ratioText: '1:1 substitution',
+            culinaryNote: 'High smoke point.',
+            caloriesDelta: 0,
+            proteinDelta: 0,
+            carbsDelta: 0,
+            fatDelta: 0,
+            compatibilityScore: 0.96,
+            inPantry: true,
+          ),
+        };
         await tester.runAsync(
-          () => controller.logMeal(recipe: chickenStew, slot: MealSlot.dinner),
+          () => controller.logMeal(
+            recipe: chickenStew,
+            slot: MealSlot.dinner,
+            appliedSubstitutions: twoSubs,
+          ),
         );
 
-        // Tab 4: Saved (Saved + History with editable timestamp clock button)
+        // Tab 4: Saved (History displays each substitution pair on its own dedicated row, never "Swaps:")
         await tester.tap(find.text('Saved'));
         await tester.pumpAndSettle();
         expect(find.textContaining('2-Wk Plan'), findsNothing);
@@ -1836,10 +2098,51 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Meal History'), findsOneWidget);
         expect(find.byIcon(Icons.schedule_rounded), findsOneWidget);
+        expect(find.text('Substitutions:'), findsOneWidget);
+        expect(find.text('Chicken Thigh replaces Chicken Breast'), findsOneWidget);
+        expect(find.text('Avocado Oil replaces Extra Virgin Olive Oil'), findsOneWidget);
+        expect(find.textContaining('Swap'), findsNothing);
+        expect(find.textContaining('swap'), findsNothing);
         expect(find.textContaining('Health Connect'), findsNothing);
         expect(tester.takeException(), isNull, reason: 'Saved History tab');
 
-        // Recipe Details: Edit Recipe, Servings scaler, LogMealSheet, Compact Swaps, Long-Press, & Nutrition Toggle
+        // Cooking Mode with applied substitutions: step card MUST NOT show substituted ingredients;
+        // only the Ingredients modal shows them using 'replaces' wording.
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 780),
+              textScaler: TextScaler.linear(1.15),
+            ),
+            child: MaterialApp(
+              home: CookingModeScreen(
+                controller: controller,
+                recipe: chickenStew,
+                mealSlot: MealSlot.dinner,
+                servings: 2,
+                appliedSubstitutions: twoSubs,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Active Smart Substitutions'), findsNothing);
+        expect(find.textContaining('Chicken Thigh'), findsNothing);
+        expect(find.textContaining('swap'), findsNothing);
+        expect(find.text('Ingredients (2 substitutions)'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'CookingModeScreen step');
+
+        // Open Ingredients modal inside Cooking Mode -> substitutions appear ONLY here!
+        await tester.tap(find.text('Ingredients (2 substitutions)'));
+        await tester.pumpAndSettle();
+        expect(find.text('Chicken Thigh'), findsOneWidget);
+        expect(find.textContaining('replaces Chicken Breast'), findsOneWidget);
+        expect(find.textContaining('swap'), findsNothing);
+        expect(tester.takeException(), isNull, reason: 'CookingMode Ingredients modal');
+        Navigator.of(tester.element(find.text('Chicken Thigh'))).pop();
+        await tester.pumpAndSettle();
+
+        // Recipe Details: Edit Recipe, Servings scaler, LogMealSheet, Compact Substitutions, Long-Press, & Nutrition Toggle
         await tester.pumpWidget(
           MediaQuery(
             data: const MediaQueryData(
@@ -1906,12 +2209,12 @@ void main() {
         ).pop();
         await tester.pumpAndSettle();
 
-        // Text-heavy Smart swap banner must be gone; compact swap icon is shown left of Pantry
-        expect(find.textContaining('Smart swap:'), findsNothing);
+        // Consistent terminology: zero 'swap' text on recipe detail
+        expect(find.textContaining('swap'), findsNothing);
         expect(find.byIcon(Icons.swap_horiz_rounded), findsWidgets);
         expect(find.text('In Pantry'), findsWidgets);
 
-        // Open Substitutions modal by tapping the first compact swap icon
+        // Open Substitutions modal by tapping the first compact substitution icon
         await tester.ensureVisible(find.byIcon(Icons.swap_horiz_rounded).first);
         await tester.pumpAndSettle();
         await tester.tap(find.byIcon(Icons.swap_horiz_rounded).first);
@@ -1921,12 +2224,14 @@ void main() {
         expect(find.text('Substitutions'), findsOneWidget);
         expect(find.text('Intended'), findsOneWidget);
         expect(find.text('Potential Substitutions'), findsOneWidget);
+        expect(find.textContaining('swap'), findsNothing);
 
         // Apply the first substitute (Chicken Thigh replaces Chicken Breast)
         await tester.tap(find.text('Chicken Thigh'));
         await tester.pumpAndSettle();
-        // Swapped ingredient is now displayed in the recipe row
+        // Substituted ingredient is now displayed in the recipe row with 'replaces'
         expect(find.text('Chicken Thigh'), findsOneWidget);
+        expect(find.textContaining('replaces Chicken Breast'), findsOneWidget);
 
         // Reopen modal -> original ingredient still shown as Intended at top!
         await tester.tap(find.byIcon(Icons.swap_horiz_rounded).first);
@@ -1949,6 +2254,10 @@ void main() {
         expect(afterRemoveCount, initialInPantryCount - 1);
 
         // Scroll to Nutrition Facts card -> toggle Recipe vs From Ingredients live with zero overflows!
+        ScaffoldMessenger.of(
+          tester.element(find.byType(RecipeDetailScreen)),
+        ).hideCurrentSnackBar();
+        await tester.pumpAndSettle();
         await tester.scrollUntilVisible(
           find.text('From Ingredients'),
           260,

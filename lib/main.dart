@@ -7,6 +7,7 @@ import 'screens/saved_screen.dart';
 import 'screens/settings_sheet.dart';
 import 'state/stew_pot_controller.dart';
 import 'theme/stew_pot_theme.dart';
+import 'widgets/onboarding_tutorial_overlay.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -90,6 +91,17 @@ class _StewPotShellState extends State<StewPotShell> {
     ),
   ];
 
+  void _selectTab(int index) {
+    setState(() => _selectedIndex = index.clamp(0, 3));
+  }
+
+  Future<void> _finishTutorial() async {
+    await widget.controller.completeTutorial();
+    if (mounted) {
+      setState(() => _selectedIndex = 0);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -105,6 +117,7 @@ class _StewPotShellState extends State<StewPotShell> {
 
         final isWide = MediaQuery.of(context).size.width >= 760;
         final ctrl = widget.controller;
+        final showTutorial = ctrl.shouldShowTutorial;
 
         final page = switch (_selectedIndex) {
           0 => RecipesScreen(controller: ctrl),
@@ -112,6 +125,18 @@ class _StewPotShellState extends State<StewPotShell> {
           2 => PlanScreen(controller: ctrl),
           _ => SavedScreen(controller: ctrl),
         };
+
+        final bodyWithTutorial = Stack(
+          children: [
+            page,
+            if (showTutorial)
+              OnboardingTutorialOverlay(
+                currentStep: _selectedIndex,
+                onSelectStep: _selectTab,
+                onFinish: _finishTutorial,
+              ),
+          ],
+        );
 
         final appBar = AppBar(
           title: Row(
@@ -149,8 +174,7 @@ class _StewPotShellState extends State<StewPotShell> {
               children: [
                 NavigationRail(
                   selectedIndex: _selectedIndex,
-                  onDestinationSelected: (i) =>
-                      setState(() => _selectedIndex = i),
+                  onDestinationSelected: _selectTab,
                   labelType: NavigationRailLabelType.all,
                   backgroundColor: StewPotColors.cardSurface,
                   indicatorColor: StewPotColors.terracottaSoft,
@@ -179,11 +203,21 @@ class _StewPotShellState extends State<StewPotShell> {
                 ),
                 const VerticalDivider(width: 1, color: StewPotColors.border),
                 Expanded(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 900),
-                      child: page,
-                    ),
+                  child: Stack(
+                    children: [
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 900),
+                          child: page,
+                        ),
+                      ),
+                      if (showTutorial)
+                        OnboardingTutorialOverlay(
+                          currentStep: _selectedIndex,
+                          onSelectStep: _selectTab,
+                          onFinish: _finishTutorial,
+                        ),
+                    ],
                   ),
                 ),
               ],
@@ -193,10 +227,10 @@ class _StewPotShellState extends State<StewPotShell> {
 
         return Scaffold(
           appBar: appBar,
-          body: page,
+          body: bodyWithTutorial,
           bottomNavigationBar: NavigationBar(
             selectedIndex: _selectedIndex,
-            onDestinationSelected: (i) => setState(() => _selectedIndex = i),
+            onDestinationSelected: _selectTab,
             destinations: _destinations,
           ),
         );

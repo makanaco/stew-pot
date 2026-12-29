@@ -349,6 +349,33 @@ class _HistoryMealCard extends StatelessWidget {
   final StewPotController controller;
   final MealLogEntry log;
 
+  static String _formatHistorySubstitution(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.contains(' replaces ')) return trimmed;
+    final sep = trimmed.contains('→')
+        ? '→'
+        : trimmed.contains('->')
+            ? '->'
+            : null;
+    if (sep != null) {
+      final parts = trimmed.split(sep);
+      if (parts.length == 2) {
+        final origRaw = parts[0].trim();
+        final subName = parts[1].trim();
+        final origClean = origRaw
+            .replaceAll('_', ' ')
+            .split(RegExp(r'\s+'))
+            .where((w) => w.isNotEmpty)
+            .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
+            .join(' ');
+        if (origClean.isNotEmpty && subName.isNotEmpty) {
+          return '$subName replaces $origClean';
+        }
+      }
+    }
+    return trimmed;
+  }
+
   Future<void> _editTimestamp(BuildContext context) async {
     final initial = log.loggedAt;
     final pickedDate = await showDatePicker(
@@ -470,14 +497,33 @@ class _HistoryMealCard extends StatelessWidget {
                   ),
                   if (log.appliedSubstitutions.isNotEmpty)
                     Padding(
-                      padding: const EdgeInsets.only(top: 3),
-                      child: Text(
-                        'Swaps: ${log.appliedSubstitutions.join(', ')}',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: StewPotColors.sage,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      padding: const EdgeInsets.only(top: 5),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Substitutions:',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: StewPotColors.sage,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          for (final rawSub in log.appliedSubstitutions)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 2),
+                              child: Text(
+                                _formatHistorySubstitution(rawSub),
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: StewPotColors.sage,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.3,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                 ],

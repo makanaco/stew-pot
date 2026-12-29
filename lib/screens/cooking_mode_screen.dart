@@ -184,7 +184,7 @@ class _CookingModeScreenState extends State<CookingModeScreen> {
                                 ),
                                 Text(
                                   swap != null
-                                      ? '$scaledAmt • swap for ${ing.name}'
+                                      ? '$scaledAmt • replaces ${ing.name}'
                                       : scaledAmt,
                                   style: const TextStyle(
                                     fontSize: 12.5,
@@ -243,7 +243,6 @@ class _CookingModeScreenState extends State<CookingModeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
                     'Step ${_currentStep + 1} of ${steps.length}',
@@ -252,13 +251,25 @@ class _CookingModeScreenState extends State<CookingModeScreen> {
                       color: StewPotColors.terracottaDeep,
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: _showIngredientsDrawer,
-                    icon: const Icon(Icons.list_alt_rounded, size: 18),
-                    label: Text(
-                      widget.appliedSubstitutions.isEmpty
-                          ? 'Ingredients'
-                          : 'Ingredients (${widget.appliedSubstitutions.length} swap)',
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: _showIngredientsDrawer,
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        icon: const Icon(Icons.list_alt_rounded, size: 18),
+                        label: Text(
+                          widget.appliedSubstitutions.isEmpty
+                              ? 'Ingredients'
+                              : 'Ingredients (${widget.appliedSubstitutions.length} ${widget.appliedSubstitutions.length == 1 ? 'substitution' : 'substitutions'})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -277,7 +288,7 @@ class _CookingModeScreenState extends State<CookingModeScreen> {
               Expanded(
                 child: Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(24),
+                    padding: const EdgeInsets.all(20),
                     child: SingleChildScrollView(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -313,70 +324,56 @@ class _CookingModeScreenState extends State<CookingModeScreen> {
                           if (step.durationMinutes != null) ...[
                             const SizedBox(height: 24),
                             Container(
+                              width: double.infinity,
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
                                 color: StewPotColors.cream,
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(color: StewPotColors.border),
                               ),
-                              child: Row(
+                              child: Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 10,
+                                runSpacing: 10,
                                 children: [
-                                  const Icon(
-                                    Icons.timer_outlined,
-                                    color: StewPotColors.terracotta,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      _timerRunning
-                                          ? 'Timer: ${_formatClock(_remainingSeconds)}'
-                                          : 'Suggested time: ${step.durationMinutes} min',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 15,
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.timer_outlined,
+                                        color: StewPotColors.terracotta,
                                       ),
-                                    ),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          _timerRunning
+                                              ? 'Timer: ${_formatClock(_remainingSeconds)}'
+                                              : 'Suggested time: ${step.durationMinutes} min',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 14.5,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                   if (_timerRunning)
                                     OutlinedButton(
                                       onPressed: _stopTimer,
+                                      style: OutlinedButton.styleFrom(
+                                        visualDensity: VisualDensity.compact,
+                                      ),
                                       child: const Text('Stop'),
                                     )
                                   else
                                     FilledButton.tonal(
                                       onPressed: () =>
                                           _startTimer(step.durationMinutes!),
+                                      style: FilledButton.styleFrom(
+                                        visualDensity: VisualDensity.compact,
+                                      ),
                                       child: const Text('Start Timer'),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
-                          if (widget.appliedSubstitutions.isNotEmpty) ...[
-                            const SizedBox(height: 20),
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: StewPotColors.sageSoft,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Active Smart Substitutions',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 12.5,
-                                      color: StewPotColors.sage,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  for (final swap
-                                      in widget.appliedSubstitutions.values)
-                                    Text(
-                                      '• Use ${swap.substituteName} (${swap.ratioText})',
-                                      style: const TextStyle(fontSize: 12.5),
                                     ),
                                 ],
                               ),

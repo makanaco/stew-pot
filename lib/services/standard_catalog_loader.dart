@@ -9,7 +9,7 @@ import 'recipe_repository.dart';
 /// Seeds the bundled 260+ USDA-accurate standard recipe catalog into [RecipeRepository]
 /// inside a single atomic transaction, version-tracked via `app_meta`.
 class StandardCatalogLoader {
-  static const String catalogVersion = '200_curated_v2';
+  static const String catalogVersion = '200_curated_v3';
   static const String _metaVersionKey = 'standard_catalog_version';
   static const String assetPath = 'assets/recipes/standard_catalog.json';
 

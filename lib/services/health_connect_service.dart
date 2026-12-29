@@ -123,7 +123,7 @@ class AndroidHealthConnectService implements HealthSyncService {
         entry.loggedAt.add(const Duration(minutes: 15)).millisecondsSinceEpoch;
     final mealLabel = entry.appliedSubstitutions.isEmpty
         ? entry.recipeTitle
-        : '${entry.recipeTitle} (with swaps)';
+        : '${entry.recipeTitle} (with substitutions)';
 
     try {
       final response =

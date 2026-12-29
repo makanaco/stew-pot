@@ -334,6 +334,24 @@ class StewPotController extends ChangeNotifier {
   Set<DietaryPreference> get dietaryPreferences =>
       Set.unmodifiable(_dietaryPreferences);
 
+  // --- First-Launch 4-Step Interactive Tutorial ---
+  bool _hasCompletedTutorial = false;
+  bool get hasCompletedTutorial => _hasCompletedTutorial;
+  bool get shouldShowTutorial => _isInitialized && !_hasCompletedTutorial;
+
+  Future<void> completeTutorial() async {
+    if (_hasCompletedTutorial) return;
+    _hasCompletedTutorial = true;
+    await _storage.saveTutorialCompleted(true);
+    notifyListeners();
+  }
+
+  Future<void> restartTutorial() async {
+    _hasCompletedTutorial = false;
+    await _storage.saveTutorialCompleted(false);
+    notifyListeners();
+  }
+
   // --- Randomized Default Feed Seed (fresh per session) ---
   int _feedRandomSeed = Random().nextInt(1 << 30) + 1;
   int get feedRandomSeed => _feedRandomSeed;
@@ -419,22 +437,18 @@ class StewPotController extends ChangeNotifier {
     await StandardCatalogLoader.seedIfNeeded(_recipeRepo);
     await _recipeRepo.seedDefaultFeedsIfEmpty(RecipeFeedSyncService.defaultFeeds);
 
-    _pantry = _dedupePantry(snapshot.pantry ?? IngredientCatalog.starterPantry());
+    // Fresh installs start with a completely empty pantry and empty saved list.
+    _pantry = _dedupePantry(snapshot.pantry ?? const []);
     _equipment = _mergeDefaultEquipment(snapshot.equipment);
     _mealLogs = snapshot.mealLogs ?? [];
-    _savedRecipeIds = snapshot.savedRecipeIds ??
-        const [
-          'staple_artisan_bread',
-          'staple_caesar_salad',
-          'rec_golden_chicken_stew',
-          'rec_berry_protein_oats',
-        ];
+    _savedRecipeIds = List<String>.from(snapshot.savedRecipeIds ?? const []);
     _plannedMeals = snapshot.plannedMeals ?? [];
     _targets = snapshot.targets ?? const DailyMacroTargets();
     _autoSyncHealthConnect = snapshot.autoSyncHealthConnect;
     _dietaryPreferences = Set<DietaryPreference>.from(
       snapshot.dietaryPreferences,
     );
+    _hasCompletedTutorial = snapshot.hasCompletedTutorial;
 
     final autoSyncMeta = await _recipeRepo.getMeta('auto_sync_feeds');
     _autoSyncFeeds = autoSyncMeta != 'false';
@@ -1304,6 +1318,9 @@ class StewPotController extends ChangeNotifier {
   }) async {
     var nutrition = HealthConnectNutrientEnricher.enrichRecipeNutrition(recipe);
     final subLabels = <String>[];
+    final ingNameByKey = {
+      for (final ing in recipe.ingredients) ing.ingredientKey: ing.name,
+    };
     for (final entry in appliedSubstitutions.entries) {
       final sub = entry.value;
       nutrition = nutrition.applyDelta(
@@ -1312,7 +1329,15 @@ class StewPotController extends ChangeNotifier {
         carbsDelta: sub.carbsDelta,
         fatDelta: sub.fatDelta,
       );
-      subLabels.add('${sub.originalKey} → ${sub.substituteName}');
+      final origName = ingNameByKey[sub.originalKey] ??
+          IngredientCatalog.findByKey(sub.originalKey)?.name ??
+          sub.originalKey
+              .replaceAll('_', ' ')
+              .split(RegExp(r'\s+'))
+              .where((w) => w.isNotEmpty)
+              .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
+              .join(' ');
+      subLabels.add('${sub.substituteName} replaces $origName');
     }
     final scaledNutrition = nutrition.scale(servings);
 

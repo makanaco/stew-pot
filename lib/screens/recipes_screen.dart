@@ -908,7 +908,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                 sliver: SliverToBoxAdapter(
                   child: _TierHeader(
-                    title: 'With Smart Swaps',
+                    title: 'With Substitutions',
                     count: filterResult.smartSwapMatches.length,
                     accentColor: StewPotColors.terracottaDeep,
                     backgroundColor: StewPotColors.terracottaSoft,
@@ -1382,9 +1382,9 @@ class _RecipeLibraryCard extends StatelessWidget {
                   if (match != null && match.swapsUsed.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(
-                      '${match.swapsUsed.length} ${match.swapsUsed.length == 1 ? 'swap' : 'swaps'}: ${match.swapsUsed.entries.map((e) {
+                      '${match.swapsUsed.length} ${match.swapsUsed.length == 1 ? 'substitution' : 'substitutions'}: ${match.swapsUsed.entries.map((e) {
                         final orig = IngredientCatalog.findByKey(e.key)?.name ?? e.key.replaceAll('_', ' ');
-                        return '$orig → ${e.value.substituteName}';
+                        return '${e.value.substituteName} replaces $orig';
                       }).take(2).join(', ')}',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -1405,9 +1405,9 @@ class _RecipeLibraryCard extends StatelessWidget {
                         return Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
-                            'Diet swap: ${dietEval.requiredSwaps.entries.map((e) {
+                            'Diet substitution: ${dietEval.requiredSwaps.entries.map((e) {
                               final orig = IngredientCatalog.findByKey(e.key)?.name ?? e.key.replaceAll('_', ' ');
-                              return '$orig → ${e.value.substituteName}';
+                              return '${e.value.substituteName} replaces $orig';
                             }).take(2).join(', ')}',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,

@@ -219,7 +219,7 @@ class _LogMealSheetState extends State<LogMealSheet> {
                     if (widget.appliedSubstitutions.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       Text(
-                        '${widget.appliedSubstitutions.length} swap(s) applied',
+                        '${widget.appliedSubstitutions.length} ${widget.appliedSubstitutions.length == 1 ? 'substitution' : 'substitutions'} applied',
                         style: const TextStyle(
                           fontSize: 11.5,
                           color: StewPotColors.terracottaDeep,

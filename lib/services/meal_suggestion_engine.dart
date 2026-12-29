@@ -59,7 +59,7 @@ class MealSuggestionEngine {
           substitutedCount++;
           recommendedSubstitutions[ingredient.ingredientKey] = sub;
           if (sub.expiringSoon) {
-            expiringSoonMatches.add('${sub.substituteName} (swap)');
+            expiringSoonMatches.add('${sub.substituteName} (substitution)');
           }
         } else {
           missingCount++;

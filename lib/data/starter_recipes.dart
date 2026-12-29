@@ -180,7 +180,7 @@ class StarterRecipes {
           ),
           sourceName: 'Serious Eats',
           sourceUrl: 'https://www.seriouseats.com/breakfast-recipes-5117805',
-          imageUrl: 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=900&q=80',
+          imageUrl: 'https://images.unsplash.com/photo-1541519227354-08fa5d50c44d?auto=format&fit=crop&w=900&q=80',
           tags: const ['Savory', 'High Fiber', 'Use Spinach Soon'],
         ),
         Recipe(
@@ -204,7 +204,7 @@ class StarterRecipes {
               name: 'Milk',
               quantity: 1,
               unit: 'cup',
-              note: 'or almond milk swap',
+              note: 'or almond milk substitution',
             ),
             RecipeIngredient(
               ingredientKey: 'greek_yogurt',
@@ -217,7 +217,7 @@ class StarterRecipes {
               name: 'Almond Butter',
               quantity: 1.5,
               unit: 'tbsp',
-              note: 'or peanut butter swap',
+              note: 'or peanut butter substitution',
             ),
             RecipeIngredient(
               ingredientKey: 'oats',
@@ -262,8 +262,8 @@ class StarterRecipes {
           ),
           sourceName: 'Minimalist Baker',
           sourceUrl: 'https://minimalistbaker.com/recipe-index/?fwp_special-diet=smoothies',
-          imageUrl: 'https://images.unsplash.com/photo-1553530666-ba11a7da3888?auto=format&fit=crop&w=900&q=80',
-          tags: const ['No Cook', '5-Minute', 'Smart Swap Friendly'],
+          imageUrl: 'https://images.unsplash.com/photo-1505252585461-04db1eb84625?auto=format&fit=crop&w=900&q=80',
+          tags: const ['No Cook', '5-Minute', 'Flexible'],
         ),
 
         // LUNCHES
@@ -370,7 +370,7 @@ class StarterRecipes {
           ),
           sourceName: 'Budget Bytes',
           sourceUrl: 'https://www.budgetbytes.com/category/recipes/bowl-meals/',
-          imageUrl: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=900&q=80',
+          imageUrl: 'https://images.unsplash.com/photo-1532550907401-a500c9a57435?auto=format&fit=crop&w=900&q=80',
           tags: const ['Meal Prep', 'High Protein', 'Mediterranean'],
         ),
         Recipe(
@@ -455,7 +455,7 @@ class StarterRecipes {
           ),
           sourceName: 'Cookie and Kate',
           sourceUrl: 'https://cookieandkate.com/category/food-recipes/sandwiches/',
-          imageUrl: 'https://images.unsplash.com/photo-1541519227354-08fa5d50c44d?auto=format&fit=crop&w=900&q=80',
+          imageUrl: 'https://www.themealdb.com/images/media/meals/djdg8l1784578885.jpg',
           tags: const ['Plant-Based', 'High Fiber', '10-Minute'],
         ),
         Recipe(
@@ -485,7 +485,7 @@ class StarterRecipes {
               name: 'Sour Cream',
               quantity: 2,
               unit: 'tbsp',
-              note: 'Greek yogurt makes an awesome high-protein swap',
+              note: 'Greek yogurt makes an awesome high-protein substitution',
             ),
             RecipeIngredient(
               ingredientKey: 'spinach',
@@ -549,7 +549,7 @@ class StarterRecipes {
           sourceName: 'Skinnytaste',
           sourceUrl: 'https://www.skinnytaste.com/recipes/lunch/',
           imageUrl: 'https://images.unsplash.com/photo-1626700051175-6818013e1d4f?auto=format&fit=crop&w=900&q=80',
-          tags: const ['High Protein', 'Smart Swap Friendly'],
+          tags: const ['High Protein', 'Flexible'],
         ),
 
         // DINNERS
@@ -661,7 +661,7 @@ class StarterRecipes {
           ),
           sourceName: 'Stew Pot Kitchen',
           sourceUrl: 'https://www.seriouseats.com/stew-recipes-5117389',
-          imageUrl: 'https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=900&q=80',
+          imageUrl: 'https://www.themealdb.com/images/media/meals/sypxpx1515365095.jpg',
           tags: const ['One-Pot', 'High Protein', 'Cozy Dinner'],
         ),
         Recipe(
@@ -760,8 +760,8 @@ class StarterRecipes {
           ),
           sourceName: 'NYT Cooking Inspired',
           sourceUrl: 'https://cooking.nytimes.com/topics/salmon',
-          imageUrl: 'https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&w=900&q=80',
-          tags: const ['Sheet Pan', 'Omega-3', 'Smart Swap Friendly'],
+          imageUrl: 'https://www.themealdb.com/images/media/meals/xxyupu1468262513.jpg',
+          tags: const ['Sheet Pan', 'Omega-3', 'Flexible'],
         ),
         Recipe(
           id: 'rec_air_fryer_crispy_chicken',
@@ -840,7 +840,7 @@ class StarterRecipes {
           ),
           sourceName: 'Skinnytaste Air Fryer',
           sourceUrl: 'https://www.skinnytaste.com/recipes/air-fryer/',
-          imageUrl: 'https://images.unsplash.com/photo-1598515214211-89d3c73ae83b?auto=format&fit=crop&w=900&q=80',
+          imageUrl: 'https://www.themealdb.com/images/media/meals/b5ft861583188991.jpg',
           tags: const ['Air Fryer', 'High Protein', 'Fast'],
         ),
 
@@ -969,7 +969,7 @@ class StarterRecipes {
           ),
           sourceName: 'Stew Pot Kitchen',
           sourceUrl: 'https://www.eatright.org/food/planning/snack-ideas',
-          imageUrl: 'https://images.unsplash.com/photo-1568702846914-96b305d2aaeb?auto=format&fit=crop&w=900&q=80',
+          imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Granola%2C_yogurt%2C_fruit._%2816696981528%29.jpg/330px-Granola%2C_yogurt%2C_fruit._%2816696981528%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
           tags: const ['No Cook', '3-Minute', 'Fiber'],
         ),
         Recipe(

@@ -31,6 +31,47 @@ class RecipeDetailScreen extends StatefulWidget {
   final MealSlot? initialSlot;
   final Map<String, SubstitutionOption> initialSubstitutions;
 
+  /// Formats a recipe as clean human-readable plain text (no JSON) with
+  /// recipe name, link (if present), ingredients, and basic cooking steps.
+  static String buildShareText(
+    Recipe recipe, {
+    double scaleFactor = 1.0,
+    Map<String, SubstitutionOption> appliedSubstitutions = const {},
+  }) {
+    final summary = StringBuffer()..writeln(recipe.title);
+    final url = recipe.sourceUrl?.trim();
+    if (url != null && url.isNotEmpty) {
+      summary.writeln(url);
+    }
+
+    summary
+      ..writeln('')
+      ..writeln('Ingredients:');
+    for (final ing in recipe.ingredients) {
+      final sub = appliedSubstitutions[ing.ingredientKey];
+      final amount = ing.formattedAmountForScale(scaleFactor);
+      if (sub != null) {
+        summary.writeln(
+          '- $amount ${sub.substituteName} (replaces ${ing.name})',
+        );
+      } else {
+        summary.writeln('- $amount ${ing.name}');
+      }
+    }
+
+    if (recipe.steps.isNotEmpty) {
+      summary
+        ..writeln('')
+        ..writeln('Cooking Steps:');
+      for (int idx = 0; idx < recipe.steps.length; idx++) {
+        final step = recipe.steps[idx];
+        summary.writeln('${idx + 1}. ${step.instruction}');
+      }
+    }
+
+    return summary.toString().trimRight();
+  }
+
   @override
   State<RecipeDetailScreen> createState() => _RecipeDetailScreenState();
 }
@@ -110,28 +151,16 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
 
   Future<void> _shareRecipe() async {
     final recipe = _currentRecipe;
-    final n = HealthConnectNutrientEnricher.enrichRecipeNutrition(recipe);
-    final summary = StringBuffer()
-      ..writeln('${recipe.title} (Stew Pot Recipe)')
-      ..writeln(
-        '${n.calories.round()} kcal • ${n.proteinGrams.round()}g P • ${n.carbsGrams.round()}g C • ${n.fatGrams.round()}g F',
-      )
-      ..writeln('')
-      ..writeln('Ingredients:');
-    for (final i in recipe.ingredients) {
-      summary.writeln('- ${i.formattedAmount} ${i.name}');
-    }
-    if (recipe.sourceUrl != null) {
-      summary.writeln('\nSource: ${recipe.sourceUrl}');
-    }
-    summary
-      ..writeln('\n--- Import into Stew Pot ---')
-      ..writeln(recipe.toShareJson());
+    final text = RecipeDetailScreen.buildShareText(
+      recipe,
+      scaleFactor: _recipeScaleFactor,
+      appliedSubstitutions: _appliedSubstitutions,
+    );
 
     await SharePlus.instance.share(
       ShareParams(
-        text: summary.toString(),
-        subject: 'Stew Pot Recipe: ${recipe.title}',
+        text: text,
+        subject: recipe.title,
       ),
     );
   }
@@ -363,7 +392,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 12),
                         child: Text(
-                          'No swaps cataloged for this ingredient yet.',
+                          'No substitutions available for this ingredient yet.',
                           style: TextStyle(color: StewPotColors.mutedInk),
                         ),
                       )
@@ -740,7 +769,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
               const SizedBox(width: 8),
               const Expanded(
                 child: Text(
-                  '1-tap pantry & smart swaps',
+                  '1-tap pantry & substitutions',
                   textAlign: TextAlign.end,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, color: StewPotColors.mutedInk),
@@ -1077,7 +1106,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
               // highlighted in warm terracotta when a swap is applied.
               Tooltip(
                 message: appliedSwap != null
-                    ? 'Swapped — tap to change or revert'
+                    ? 'Substitution applied — tap to change or revert'
                     : 'Substitutions',
                 child: InkWell(
                   onTap: () => _showSubstitutionsPicker(ingredient),

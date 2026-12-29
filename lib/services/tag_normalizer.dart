@@ -294,6 +294,7 @@ class TagNormalizer {
     'unknown',
     'general',
     'smart swap friendly',
+    'substitution friendly',
     'beef',
     'chicken',
     'pork',

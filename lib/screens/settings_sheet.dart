@@ -345,7 +345,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
                                   Text(
                                     activeDiets.isEmpty
                                         ? 'No dietary restrictions set'
-                                        : '${activeDiets.length} active • smart swaps enabled',
+                                        : '${activeDiets.length} active • substitutions enabled',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -639,6 +639,18 @@ class _SettingsSheetState extends State<SettingsSheet> {
                   child: FilledButton(
                     onPressed: _saveTargets,
                     child: const Text('Save Macro Targets'),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      Navigator.of(context).pop();
+                      await ctrl.restartTutorial();
+                    },
+                    icon: const Icon(Icons.help_outline_rounded, size: 18),
+                    label: const Text('Replay App Tour'),
                   ),
                 ),
               ],
