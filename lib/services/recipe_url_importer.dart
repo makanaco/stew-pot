@@ -101,7 +101,11 @@ class RecipeUrlImporter {
     final ingredients = rawIngredients.map(_parseIngredientLine).toList();
 
     final steps = _parseInstructions(recipeJson['recipeInstructions']);
-    final nutrition = _parseNutrition(recipeJson['nutrition']);
+    final nutrition = _parseNutrition(
+      recipeJson['nutrition'],
+      ingredients: ingredients,
+      servings: servings,
+    );
     final mealSlots = _inferMealSlots(
       recipeJson['recipeCategory'],
       title,
@@ -367,40 +371,82 @@ class RecipeUrlImporter {
     });
   }
 
-  static NutritionInfo _parseNutrition(dynamic raw) {
-    if (raw is! Map<String, dynamic>) {
-      return const NutritionInfo(
-        calories: 380,
-        proteinGrams: 22,
-        carbsGrams: 40,
-        fatGrams: 14,
-      );
+  static NutritionInfo _parseNutrition(
+    dynamic raw, {
+    required List<RecipeIngredient> ingredients,
+    required int servings,
+  }) {
+    if (raw is Map<String, dynamic>) {
+      double parseNum(String key) {
+        final value = raw[key]?.toString() ?? '';
+        final match = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(value);
+        return match != null ? (double.tryParse(match.group(1)!) ?? 0) : 0;
+      }
+
+      final calories = parseNum('calories');
+      final protein = parseNum('proteinContent');
+      final carbs = parseNum('carbohydrateContent');
+      final fat = parseNum('fatContent');
+      final computedCals =
+          calories > 0 ? calories : (protein * 4 + carbs * 4 + fat * 9);
+
+      if (computedCals > 0) {
+        return NutritionInfo(
+          calories: computedCals,
+          proteinGrams: protein,
+          carbsGrams: carbs,
+          fatGrams: fat,
+          saturatedFatGrams: parseNum('saturatedFatContent'),
+          transFatGrams: parseNum('transFatContent'),
+          unsaturatedFatGrams: parseNum('unsaturatedFatContent'),
+          fiberGrams: parseNum('fiberContent'),
+          sugarGrams: parseNum('sugarContent'),
+          sodiumMg: parseNum('sodiumContent'),
+          cholesterolMg: parseNum('cholesterolContent'),
+        );
+      }
     }
 
-    double parseNum(String key) {
-      final value = raw[key]?.toString() ?? '';
-      final match = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(value);
-      return match != null ? (double.tryParse(match.group(1)!) ?? 0) : 0;
+    // Estimate from our 109-item USDA IngredientCatalog when site omits nutrition.
+    var total = NutritionInfo.zero;
+    int matched = 0;
+    for (final ing in ingredients) {
+      final profile = IngredientCatalog.findByKey(ing.ingredientKey);
+      if (profile == null) continue;
+      matched++;
+      final grams = _estimateGrams(profile, ing.quantity, ing.unit);
+      total = total + profile.nutritionPer100g.scale(grams / 100.0);
     }
 
-    final calories = parseNum('calories');
-    final protein = parseNum('proteinContent');
-    final carbs = parseNum('carbohydrateContent');
-    final fat = parseNum('fatContent');
+    if (matched > 0 && total.calories > 0) {
+      return total.scale(1.0 / (servings > 0 ? servings : 1));
+    }
 
-    return NutritionInfo(
-      calories: calories > 0 ? calories : (protein * 4 + carbs * 4 + fat * 9),
-      proteinGrams: protein,
-      carbsGrams: carbs,
-      fatGrams: fat,
-      saturatedFatGrams: parseNum('saturatedFatContent'),
-      transFatGrams: parseNum('transFatContent'),
-      unsaturatedFatGrams: parseNum('unsaturatedFatContent'),
-      fiberGrams: parseNum('fiberContent'),
-      sugarGrams: parseNum('sugarContent'),
-      sodiumMg: parseNum('sodiumContent'),
-      cholesterolMg: parseNum('cholesterolContent'),
+    return const NutritionInfo(
+      calories: 380,
+      proteinGrams: 22,
+      carbsGrams: 40,
+      fatGrams: 14,
     );
+  }
+
+  static double _estimateGrams(
+    IngredientProfile profile,
+    double qty,
+    String unit,
+  ) {
+    final u = unit.toLowerCase();
+    return switch (u) {
+      'g' => qty,
+      'oz' => qty * 28.35,
+      'lb' => qty * 453.6,
+      'tbsp' => qty * 14.0,
+      'tsp' => qty * 3.5,
+      'cup' => qty * 145.0,
+      'cloves' => qty * 3.0,
+      'slices' => qty * 32.0,
+      _ => qty * profile.servingGrams,
+    };
   }
 
   static int _parseServings(dynamic raw) {

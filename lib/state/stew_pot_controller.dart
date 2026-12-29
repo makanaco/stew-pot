@@ -1,31 +1,91 @@
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import '../data/ingredient_catalog.dart';
-import '../data/starter_recipes.dart';
+import '../data/substitution_engine.dart';
 import '../models/models.dart';
 import '../services/health_connect_service.dart';
 import '../services/meal_suggestion_engine.dart';
+import '../services/recipe_feed_sync_service.dart';
+import '../services/recipe_repository.dart';
 import '../services/recipe_url_importer.dart';
+import '../services/standard_catalog_loader.dart';
 import '../services/storage_service.dart';
 
 class StewPotController extends ChangeNotifier {
   StewPotController({
     StorageService? storage,
     HealthSyncService? healthService,
+    RecipeRepository? recipeRepository,
+    this.enableAutoFeedSyncOnInit = true,
   })  : _storage = storage ?? StorageService(),
-        _healthService = healthService ?? AndroidHealthConnectService();
+        _healthService = healthService ?? AndroidHealthConnectService(),
+        _recipeRepo = recipeRepository ?? RecipeRepository.createDefault();
 
   static const int maxPlannerDays = 14;
+  static const int pageSize = 30;
 
   final StorageService _storage;
   final HealthSyncService _healthService;
+  final RecipeRepository _recipeRepo;
+  final bool enableAutoFeedSyncOnInit;
 
   bool _isInitialized = false;
   bool get isInitialized => _isInitialized;
 
-  List<Recipe> _recipes = [];
-  List<Recipe> get recipes => List.unmodifiable(_recipes);
+  // --- SQLite-backed Recipe State (Paginated & Indexed for 50K–100K+ scale) ---
+  int _totalRecipeCount = 0;
+  int get totalRecipeCount => _totalRecipeCount;
 
+  List<Recipe> _visibleRecipes = [];
+  List<Recipe> get visibleRecipes => List.unmodifiable(_visibleRecipes);
+
+  /// Backward-compatible alias returning currently hydrated recipes in memory.
+  List<Recipe> get recipes => List.unmodifiable(_visibleRecipes);
+
+  bool _hasMoreRecipes = false;
+  bool get hasMoreRecipes => _hasMoreRecipes;
+
+  bool _isLoadingRecipes = false;
+  bool get isLoadingRecipes => _isLoadingRecipes;
+
+  String _searchQuery = '';
+  String get searchQuery => _searchQuery;
+
+  MealSlot? _searchSlot;
+  MealSlot? get searchSlot => _searchSlot;
+
+  bool _onlyReadyFilter = false;
+  bool get onlyReadyFilter => _onlyReadyFilter;
+
+  int _loadedOffset = 0;
+
+  /// Fast lookup cache for saved, planned, suggested, and visible recipes.
+  final Map<String, Recipe> _recipeCache = {};
+
+  /// Cached meal suggestions per slot (recomputed via SQLite inverted index only when pantry/gear/recipes/macros change).
+  Map<MealSlot, List<MealSuggestion>> _dailySuggestions = {
+    for (final slot in MealSlot.values) slot: const [],
+  };
+  Map<MealSlot, List<MealSuggestion>> get dailySuggestions => _dailySuggestions;
+
+  // --- RSS/Atom Dynamic Feed State ---
+  List<RecipeFeed> _feeds = [];
+  List<RecipeFeed> get feeds => List.unmodifiable(_feeds);
+
+  bool _autoSyncFeeds = true;
+  bool get autoSyncFeeds => _autoSyncFeeds;
+
+  bool _isSyncingFeeds = false;
+  bool get isSyncingFeeds => _isSyncingFeeds;
+
+  FeedSyncProgress? _feedSyncProgress;
+  FeedSyncProgress? get feedSyncProgress => _feedSyncProgress;
+
+  DateTime? _lastFeedAutoSync;
+  DateTime? get lastFeedAutoSync => _lastFeedAutoSync;
+
+  // --- Pantry, Equipment, Meal Logs, Saved, Planner ---
   List<PantryItem> _pantry = [];
   List<PantryItem> get pantry => List.unmodifiable(_pantry);
 
@@ -55,8 +115,18 @@ class StewPotController extends ChangeNotifier {
   bool get hasHealthWritePermission => _hasHealthWritePermission;
 
   Future<void> initialize() async {
+    await _recipeRepo.initialize();
     final snapshot = await _storage.load();
-    _recipes = snapshot.recipes ?? StarterRecipes.initialLibrary();
+
+    // Migrate any legacy SharedPreferences recipes into SQLite seamlessly.
+    if (snapshot.recipes != null && snapshot.recipes!.isNotEmpty) {
+      await _recipeRepo.upsertRecipesBatch(snapshot.recipes!);
+    }
+
+    // Seed the bundled 260+ USDA standard recipe catalog atomically.
+    await StandardCatalogLoader.seedIfNeeded(_recipeRepo);
+    await _recipeRepo.seedDefaultFeedsIfEmpty(RecipeFeedSyncService.defaultFeeds);
+
     _pantry = snapshot.pantry ?? IngredientCatalog.starterPantry();
     _equipment = snapshot.equipment ?? IngredientCatalog.defaultEquipment();
     _mealLogs = snapshot.mealLogs ?? [];
@@ -70,12 +140,273 @@ class StewPotController extends ChangeNotifier {
     _targets = snapshot.targets ?? const DailyMacroTargets();
     _autoSyncHealthConnect = snapshot.autoSyncHealthConnect;
 
+    final autoSyncMeta = await _recipeRepo.getMeta('auto_sync_feeds');
+    _autoSyncFeeds = autoSyncMeta != 'false';
+    final lastSyncMeta = await _recipeRepo.getMeta('last_feed_auto_sync');
+    _lastFeedAutoSync =
+        lastSyncMeta != null ? DateTime.tryParse(lastSyncMeta) : null;
+
     _sortPantryByExpiration();
+    _feeds = await _recipeRepo.getFeeds();
+    _totalRecipeCount = await _recipeRepo.countRecipes();
+
+    await _hydrateReferencedRecipes();
+    await _refreshVisibleRecipes(reset: true);
+    await _recomputeSuggestions();
     await refreshHealthConnectStatus();
 
     _isInitialized = true;
     notifyListeners();
+
+    // Non-blocking background RSS sync on mobile if >6h since last sync.
+    if (enableAutoFeedSyncOnInit && !kIsWeb && _autoSyncFeeds) {
+      final shouldSync = _lastFeedAutoSync == null ||
+          DateTime.now().difference(_lastFeedAutoSync!) >
+              const Duration(hours: 6);
+      if (shouldSync) {
+        syncRecipeFeeds(maxNewPerFeed: 2);
+      }
+    }
   }
+
+  Future<void> _hydrateReferencedRecipes() async {
+    final neededIds = <String>{
+      ..._savedRecipeIds,
+      for (final p in _plannedMeals) p.recipeId,
+    }.where((id) => !_recipeCache.containsKey(id)).toList();
+    if (neededIds.isEmpty) return;
+    final loaded = await _recipeRepo.getRecipesByIds(neededIds);
+    for (final r in loaded) {
+      _recipeCache[r.id] = r;
+    }
+  }
+
+  void _cacheRecipes(Iterable<Recipe> list) {
+    for (final r in list) {
+      _recipeCache[r.id] = r;
+    }
+  }
+
+  // --- Search & Pagination (SQLite FTS5) ---
+
+  Future<void> updateRecipeFilter({
+    String? query,
+    MealSlot? slot,
+    bool clearSlot = false,
+    bool? onlyReady,
+  }) async {
+    if (query != null) _searchQuery = query.trim();
+    if (clearSlot) {
+      _searchSlot = null;
+    } else if (slot != null) {
+      _searchSlot = slot;
+    }
+    if (onlyReady != null) _onlyReadyFilter = onlyReady;
+    await _refreshVisibleRecipes(reset: true);
+  }
+
+  Future<void> loadMoreRecipes() async {
+    if (_isLoadingRecipes || !_hasMoreRecipes) return;
+    await _refreshVisibleRecipes(reset: false);
+  }
+
+  Future<void> _refreshVisibleRecipes({required bool reset}) async {
+    _isLoadingRecipes = true;
+    if (reset) {
+      _loadedOffset = 0;
+    }
+    notifyListeners();
+
+    final fetchLimit = _onlyReadyFilter ? 100 : pageSize;
+    final batch = await _recipeRepo.queryRecipes(
+      query: _searchQuery,
+      slot: _searchSlot,
+      limit: fetchLimit,
+      offset: _loadedOffset,
+    );
+
+    _cacheRecipes(batch);
+    _loadedOffset += batch.length;
+    _hasMoreRecipes = batch.length == fetchLimit;
+
+    final filtered = _onlyReadyFilter
+        ? batch.where((r) => evaluateRecipe(r).isReadyToCook).toList()
+        : batch;
+
+    if (reset) {
+      _visibleRecipes = filtered;
+    } else {
+      final existingIds = _visibleRecipes.map((r) => r.id).toSet();
+      _visibleRecipes = [
+        ..._visibleRecipes,
+        for (final r in filtered)
+          if (!existingIds.contains(r.id)) r,
+      ];
+    }
+
+    _isLoadingRecipes = false;
+    notifyListeners();
+  }
+
+  /// Queries SQLite FTS5 directly (used by Planner recipe picker modal).
+  Future<List<Recipe>> searchRecipesNow(
+    String query, {
+    MealSlot? slot,
+    int limit = 40,
+  }) async {
+    final results = await _recipeRepo.queryRecipes(
+      query: query,
+      slot: slot,
+      limit: limit,
+    );
+    _cacheRecipes(results);
+    return results;
+  }
+
+  /// Computes daily suggestions per slot using SQLite's inverted `recipe_ingredients`
+  /// index so only the top ~50 pantry-overlapping candidates per slot are scored.
+  Future<void> _recomputeSuggestions() async {
+    final activeKeys = <String>{};
+    for (final item in _pantry) {
+      if (!item.isExpired() && item.quantity > 0) {
+        activeKeys.add(item.ingredientKey);
+      }
+    }
+
+    // Expand candidate key set with ingredients that have an in-pantry substitute!
+    final candidateLookupKeys = Set<String>.from(activeKeys);
+    for (final profile in IngredientCatalog.items) {
+      if (!activeKeys.contains(profile.key)) {
+        final sub = SubstitutionEngine.bestInPantrySubstitution(
+          ingredientKey: profile.key,
+          pantry: _pantry,
+        );
+        if (sub != null) {
+          candidateLookupKeys.add(profile.key);
+        }
+      }
+    }
+
+    final next = <MealSlot, List<MealSuggestion>>{};
+    for (final slot in MealSlot.values) {
+      final candidates = await _recipeRepo.getCandidatesForSlot(
+        slot: slot,
+        availableIngredientKeys: candidateLookupKeys,
+        limit: 50,
+      );
+      _cacheRecipes(candidates);
+      final scored = candidates
+          .map(
+            (recipe) => MealSuggestionEngine.evaluateRecipe(
+              recipe: recipe,
+              slot: slot,
+              pantry: _pantry,
+              equipment: _equipment,
+              consumedToday: consumedToday,
+              targets: _targets,
+            ),
+          )
+          .toList()
+        ..sort((a, b) => b.matchScore.compareTo(a.matchScore));
+      next[slot] = scored;
+    }
+
+    _dailySuggestions = next;
+  }
+
+  // --- Dynamic RSS/Atom Feed Sync ---
+
+  Future<FeedSyncReport> syncRecipeFeeds({
+    int maxNewPerFeed = 3,
+    http.Client? client,
+  }) async {
+    if (_isSyncingFeeds) {
+      return const FeedSyncReport(
+        feedsChecked: 0,
+        recipesAdded: 0,
+        addedTitles: [],
+        errors: {},
+      );
+    }
+
+    _isSyncingFeeds = true;
+    _feedSyncProgress = null;
+    notifyListeners();
+
+    try {
+      final report = await RecipeFeedSyncService.syncEnabledFeeds(
+        repository: _recipeRepo,
+        maxNewPerFeed: maxNewPerFeed,
+        client: client,
+        onProgress: (progress) {
+          _feedSyncProgress = progress;
+          notifyListeners();
+        },
+      );
+
+      _feeds = await _recipeRepo.getFeeds();
+      _totalRecipeCount = await _recipeRepo.countRecipes();
+      _lastFeedAutoSync = DateTime.now();
+
+      if (report.recipesAdded > 0) {
+        await _refreshVisibleRecipes(reset: true);
+        await _recomputeSuggestions();
+      }
+      return report;
+    } finally {
+      _isSyncingFeeds = false;
+      _feedSyncProgress = null;
+      notifyListeners();
+    }
+  }
+
+  Future<void> setAutoSyncFeeds(bool enabled) async {
+    _autoSyncFeeds = enabled;
+    notifyListeners();
+    await _recipeRepo.setMeta('auto_sync_feeds', enabled ? 'true' : 'false');
+  }
+
+  Future<void> toggleFeedEnabled(String feedId) async {
+    final target = _feeds.firstWhere((f) => f.id == feedId);
+    final updated = target.copyWith(enabled: !target.enabled);
+    await _recipeRepo.upsertFeed(updated);
+    _feeds = await _recipeRepo.getFeeds();
+    notifyListeners();
+  }
+
+  Future<void> addCustomFeed(String name, String feedUrl) async {
+    final cleanUrl = feedUrl.trim();
+    final normalizedUrl =
+        cleanUrl.startsWith('http://') || cleanUrl.startsWith('https://')
+            ? cleanUrl
+            : 'https://$cleanUrl';
+    final uri = Uri.tryParse(normalizedUrl);
+    if (uri == null || !uri.hasAuthority) {
+      throw ArgumentError('Please enter a valid RSS/Atom feed URL.');
+    }
+    final cleanName = name.trim().isEmpty
+        ? uri.host.replaceFirst('www.', '')
+        : name.trim();
+    final feed = RecipeFeed(
+      id: 'feed_custom_${DateTime.now().millisecondsSinceEpoch}',
+      name: cleanName,
+      feedUrl: normalizedUrl,
+      siteUrl: '${uri.scheme}://${uri.host}',
+      enabled: true,
+      isBuiltIn: false,
+    );
+    await _recipeRepo.upsertFeed(feed);
+    _feeds = await _recipeRepo.getFeeds();
+    notifyListeners();
+  }
+
+  Future<void> deleteFeed(String feedId) async {
+    await _recipeRepo.deleteFeed(feedId);
+    _feeds = await _recipeRepo.getFeeds();
+    notifyListeners();
+  }
+
+  // --- Health Connect ---
 
   Future<void> refreshHealthConnectStatus() async {
     _healthAvailability = await _healthService.getAvailability();
@@ -108,26 +439,22 @@ class StewPotController extends ChangeNotifier {
 
   bool isRecipeSaved(String recipeId) => _savedRecipeIds.contains(recipeId);
 
-  List<Recipe> get savedRecipes {
-    final byId = {for (final r in _recipes) r.id: r};
-    return [
-      for (final id in _savedRecipeIds)
-        if (byId.containsKey(id)) byId[id]!,
-    ];
-  }
+  List<Recipe> get savedRecipes => [
+        for (final id in _savedRecipeIds)
+          if (_recipeCache.containsKey(id)) _recipeCache[id]!,
+      ];
 
-  Recipe? findRecipeById(String id) {
-    for (final r in _recipes) {
-      if (r.id == id) return r;
-    }
-    return null;
-  }
+  Recipe? findRecipeById(String id) => _recipeCache[id];
 
   Future<void> toggleSavedRecipe(String recipeId) async {
     if (_savedRecipeIds.contains(recipeId)) {
       _savedRecipeIds = _savedRecipeIds.where((id) => id != recipeId).toList();
     } else {
       _savedRecipeIds = [recipeId, ..._savedRecipeIds];
+      if (!_recipeCache.containsKey(recipeId)) {
+        final loaded = await _recipeRepo.getRecipeById(recipeId);
+        if (loaded != null) _recipeCache[loaded.id] = loaded;
+      }
     }
     notifyListeners();
     await _storage.saveSavedRecipeIds(_savedRecipeIds);
@@ -140,7 +467,6 @@ class StewPotController extends ChangeNotifier {
     return DateTime(now.year, now.month, now.day);
   }
 
-  /// Returns 14 consecutive calendar dates starting today (up to 2 weeks ahead).
   List<DateTime> get plannerDates => List<DateTime>.generate(
         maxPlannerDays,
         (i) => _todayDate.add(Duration(days: i)),
@@ -186,6 +512,11 @@ class StewPotController extends ChangeNotifier {
       );
     }
 
+    if (!_recipeCache.containsKey(recipeId)) {
+      final loaded = await _recipeRepo.getRecipeById(recipeId);
+      if (loaded != null) _recipeCache[loaded.id] = loaded;
+    }
+
     final planned = PlannedMeal(
       id: 'plan_${DateTime.now().microsecondsSinceEpoch}',
       recipeId: recipeId,
@@ -226,15 +557,15 @@ class StewPotController extends ChangeNotifier {
     await _storage.savePlannedMeals(_plannedMeals);
   }
 
-  /// Marks a planned meal as made, records it in Meal History with the current timestamp,
-  /// and sends its nutrition to Health Connect (write-only) if enabled.
   Future<HealthConnectWriteResult?> completePlannedMeal(
     String plannedMealId,
   ) async {
     final idx = _plannedMeals.indexWhere((p) => p.id == plannedMealId);
     if (idx == -1) return null;
     final planned = _plannedMeals[idx];
-    final recipe = findRecipeById(planned.recipeId);
+    final recipe =
+        findRecipeById(planned.recipeId) ??
+        await _recipeRepo.getRecipeById(planned.recipeId);
     if (recipe == null) return null;
 
     final updated = List<PlannedMeal>.from(_plannedMeals);
@@ -249,7 +580,6 @@ class StewPotController extends ChangeNotifier {
     );
   }
 
-  /// Automatically fills empty meal slots for [date] using top pantry-matched suggestions.
   Future<void> autoFillDayPlan(DateTime date) async {
     final normalized = DateTime(date.year, date.month, date.day);
     if (normalized.isBefore(_todayDate) || normalized.isAfter(maxPlannerDate)) {
@@ -258,12 +588,11 @@ class StewPotController extends ChangeNotifier {
 
     final existingSlots =
         plannedMealsForDate(normalized).map((p) => p.slot).toSet();
-    final suggestions = dailySuggestions;
     final additions = <PlannedMeal>[];
 
     for (final slot in MealSlot.values) {
       if (existingSlots.contains(slot)) continue;
-      final candidates = suggestions[slot];
+      final candidates = _dailySuggestions[slot];
       if (candidates != null && candidates.isNotEmpty) {
         additions.add(
           PlannedMeal(
@@ -284,7 +613,7 @@ class StewPotController extends ChangeNotifier {
     }
   }
 
-  // --- Daily Nutrition, History & Suggestions ---
+  // --- Daily Nutrition & History ---
 
   List<MealLogEntry> get todayMealLogs {
     final now = DateTime.now();
@@ -296,7 +625,6 @@ class StewPotController extends ChangeNotifier {
       ..sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
   }
 
-  /// Full meal history sorted newest-first, grouped by calendar date.
   Map<DateTime, List<MealLogEntry>> get mealHistoryByDate {
     final sorted = List<MealLogEntry>.from(_mealLogs)
       ..sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
@@ -319,16 +647,6 @@ class StewPotController extends ChangeNotifier {
     );
   }
 
-  Map<MealSlot, List<MealSuggestion>> get dailySuggestions {
-    return MealSuggestionEngine.suggestDailyPlan(
-      recipes: _recipes,
-      pantry: _pantry,
-      equipment: _equipment,
-      consumedToday: consumedToday,
-      targets: _targets,
-    );
-  }
-
   MealSuggestion evaluateRecipe(Recipe recipe, [MealSlot? slot]) {
     return MealSuggestionEngine.evaluateRecipe(
       recipe: recipe,
@@ -345,8 +663,6 @@ class StewPotController extends ChangeNotifier {
 
   List<PantryItem> get expiringSoonPantryItems =>
       _pantry.where((i) => i.isExpiringSoon() || i.isExpired()).toList();
-
-  // --- Meal Logging & Health Connect Write-Only Sync ---
 
   Future<HealthConnectWriteResult?> logMeal({
     required Recipe recipe,
@@ -397,8 +713,9 @@ class StewPotController extends ChangeNotifier {
     }
 
     _mealLogs = [logEntry, ..._mealLogs];
-    notifyListeners();
     await _storage.saveMealLogs(_mealLogs);
+    await _recomputeSuggestions();
+    notifyListeners();
     return syncResult;
   }
 
@@ -440,38 +757,46 @@ class StewPotController extends ChangeNotifier {
 
   Future<void> deleteMealLog(String id) async {
     _mealLogs = _mealLogs.where((m) => m.id != id).toList();
-    notifyListeners();
     await _storage.saveMealLogs(_mealLogs);
+    await _recomputeSuggestions();
+    notifyListeners();
   }
 
   Future<void> updateMacroTargets(DailyMacroTargets newTargets) async {
     _targets = newTargets;
-    notifyListeners();
     await _storage.saveTargets(newTargets);
+    await _recomputeSuggestions();
+    notifyListeners();
   }
 
-  // --- Recipe Library ---
+  // --- Recipe CRUD ---
 
   Future<void> addRecipe(Recipe recipe, {bool saveToFavorites = false}) async {
-    _recipes = [recipe, ..._recipes];
+    await _recipeRepo.upsertRecipe(recipe);
+    _recipeCache[recipe.id] = recipe;
+    _totalRecipeCount = await _recipeRepo.countRecipes();
     if (saveToFavorites && !_savedRecipeIds.contains(recipe.id)) {
       _savedRecipeIds = [recipe.id, ..._savedRecipeIds];
       await _storage.saveSavedRecipeIds(_savedRecipeIds);
     }
+    await _refreshVisibleRecipes(reset: true);
+    await _recomputeSuggestions();
     notifyListeners();
-    await _storage.saveRecipes(_recipes);
   }
 
   Future<void> deleteRecipe(String id) async {
-    _recipes = _recipes.where((r) => r.id != id).toList();
+    await _recipeRepo.deleteRecipe(id);
+    _recipeCache.remove(id);
+    _totalRecipeCount = await _recipeRepo.countRecipes();
     _savedRecipeIds = _savedRecipeIds.where((sid) => sid != id).toList();
     _plannedMeals = _plannedMeals.where((p) => p.recipeId != id).toList();
-    notifyListeners();
     await Future.wait([
-      _storage.saveRecipes(_recipes),
       _storage.saveSavedRecipeIds(_savedRecipeIds),
       _storage.savePlannedMeals(_plannedMeals),
     ]);
+    await _refreshVisibleRecipes(reset: true);
+    await _recomputeSuggestions();
+    notifyListeners();
   }
 
   Future<Recipe> importRecipeFromUrl(String url) async {
@@ -491,15 +816,17 @@ class StewPotController extends ChangeNotifier {
   Future<void> addPantryItem(PantryItem item) async {
     _pantry = [..._pantry, item];
     _sortPantryByExpiration();
-    notifyListeners();
     await _storage.savePantry(_pantry);
+    await _recomputeSuggestions();
+    notifyListeners();
   }
 
   Future<void> updatePantryItem(PantryItem item) async {
     _pantry = _pantry.map((p) => p.id == item.id ? item : p).toList();
     _sortPantryByExpiration();
-    notifyListeners();
     await _storage.savePantry(_pantry);
+    await _recomputeSuggestions();
+    notifyListeners();
   }
 
   Future<void> adjustPantryQuantity(String id, double delta) async {
@@ -515,14 +842,16 @@ class StewPotController extends ChangeNotifier {
       }
     }
     _pantry = updated;
-    notifyListeners();
     await _storage.savePantry(_pantry);
+    await _recomputeSuggestions();
+    notifyListeners();
   }
 
   Future<void> removePantryItem(String id) async {
     _pantry = _pantry.where((p) => p.id != id).toList();
-    notifyListeners();
     await _storage.savePantry(_pantry);
+    await _recomputeSuggestions();
+    notifyListeners();
   }
 
   void _sortPantryByExpiration() {
@@ -535,8 +864,9 @@ class StewPotController extends ChangeNotifier {
     _equipment = _equipment
         .map((e) => e.id == id ? e.copyWith(isOwned: !e.isOwned) : e)
         .toList();
-    notifyListeners();
     await _storage.saveEquipment(_equipment);
+    await _recomputeSuggestions();
+    notifyListeners();
   }
 
   Future<void> addCustomEquipment(String name, String category) async {
@@ -551,7 +881,8 @@ class StewPotController extends ChangeNotifier {
       ..._equipment,
       EquipmentItem(id: id, name: trimmed, category: category, isOwned: true),
     ];
-    notifyListeners();
     await _storage.saveEquipment(_equipment);
+    await _recomputeSuggestions();
+    notifyListeners();
   }
 }

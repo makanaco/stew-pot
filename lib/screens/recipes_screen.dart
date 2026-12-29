@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,6 +11,7 @@ import '../widgets/plan_meal_sheet.dart';
 import '../widgets/recipe_hero_image.dart';
 import 'create_recipe_screen.dart';
 import 'recipe_detail_screen.dart';
+import 'recipe_feeds_sheet.dart';
 
 class RecipesScreen extends StatefulWidget {
   const RecipesScreen({super.key, required this.controller});
@@ -21,9 +24,8 @@ class RecipesScreen extends StatefulWidget {
 
 class _RecipesScreenState extends State<RecipesScreen> {
   final _searchCtrl = TextEditingController();
-  String _query = '';
-  MealSlot? _slotFilter;
-  bool _onlyReady = false;
+  final _scrollCtrl = ScrollController();
+  Timer? _searchDebounce;
   MealSlot _suggestionSlot = _defaultSlotForTimeOfDay();
 
   static MealSlot _defaultSlotForTimeOfDay() {
@@ -35,9 +37,33 @@ class _RecipesScreenState extends State<RecipesScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _searchCtrl.text = widget.controller.searchQuery;
+    _scrollCtrl.addListener(_onScroll);
+  }
+
+  @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchCtrl.dispose();
+    _scrollCtrl.dispose();
     super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollCtrl.hasClients) return;
+    final pos = _scrollCtrl.position;
+    if (pos.pixels >= pos.maxScrollExtent - 380) {
+      widget.controller.loadMoreRecipes();
+    }
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 180), () {
+      widget.controller.updateRecipeFilter(query: value);
+    });
   }
 
   Future<void> _showImportUrlDialog() async {
@@ -197,228 +223,301 @@ class _RecipesScreenState extends State<RecipesScreen> {
     final suggestionsBySlot = ctrl.dailySuggestions;
     final slotSuggestions = suggestionsBySlot[_suggestionSlot] ?? [];
     final expiring = ctrl.expiringSoonPantryItems;
+    final visible = ctrl.visibleRecipes;
+    final query = ctrl.searchQuery;
+    final slotFilter = ctrl.searchSlot;
+    final onlyReady = ctrl.onlyReadyFilter;
 
-    final filtered = ctrl.recipes.where((recipe) {
-      if (_slotFilter != null && !recipe.mealSlots.contains(_slotFilter)) {
-        return false;
-      }
-      if (_query.isNotEmpty) {
-        final q = _query.toLowerCase();
-        final matchesTitle = recipe.title.toLowerCase().contains(q);
-        final matchesIngredient = recipe.ingredients
-            .any((i) => i.name.toLowerCase().contains(q));
-        final matchesTag =
-            recipe.tags.any((t) => t.toLowerCase().contains(q));
-        if (!matchesTitle && !matchesIngredient && !matchesTag) return false;
-      }
-      if (_onlyReady) {
-        final eval = ctrl.evaluateRecipe(recipe);
-        if (!eval.isReadyToCook) return false;
-      }
-      return true;
-    }).toList();
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-      children: [
-        // Search & Action Bar
-        TextField(
-          controller: _searchCtrl,
-          decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search_rounded),
-            hintText: 'Search recipes, ingredients, or tags...',
-            suffixIcon: _query.isNotEmpty
-                ? IconButton(
-                    icon: const Icon(Icons.clear),
-                    onPressed: () {
-                      _searchCtrl.clear();
-                      setState(() => _query = '');
-                    },
-                  )
-                : null,
-          ),
-          onChanged: (v) => setState(() => _query = v.trim()),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => CreateRecipeScreen(controller: ctrl),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Create'),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _showImportUrlDialog,
-                icon: const Icon(Icons.link_rounded, size: 18),
-                label: const Text('Import URL'),
-              ),
-            ),
-            const SizedBox(width: 8),
-            IconButton.outlined(
-              tooltip: 'Paste Shared Recipe',
-              onPressed: _showImportSharedDialog,
-              icon: const Icon(Icons.content_paste_go_rounded, size: 20),
-            ),
-          ],
-        ),
-
-        // Expiring Pantry Alert + Smart Meal Suggestions when not actively searching
-        if (_query.isEmpty) ...[
-          if (expiring.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: StewPotColors.saffronSoft,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: StewPotColors.saffron.withValues(alpha: 0.45),
-                ),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.hourglass_bottom_rounded,
-                    size: 20,
-                    color: StewPotColors.terracottaDeep,
+    return CustomScrollView(
+      controller: _scrollCtrl,
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Search Bar (backed by SQLite FTS5)
+                TextField(
+                  controller: _searchCtrl,
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    hintText:
+                        'Search ${ctrl.totalRecipeCount} recipes, ingredients, or cuisines...',
+                    suffixIcon: query.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              ctrl.updateRecipeFilter(query: '');
+                            },
+                          )
+                        : null,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Use soon: ${expiring.take(3).map((i) {
-                        final d = i.daysUntilExpiration();
-                        final tag = d < 0 ? 'expired' : d == 0 ? 'today' : '${d}d';
-                        return '${i.name} ($tag)';
-                      }).join(' • ')}',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
+                  onChanged: _onSearchChanged,
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  CreateRecipeScreen(controller: ctrl),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.add_rounded, size: 17),
+                        label: const Text('Create'),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: 18),
-          const Text(
-            'Suggested Meals for Today',
-            style: TextStyle(
-              fontSize: 17.5,
-              fontWeight: FontWeight.w800,
-              color: StewPotColors.charcoal,
-            ),
-          ),
-          const SizedBox(height: 3),
-          const Text(
-            'Matched to your dated pantry, owned gear, smart swaps & daily macros.',
-            style: TextStyle(fontSize: 12.5, color: StewPotColors.mutedInk),
-          ),
-          const SizedBox(height: 10),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: MealSlot.values.map((slot) {
-                final count = (suggestionsBySlot[slot] ?? [])
-                    .where((s) => s.isReadyToCook)
-                    .length;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(
-                      count > 0 ? '${slot.label} ($count ready)' : slot.label,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _showImportUrlDialog,
+                        icon: const Icon(Icons.link_rounded, size: 17),
+                        label: const Text('Import URL'),
+                      ),
                     ),
-                    selected: _suggestionSlot == slot,
-                    onSelected: (_) => setState(() => _suggestionSlot = slot),
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-          const SizedBox(height: 10),
-          if (slotSuggestions.isNotEmpty)
-            SizedBox(
-              height: 238,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: slotSuggestions.take(4).length,
-                separatorBuilder: (_, _) => const SizedBox(width: 12),
-                itemBuilder: (context, index) {
-                  final s = slotSuggestions[index];
-                  return _SuggestedCarouselCard(
-                    controller: ctrl,
-                    suggestion: s,
-                  );
-                },
-              ),
-            ),
-        ],
-
-        // Library Header + Filters
-        const SizedBox(height: 18),
-        const Text(
-          'Recipe Library',
-          style: TextStyle(
-            fontSize: 17.5,
-            fontWeight: FontWeight.w800,
-            color: StewPotColors.charcoal,
-          ),
-        ),
-        const SizedBox(height: 8),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              FilterChip(
-                label: const Text('Ready to Cook'),
-                selected: _onlyReady,
-                onSelected: (v) => setState(() => _onlyReady = v),
-              ),
-              const SizedBox(width: 8),
-              ChoiceChip(
-                label: const Text('All'),
-                selected: _slotFilter == null,
-                onSelected: (_) => setState(() => _slotFilter = null),
-              ),
-              for (final slot in MealSlot.values) ...[
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: Text(slot.label),
-                  selected: _slotFilter == slot,
-                  onSelected: (_) => setState(() => _slotFilter = slot),
+                    const SizedBox(width: 6),
+                    IconButton.outlined(
+                      tooltip: 'Dynamic RSS Recipe Feeds',
+                      onPressed: () => RecipeFeedsSheet.show(context, ctrl),
+                      icon: ctrl.isSyncingFeeds
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: StewPotColors.terracotta,
+                              ),
+                            )
+                          : const Icon(Icons.rss_feed_rounded, size: 20),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton.outlined(
+                      tooltip: 'Paste Shared Recipe',
+                      onPressed: _showImportSharedDialog,
+                      icon: const Icon(
+                        Icons.content_paste_go_rounded,
+                        size: 20,
+                      ),
+                    ),
+                  ],
                 ),
+
+                // Expiring Pantry Alert + Smart Suggestions when not searching
+                if (query.isEmpty) ...[
+                  if (expiring.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: StewPotColors.saffronSoft,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: StewPotColors.saffron.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.hourglass_bottom_rounded,
+                            size: 20,
+                            color: StewPotColors.terracottaDeep,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Use soon: ${expiring.take(3).map((i) {
+                                final d = i.daysUntilExpiration();
+                                final tag = d < 0 ? 'expired' : d == 0 ? 'today' : '${d}d';
+                                return '${i.name} ($tag)';
+                              }).join(' • ')}',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Suggested Meals for Today',
+                    style: TextStyle(
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.w800,
+                      color: StewPotColors.charcoal,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  const Text(
+                    'Indexed against your dated pantry, owned gear, smart swaps & daily macros.',
+                    style:
+                        TextStyle(fontSize: 12.5, color: StewPotColors.mutedInk),
+                  ),
+                  const SizedBox(height: 10),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: MealSlot.values.map((slot) {
+                        final count = (suggestionsBySlot[slot] ?? [])
+                            .where((s) => s.isReadyToCook)
+                            .length;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(
+                              count > 0
+                                  ? '${slot.label} ($count ready)'
+                                  : slot.label,
+                            ),
+                            selected: _suggestionSlot == slot,
+                            onSelected: (_) =>
+                                setState(() => _suggestionSlot = slot),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (slotSuggestions.isNotEmpty)
+                    SizedBox(
+                      height: 238,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: slotSuggestions.take(6).length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 12),
+                        itemBuilder: (context, index) => _SuggestedCarouselCard(
+                          controller: ctrl,
+                          suggestion: slotSuggestions[index],
+                        ),
+                      ),
+                    ),
+                ],
+
+                // Library Header + Filter Chips
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Recipe Library',
+                        style: TextStyle(
+                          fontSize: 17.5,
+                          fontWeight: FontWeight.w800,
+                          color: StewPotColors.charcoal,
+                        ),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => RecipeFeedsSheet.show(context, ctrl),
+                      icon: const Icon(Icons.auto_awesome_rounded, size: 15),
+                      label: Text('${ctrl.totalRecipeCount} recipes'),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        foregroundColor: StewPotColors.terracottaDeep,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      FilterChip(
+                        label: const Text('Ready to Cook'),
+                        selected: onlyReady,
+                        onSelected: (v) =>
+                            ctrl.updateRecipeFilter(onlyReady: v),
+                      ),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: const Text('All'),
+                        selected: slotFilter == null,
+                        onSelected: (_) =>
+                            ctrl.updateRecipeFilter(clearSlot: true),
+                      ),
+                      for (final slot in MealSlot.values) ...[
+                        const SizedBox(width: 8),
+                        ChoiceChip(
+                          label: Text(slot.label),
+                          selected: slotFilter == slot,
+                          onSelected: (_) =>
+                              ctrl.updateRecipeFilter(slot: slot),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
               ],
-            ],
+            ),
           ),
         ),
-        const SizedBox(height: 12),
-        if (filtered.isEmpty)
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
-                'No matching recipes found. Try clearing filters or importing a recipe URL.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: StewPotColors.mutedInk),
+
+        // Lazy SliverList.builder for smooth 60fps scrolling at 50K–100K+ recipes
+        if (visible.isEmpty && !ctrl.isLoadingRecipes)
+          const SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            sliver: SliverToBoxAdapter(
+              child: Card(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'No matching recipes found. Try clearing filters or syncing online feeds.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: StewPotColors.mutedInk),
+                  ),
+                ),
               ),
             ),
           )
         else
-          for (final recipe in filtered)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: _RecipeLibraryCard(controller: ctrl, recipe: recipe),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            sliver: SliverList.builder(
+              itemCount: visible.length,
+              itemBuilder: (context, index) => Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: _RecipeLibraryCard(
+                  controller: ctrl,
+                  recipe: visible[index],
+                ),
+              ),
             ),
+          ),
+
+        // Pagination footer
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+            child: ctrl.isLoadingRecipes
+                ? const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(12),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: StewPotColors.terracotta,
+                      ),
+                    ),
+                  )
+                : ctrl.hasMoreRecipes
+                    ? OutlinedButton(
+                        onPressed: () => ctrl.loadMoreRecipes(),
+                        child: Text(
+                          'Load More Recipes (showing ${visible.length} of ${ctrl.totalRecipeCount})',
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+          ),
+        ),
       ],
     );
   }

@@ -877,3 +877,78 @@ class DailyMacroTargets {
     );
   }
 }
+
+class RecipeFeed {
+  const RecipeFeed({
+    required this.id,
+    required this.name,
+    required this.feedUrl,
+    this.siteUrl = '',
+    this.enabled = true,
+    this.isBuiltIn = false,
+    this.lastSyncedAt,
+    this.importedCount = 0,
+    this.lastError,
+  });
+
+  final String id;
+  final String name;
+  final String feedUrl;
+  final String siteUrl;
+  final bool enabled;
+  final bool isBuiltIn;
+  final DateTime? lastSyncedAt;
+  final int importedCount;
+  final String? lastError;
+
+  RecipeFeed copyWith({
+    String? name,
+    String? feedUrl,
+    String? siteUrl,
+    bool? enabled,
+    DateTime? lastSyncedAt,
+    int? importedCount,
+    String? lastError,
+    bool clearError = false,
+  }) {
+    return RecipeFeed(
+      id: id,
+      name: name ?? this.name,
+      feedUrl: feedUrl ?? this.feedUrl,
+      siteUrl: siteUrl ?? this.siteUrl,
+      enabled: enabled ?? this.enabled,
+      isBuiltIn: isBuiltIn,
+      lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
+      importedCount: importedCount ?? this.importedCount,
+      lastError: clearError ? null : (lastError ?? this.lastError),
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'name': name,
+        'feed_url': feedUrl,
+        'site_url': siteUrl,
+        'enabled': enabled ? 1 : 0,
+        'is_built_in': isBuiltIn ? 1 : 0,
+        'last_synced_at': lastSyncedAt?.toIso8601String(),
+        'imported_count': importedCount,
+        'last_error': lastError,
+      };
+
+  factory RecipeFeed.fromMap(Map<String, dynamic> map) {
+    return RecipeFeed(
+      id: map['id'] as String,
+      name: map['name'] as String,
+      feedUrl: map['feed_url'] as String,
+      siteUrl: (map['site_url'] as String?) ?? '',
+      enabled: (map['enabled'] as num?)?.toInt() != 0,
+      isBuiltIn: (map['is_built_in'] as num?)?.toInt() == 1,
+      lastSyncedAt: map['last_synced_at'] != null
+          ? DateTime.tryParse(map['last_synced_at'] as String)
+          : null,
+      importedCount: (map['imported_count'] as num?)?.toInt() ?? 0,
+      lastError: map['last_error'] as String?,
+    );
+  }
+}

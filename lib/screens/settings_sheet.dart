@@ -4,6 +4,7 @@ import '../models/models.dart';
 import '../services/health_connect_service.dart';
 import '../state/stew_pot_controller.dart';
 import '../theme/stew_pot_theme.dart';
+import 'recipe_feeds_sheet.dart';
 
 class SettingsSheet extends StatefulWidget {
   const SettingsSheet({super.key, required this.controller});
@@ -262,6 +263,39 @@ class _SettingsSheetState extends State<SettingsSheet> {
                         ),
                       ],
                     ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Card(
+                  child: ListTile(
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: StewPotColors.terracottaSoft,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.rss_feed_rounded,
+                        color: StewPotColors.terracottaDeep,
+                        size: 20,
+                      ),
+                    ),
+                    title: const Text(
+                      'Dynamic Recipe Feeds & Library',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                      ),
+                    ),
+                    subtitle: Text(
+                      '${ctrl.totalRecipeCount} recipes in SQLite FTS5 • ${ctrl.feeds.where((f) => f.enabled).length} feeds active',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      RecipeFeedsSheet.show(context, ctrl);
+                    },
                   ),
                 ),
                 const SizedBox(height: 18),

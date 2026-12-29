@@ -1,0 +1,683 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
+
+import '../models/models.dart';
+
+/// Platform-agnostic recipe database interface designed for 50,000–100,000+ recipes.
+/// - Android / iOS / Desktop: backed by SQLite + FTS5 full-text search + inverted ingredient index.
+/// - Web: backed by an indexed in-memory store (ready to swap for IndexedDB/cloud search).
+abstract class RecipeRepository {
+  static RecipeRepository createDefault() {
+    if (kIsWeb) {
+      return InMemoryRecipeRepository();
+    }
+    return SqliteRecipeRepository();
+  }
+
+  Future<void> initialize();
+  Future<void> close();
+
+  Future<int> countRecipes();
+  Future<Recipe?> getRecipeById(String id);
+  Future<List<Recipe>> getRecipesByIds(List<String> ids);
+  Future<Set<String>> existingSourceUrls(Iterable<String> urls);
+
+  Future<void> upsertRecipe(Recipe recipe);
+  Future<void> upsertRecipesBatch(List<Recipe> recipes);
+  Future<void> deleteRecipe(String id);
+
+  /// Paginated FTS5 full-text search with optional meal-slot filter.
+  Future<List<Recipe>> queryRecipes({
+    String query = '',
+    MealSlot? slot,
+    int limit = 40,
+    int offset = 0,
+  });
+
+  /// Uses the inverted `recipe_ingredients` index to return the highest-overlap
+  /// candidate recipes for [slot] without scanning the full recipe table in Dart.
+  Future<List<Recipe>> getCandidatesForSlot({
+    required MealSlot slot,
+    required Set<String> availableIngredientKeys,
+    int limit = 60,
+  });
+
+  // --- RSS/Atom Publisher Feeds ---
+  Future<List<RecipeFeed>> getFeeds();
+  Future<void> seedDefaultFeedsIfEmpty(List<RecipeFeed> defaults);
+  Future<void> upsertFeed(RecipeFeed feed);
+  Future<void> deleteFeed(String feedId);
+
+  // --- Metadata ---
+  Future<String?> getMeta(String key);
+  Future<void> setMeta(String key, String value);
+}
+
+/// High-performance on-device SQLite repository with:
+/// - FTS5 full-text search across title, description, tags, ingredients, and source
+/// - Inverted `recipe_ingredients` index for fast pantry-matched suggestions
+/// - `recipe_slots` join table for instant Breakfast/Lunch/Dinner/Snack filtering
+/// - Unique/indexed `source_url` for O(log N) RSS feed deduplication
+class SqliteRecipeRepository implements RecipeRepository {
+  SqliteRecipeRepository({this.dbPathOverride});
+
+  /// Optional override (e.g. `inMemoryDatabasePath` in automated tests).
+  final String? dbPathOverride;
+
+  Database? _db;
+  bool _ftsEnabled = false;
+
+  Database get _requireDb {
+    final db = _db;
+    if (db == null) {
+      throw StateError('SqliteRecipeRepository.initialize() must be called first.');
+    }
+    return db;
+  }
+
+  @override
+  Future<void> initialize() async {
+    if (_db != null) return;
+    final dbPath = dbPathOverride ??
+        p.join(await getDatabasesPath(), 'stew_pot_recipes_v1.db');
+
+    _db = await openDatabase(
+      dbPath,
+      version: 1,
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+      },
+      onCreate: (db, version) async {
+        await db.execute('''
+          CREATE TABLE recipes (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            source_name TEXT NOT NULL,
+            source_url TEXT,
+            is_user_created INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            calories REAL NOT NULL DEFAULT 0,
+            protein REAL NOT NULL DEFAULT 0,
+            total_minutes INTEGER NOT NULL DEFAULT 0,
+            search_blob TEXT NOT NULL,
+            payload_json TEXT NOT NULL
+          )
+        ''');
+
+        await db.execute(
+          'CREATE INDEX idx_recipes_source_url ON recipes(source_url)',
+        );
+        await db.execute(
+          'CREATE INDEX idx_recipes_created_at ON recipes(is_user_created DESC, created_at DESC)',
+        );
+
+        await db.execute('''
+          CREATE TABLE recipe_ingredients (
+            recipe_id TEXT NOT NULL,
+            ingredient_key TEXT NOT NULL,
+            optional INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (recipe_id, ingredient_key),
+            FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE
+          )
+        ''');
+        await db.execute(
+          'CREATE INDEX idx_recipe_ingredients_key ON recipe_ingredients(ingredient_key)',
+        );
+
+        await db.execute('''
+          CREATE TABLE recipe_slots (
+            recipe_id TEXT NOT NULL,
+            slot TEXT NOT NULL,
+            PRIMARY KEY (recipe_id, slot),
+            FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE
+          )
+        ''');
+        await db.execute(
+          'CREATE INDEX idx_recipe_slots_slot ON recipe_slots(slot)',
+        );
+
+        await db.execute('''
+          CREATE TABLE recipe_feeds (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            feed_url TEXT NOT NULL UNIQUE,
+            site_url TEXT NOT NULL DEFAULT '',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            is_built_in INTEGER NOT NULL DEFAULT 0,
+            last_synced_at TEXT,
+            imported_count INTEGER NOT NULL DEFAULT 0,
+            last_error TEXT
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE app_meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+          )
+        ''');
+
+        try {
+          await db.execute('''
+            CREATE VIRTUAL TABLE recipes_fts USING fts5(
+              recipe_id UNINDEXED,
+              title,
+              description,
+              tags,
+              ingredients_text,
+              source_name,
+              tokenize = 'unicode61'
+            )
+          ''');
+        } catch (_) {
+          // Fallback cleanly to indexed LIKE search if SQLite lacks FTS5.
+        }
+      },
+    );
+
+    // Probe whether recipes_fts exists.
+    final ftsCheck = await _requireDb.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='recipes_fts'",
+    );
+    _ftsEnabled = ftsCheck.isNotEmpty;
+  }
+
+  @override
+  Future<void> close() async {
+    await _db?.close();
+    _db = null;
+  }
+
+  @override
+  Future<int> countRecipes() async {
+    final rows = await _requireDb.rawQuery('SELECT COUNT(*) AS c FROM recipes');
+    return (rows.first['c'] as num?)?.toInt() ?? 0;
+  }
+
+  @override
+  Future<Recipe?> getRecipeById(String id) async {
+    final rows = await _requireDb.query(
+      'recipes',
+      columns: ['payload_json'],
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return _decodeRecipe(rows.first['payload_json'] as String);
+  }
+
+  @override
+  Future<List<Recipe>> getRecipesByIds(List<String> ids) async {
+    if (ids.isEmpty) return [];
+    final placeholders = List.filled(ids.length, '?').join(',');
+    final rows = await _requireDb.rawQuery(
+      'SELECT id, payload_json FROM recipes WHERE id IN ($placeholders)',
+      ids,
+    );
+    final byId = <String, Recipe>{};
+    for (final row in rows) {
+      byId[row['id'] as String] = _decodeRecipe(row['payload_json'] as String);
+    }
+    return [
+      for (final id in ids)
+        if (byId.containsKey(id)) byId[id]!,
+    ];
+  }
+
+  @override
+  Future<Set<String>> existingSourceUrls(Iterable<String> urls) async {
+    final normalized = urls
+        .map((u) => u.trim())
+        .where((u) => u.isNotEmpty)
+        .toSet()
+        .toList();
+    if (normalized.isEmpty) return {};
+
+    final existing = <String>{};
+    const chunkSize = 200;
+    for (int i = 0; i < normalized.length; i += chunkSize) {
+      final chunk = normalized.sublist(
+        i,
+        (i + chunkSize).clamp(0, normalized.length),
+      );
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final rows = await _requireDb.rawQuery(
+        'SELECT source_url FROM recipes WHERE source_url IN ($placeholders)',
+        chunk,
+      );
+      for (final row in rows) {
+        final url = row['source_url'] as String?;
+        if (url != null) existing.add(url);
+      }
+    }
+    return existing;
+  }
+
+  @override
+  Future<void> upsertRecipe(Recipe recipe) async {
+    await upsertRecipesBatch([recipe]);
+  }
+
+  @override
+  Future<void> upsertRecipesBatch(List<Recipe> recipes) async {
+    if (recipes.isEmpty) return;
+    await _requireDb.transaction((txn) async {
+      final batch = txn.batch();
+      for (final recipe in recipes) {
+        final ingredientsText =
+            recipe.ingredients.map((i) => i.name).join(' ');
+        final tagsText = recipe.tags.join(' ');
+        final searchBlob =
+            '${recipe.title} ${recipe.description} $tagsText $ingredientsText ${recipe.sourceName}'
+                .toLowerCase();
+
+        batch.insert(
+          'recipes',
+          {
+            'id': recipe.id,
+            'title': recipe.title,
+            'source_name': recipe.sourceName,
+            'source_url': recipe.sourceUrl,
+            'is_user_created': recipe.isUserCreated ? 1 : 0,
+            'created_at':
+                (recipe.createdAt ?? DateTime(2026, 1, 1)).millisecondsSinceEpoch,
+            'calories': recipe.nutritionPerServing.calories,
+            'protein': recipe.nutritionPerServing.proteinGrams,
+            'total_minutes': recipe.totalMinutes,
+            'search_blob': searchBlob,
+            'payload_json': jsonEncode(recipe.toJson()),
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+
+        batch.delete(
+          'recipe_ingredients',
+          where: 'recipe_id = ?',
+          whereArgs: [recipe.id],
+        );
+        final seenIngKeys = <String>{};
+        for (final ing in recipe.ingredients) {
+          if (ing.ingredientKey.isEmpty ||
+              !seenIngKeys.add(ing.ingredientKey)) {
+            continue;
+          }
+          batch.insert(
+            'recipe_ingredients',
+            {
+              'recipe_id': recipe.id,
+              'ingredient_key': ing.ingredientKey,
+              'optional': ing.optional ? 1 : 0,
+            },
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+
+        batch.delete(
+          'recipe_slots',
+          where: 'recipe_id = ?',
+          whereArgs: [recipe.id],
+        );
+        for (final slot in recipe.mealSlots.toSet()) {
+          batch.insert(
+            'recipe_slots',
+            {'recipe_id': recipe.id, 'slot': slot.wireName},
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+
+        if (_ftsEnabled) {
+          batch.delete(
+            'recipes_fts',
+            where: 'recipe_id = ?',
+            whereArgs: [recipe.id],
+          );
+          batch.insert('recipes_fts', {
+            'recipe_id': recipe.id,
+            'title': recipe.title,
+            'description': recipe.description,
+            'tags': tagsText,
+            'ingredients_text': ingredientsText,
+            'source_name': recipe.sourceName,
+          });
+        }
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
+  @override
+  Future<void> deleteRecipe(String id) async {
+    await _requireDb.transaction((txn) async {
+      await txn.delete('recipes', where: 'id = ?', whereArgs: [id]);
+      if (_ftsEnabled) {
+        await txn.delete(
+          'recipes_fts',
+          where: 'recipe_id = ?',
+          whereArgs: [id],
+        );
+      }
+    });
+  }
+
+  @override
+  Future<List<Recipe>> queryRecipes({
+    String query = '',
+    MealSlot? slot,
+    int limit = 40,
+    int offset = 0,
+  }) async {
+    final trimmed = query.trim();
+
+    // Fast FTS5 prefix search path
+    if (trimmed.isNotEmpty && _ftsEnabled) {
+      final ftsExpr = _buildFtsQuery(trimmed);
+      if (ftsExpr.isNotEmpty) {
+        try {
+          final slotJoin = slot != null
+              ? 'INNER JOIN recipe_slots s ON s.recipe_id = r.id AND s.slot = ?'
+              : '';
+
+          final rows = await _requireDb.rawQuery('''
+            SELECT r.payload_json
+            FROM recipes_fts f
+            INNER JOIN recipes r ON r.id = f.recipe_id
+            $slotJoin
+            WHERE recipes_fts MATCH ?
+            ORDER BY bm25(recipes_fts), r.is_user_created DESC, r.created_at DESC
+            LIMIT ? OFFSET ?
+          ''', [
+            if (slot != null) slot.wireName,
+            ftsExpr,
+            limit,
+            offset,
+          ]);
+          return rows
+              .map((r) => _decodeRecipe(r['payload_json'] as String))
+              .toList();
+        } catch (_) {
+          // Fall through to safe LIKE search if FTS query syntax fails.
+        }
+      }
+    }
+
+    final whereClauses = <String>[];
+    final args = <Object?>[];
+
+    String slotJoin = '';
+    if (slot != null) {
+      slotJoin = 'INNER JOIN recipe_slots s ON s.recipe_id = r.id';
+      whereClauses.add('s.slot = ?');
+      args.add(slot.wireName);
+    }
+
+    if (trimmed.isNotEmpty) {
+      whereClauses.add('r.search_blob LIKE ?');
+      args.add('%${trimmed.toLowerCase()}%');
+    }
+
+    final whereSql =
+        whereClauses.isEmpty ? '' : 'WHERE ${whereClauses.join(' AND ')}';
+    args.addAll([limit, offset]);
+
+    final rows = await _requireDb.rawQuery('''
+      SELECT r.payload_json
+      FROM recipes r
+      $slotJoin
+      $whereSql
+      ORDER BY r.is_user_created DESC, r.created_at DESC, r.title ASC
+      LIMIT ? OFFSET ?
+    ''', args);
+
+    return rows.map((r) => _decodeRecipe(r['payload_json'] as String)).toList();
+  }
+
+  @override
+  Future<List<Recipe>> getCandidatesForSlot({
+    required MealSlot slot,
+    required Set<String> availableIngredientKeys,
+    int limit = 60,
+  }) async {
+    if (availableIngredientKeys.isEmpty) {
+      return queryRecipes(slot: slot, limit: limit);
+    }
+
+    final keys = availableIngredientKeys.take(250).toList();
+    final placeholders = List.filled(keys.length, '?').join(',');
+
+    final rows = await _requireDb.rawQuery('''
+      SELECT r.payload_json,
+             COALESCE(m.match_count, 0) AS overlap_count
+      FROM recipes r
+      INNER JOIN recipe_slots s
+        ON s.recipe_id = r.id AND s.slot = ?
+      LEFT JOIN (
+        SELECT recipe_id, COUNT(*) AS match_count
+        FROM recipe_ingredients
+        WHERE optional = 0 AND ingredient_key IN ($placeholders)
+        GROUP BY recipe_id
+      ) m ON m.recipe_id = r.id
+      ORDER BY overlap_count DESC, r.is_user_created DESC, r.created_at DESC
+      LIMIT ?
+    ''', [slot.wireName, ...keys, limit]);
+
+    return rows.map((r) => _decodeRecipe(r['payload_json'] as String)).toList();
+  }
+
+  // --- Feeds ---
+
+  @override
+  Future<List<RecipeFeed>> getFeeds() async {
+    final rows = await _requireDb.query(
+      'recipe_feeds',
+      orderBy: 'is_built_in DESC, name ASC',
+    );
+    return rows.map(RecipeFeed.fromMap).toList();
+  }
+
+  @override
+  Future<void> seedDefaultFeedsIfEmpty(List<RecipeFeed> defaults) async {
+    final existing = await getFeeds();
+    if (existing.isNotEmpty) return;
+    await _requireDb.transaction((txn) async {
+      for (final feed in defaults) {
+        await txn.insert(
+          'recipe_feeds',
+          feed.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+    });
+  }
+
+  @override
+  Future<void> upsertFeed(RecipeFeed feed) async {
+    await _requireDb.insert(
+      'recipe_feeds',
+      feed.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  @override
+  Future<void> deleteFeed(String feedId) async {
+    await _requireDb.delete(
+      'recipe_feeds',
+      where: 'id = ?',
+      whereArgs: [feedId],
+    );
+  }
+
+  // --- Metadata ---
+
+  @override
+  Future<String?> getMeta(String key) async {
+    final rows = await _requireDb.query(
+      'app_meta',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return rows.first['value'] as String?;
+  }
+
+  @override
+  Future<void> setMeta(String key, String value) async {
+    await _requireDb.insert(
+      'app_meta',
+      {'key': key, 'value': value},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  static String _buildFtsQuery(String raw) {
+    final tokens = raw
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+        .split(RegExp(r'\s+'))
+        .where((t) => t.length >= 2)
+        .take(6)
+        .toList();
+    if (tokens.isEmpty) return '';
+    return tokens.map((t) => '$t*').join(' AND ');
+  }
+
+  static Recipe _decodeRecipe(String jsonStr) =>
+      Recipe.fromJson(jsonDecode(jsonStr) as Map<String, dynamic>);
+}
+
+/// Cross-platform in-memory repository (used on Web where SQLite FFI is unavailable).
+class InMemoryRecipeRepository implements RecipeRepository {
+  final Map<String, Recipe> _recipes = {};
+  final Map<String, RecipeFeed> _feeds = {};
+  final Map<String, String> _meta = {};
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  Future<int> countRecipes() async => _recipes.length;
+
+  @override
+  Future<Recipe?> getRecipeById(String id) async => _recipes[id];
+
+  @override
+  Future<List<Recipe>> getRecipesByIds(List<String> ids) async => [
+        for (final id in ids)
+          if (_recipes.containsKey(id)) _recipes[id]!,
+      ];
+
+  @override
+  Future<Set<String>> existingSourceUrls(Iterable<String> urls) async {
+    final wanted = urls.toSet();
+    return {
+      for (final r in _recipes.values)
+        if (r.sourceUrl != null && wanted.contains(r.sourceUrl)) r.sourceUrl!,
+    };
+  }
+
+  @override
+  Future<void> upsertRecipe(Recipe recipe) async {
+    _recipes[recipe.id] = recipe;
+  }
+
+  @override
+  Future<void> upsertRecipesBatch(List<Recipe> recipes) async {
+    for (final r in recipes) {
+      _recipes[r.id] = r;
+    }
+  }
+
+  @override
+  Future<void> deleteRecipe(String id) async {
+    _recipes.remove(id);
+  }
+
+  @override
+  Future<List<Recipe>> queryRecipes({
+    String query = '',
+    MealSlot? slot,
+    int limit = 40,
+    int offset = 0,
+  }) async {
+    final q = query.trim().toLowerCase();
+    final matches = _recipes.values.where((r) {
+      if (slot != null && !r.mealSlots.contains(slot)) return false;
+      if (q.isNotEmpty) {
+        final hitTitle = r.title.toLowerCase().contains(q);
+        final hitIng =
+            r.ingredients.any((i) => i.name.toLowerCase().contains(q));
+        final hitTag = r.tags.any((t) => t.toLowerCase().contains(q));
+        final hitSrc = r.sourceName.toLowerCase().contains(q);
+        if (!hitTitle && !hitIng && !hitTag && !hitSrc) return false;
+      }
+      return true;
+    }).toList()
+      ..sort((a, b) {
+        if (a.isUserCreated != b.isUserCreated) {
+          return a.isUserCreated ? -1 : 1;
+        }
+        return (b.createdAt ?? DateTime(2026))
+            .compareTo(a.createdAt ?? DateTime(2026));
+      });
+
+    if (offset >= matches.length) return [];
+    final end = (offset + limit).clamp(0, matches.length);
+    return matches.sublist(offset, end);
+  }
+
+  @override
+  Future<List<Recipe>> getCandidatesForSlot({
+    required MealSlot slot,
+    required Set<String> availableIngredientKeys,
+    int limit = 60,
+  }) async {
+    final list = _recipes.values
+        .where((r) => r.mealSlots.contains(slot))
+        .toList()
+      ..sort((a, b) {
+        int score(Recipe r) => r.ingredients
+            .where((i) => !i.optional && availableIngredientKeys.contains(i.ingredientKey))
+            .length;
+        return score(b).compareTo(score(a));
+      });
+    return list.take(limit).toList();
+  }
+
+  @override
+  Future<List<RecipeFeed>> getFeeds() async => _feeds.values.toList();
+
+  @override
+  Future<void> seedDefaultFeedsIfEmpty(List<RecipeFeed> defaults) async {
+    if (_feeds.isNotEmpty) return;
+    for (final f in defaults) {
+      _feeds[f.id] = f;
+    }
+  }
+
+  @override
+  Future<void> upsertFeed(RecipeFeed feed) async {
+    _feeds[feed.id] = feed;
+  }
+
+  @override
+  Future<void> deleteFeed(String feedId) async {
+    _feeds.remove(feedId);
+  }
+
+  @override
+  Future<String?> getMeta(String key) async => _meta[key];
+
+  @override
+  Future<void> setMeta(String key, String value) async {
+    _meta[key] = value;
+  }
+}
