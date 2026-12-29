@@ -1,3 +1,4 @@
+import '../data/ingredient_micronutrients.dart';
 import '../data/substitution_engine.dart';
 import '../models/models.dart';
 
@@ -95,13 +96,15 @@ class MealSuggestionEngine {
     final remainingCals = (targets.calories - consumedToday.calories).clamp(0, 5000);
     final remainingProtein =
         (targets.proteinGrams - consumedToday.proteinGrams).clamp(0, 400);
-    final recipeCals = recipe.nutritionPerServing.calories;
+    final recipeNutrition =
+        HealthConnectNutrientEnricher.enrichRecipeNutrition(recipe);
+    final recipeCals = recipeNutrition.calories;
     final fitsRemaining =
         remainingCals <= 0 ? recipeCals <= 350 : recipeCals <= remainingCals + 120;
 
     if (fitsRemaining) {
       score += 3.5;
-      if (remainingProtein >= 20 && recipe.nutritionPerServing.proteinGrams >= 18) {
+      if (remainingProtein >= 20 && recipeNutrition.proteinGrams >= 18) {
         score += 1.5;
       }
     } else {

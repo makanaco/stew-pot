@@ -7,6 +7,8 @@ import '../theme/stew_pot_theme.dart';
 import '../widgets/ingredient_detail_modal.dart';
 import '../widgets/ingredient_picture.dart';
 
+enum _PantryFreshnessFilter { all, useSoon, expired }
+
 class PantryScreen extends StatefulWidget {
   const PantryScreen({super.key, required this.controller});
 
@@ -20,6 +22,7 @@ class _PantryScreenState extends State<PantryScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
   IngredientCategory? _selectedCategory;
+  _PantryFreshnessFilter _freshnessFilter = _PantryFreshnessFilter.all;
   bool _shelfView = true;
 
   @override
@@ -111,27 +114,15 @@ class _PantryScreenState extends State<PantryScreen>
                       const SizedBox(height: 12),
                       Row(
                         children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Add Ingredients (${IngredientCatalog.items.length})',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                const Text(
-                                  'Tap multiple ingredients to stock at once',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: StewPotColors.mutedInk,
-                                  ),
-                                ),
-                              ],
+                          const Expanded(
+                            child: Text(
+                              'Add Ingredients',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
                           if (selectedKeys.isNotEmpty)
@@ -477,9 +468,16 @@ class _PantryScreenState extends State<PantryScreen>
     final expiringSoon = allItems.where((i) => i.isExpiringSoon()).length;
     final expired = allItems.where((i) => i.isExpired()).length;
 
-    final filteredItems = _selectedCategory == null
-        ? allItems
-        : allItems.where((i) => i.category == _selectedCategory).toList();
+    final filteredItems = allItems.where((i) {
+      if (_selectedCategory != null && i.category != _selectedCategory) {
+        return false;
+      }
+      return switch (_freshnessFilter) {
+        _PantryFreshnessFilter.all => true,
+        _PantryFreshnessFilter.useSoon => i.isExpiringSoon(),
+        _PantryFreshnessFilter.expired => i.isExpired(),
+      };
+    }).toList();
 
     final grouped = <IngredientCategory, List<PantryItem>>{};
     for (final cat in IngredientCategory.values) {
@@ -502,6 +500,10 @@ class _PantryScreenState extends State<PantryScreen>
                   count: allItems.length,
                   bg: StewPotColors.cardSurface,
                   fg: StewPotColors.charcoal,
+                  isSelected: _freshnessFilter == _PantryFreshnessFilter.all,
+                  onTap: () => setState(
+                    () => _freshnessFilter = _PantryFreshnessFilter.all,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 _CountBadge(
@@ -509,6 +511,14 @@ class _PantryScreenState extends State<PantryScreen>
                   count: expiringSoon,
                   bg: StewPotColors.saffronSoft,
                   fg: StewPotColors.terracottaDeep,
+                  isSelected:
+                      _freshnessFilter == _PantryFreshnessFilter.useSoon,
+                  onTap: () => setState(() {
+                    _freshnessFilter =
+                        _freshnessFilter == _PantryFreshnessFilter.useSoon
+                            ? _PantryFreshnessFilter.all
+                            : _PantryFreshnessFilter.useSoon;
+                  }),
                 ),
                 const SizedBox(width: 8),
                 _CountBadge(
@@ -516,6 +526,14 @@ class _PantryScreenState extends State<PantryScreen>
                   count: expired,
                   bg: StewPotColors.dangerSoft,
                   fg: StewPotColors.danger,
+                  isSelected:
+                      _freshnessFilter == _PantryFreshnessFilter.expired,
+                  onTap: () => setState(() {
+                    _freshnessFilter =
+                        _freshnessFilter == _PantryFreshnessFilter.expired
+                            ? _PantryFreshnessFilter.all
+                            : _PantryFreshnessFilter.expired;
+                  }),
                 ),
                 const SizedBox(width: 8),
                 IconButton.outlined(
@@ -523,9 +541,7 @@ class _PantryScreenState extends State<PantryScreen>
                       _shelfView ? 'Switch to List View' : 'Switch to Shelves',
                   onPressed: () => setState(() => _shelfView = !_shelfView),
                   icon: Icon(
-                    _shelfView
-                        ? Icons.view_list_rounded
-                        : Icons.shelves,
+                    _shelfView ? Icons.view_list_rounded : Icons.shelves,
                     size: 20,
                   ),
                 ),
@@ -537,7 +553,7 @@ class _PantryScreenState extends State<PantryScreen>
               child: Row(
                 children: [
                   ChoiceChip(
-                    label: const Text('All Shelves'),
+                    label: const Text('All'),
                     selected: _selectedCategory == null,
                     onSelected: (_) => setState(() => _selectedCategory = null),
                   ),
@@ -558,11 +574,33 @@ class _PantryScreenState extends State<PantryScreen>
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(20),
-                  child: Text(
-                    _selectedCategory == null
-                        ? 'Your pantry shelves are empty. Tap + Add Ingredient to stock them!'
-                        : 'Nothing on your ${_selectedCategory!.label} shelf yet. Tap + Add Ingredient to add some!',
-                    style: const TextStyle(color: StewPotColors.mutedInk),
+                  child: Column(
+                    children: [
+                      Text(
+                        switch (_freshnessFilter) {
+                          _PantryFreshnessFilter.useSoon =>
+                            'No ingredients expiring soon.',
+                          _PantryFreshnessFilter.expired =>
+                            'No expired ingredients.',
+                          _PantryFreshnessFilter.all =>
+                            _selectedCategory == null
+                                ? 'Your pantry is empty.'
+                                : 'No ${_selectedCategory!.label.toLowerCase()} in pantry.',
+                        },
+                        style: const TextStyle(color: StewPotColors.mutedInk),
+                      ),
+                      if (_freshnessFilter != _PantryFreshnessFilter.all ||
+                          _selectedCategory != null) ...[
+                        const SizedBox(height: 8),
+                        TextButton(
+                          onPressed: () => setState(() {
+                            _freshnessFilter = _PantryFreshnessFilter.all;
+                            _selectedCategory = null;
+                          }),
+                          child: const Text('Show All'),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               )
@@ -621,11 +659,6 @@ class _PantryScreenState extends State<PantryScreen>
         ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 92),
           children: [
-            const Text(
-              'Tap the cooking equipment you have available. Stew Pot automatically tailors daily meal suggestions to your kitchen gear.',
-              style: TextStyle(fontSize: 13, color: StewPotColors.mutedInk),
-            ),
-            const SizedBox(height: 12),
             GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -776,29 +809,15 @@ class _VirtualShelfSection extends StatelessWidget {
             ),
             const SizedBox(width: 7),
             Expanded(
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: category.label,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: StewPotColors.charcoal,
-                      ),
-                    ),
-                    TextSpan(
-                      text: '  •  ${category.shelfName}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: StewPotColors.mutedInk,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
+              child: Text(
+                category.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: StewPotColors.charcoal,
+                ),
               ),
             ),
             IconButton(
@@ -823,7 +842,7 @@ class _VirtualShelfSection extends StatelessWidget {
           child: Column(
             children: [
               SizedBox(
-                height: 152,
+                height: 138,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
@@ -885,7 +904,6 @@ class _ShelfItemTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final profile = IngredientCatalog.findByKey(item.ingredientKey);
     final days = item.daysUntilExpiration();
 
     final Color badgeColor;
@@ -909,7 +927,7 @@ class _ShelfItemTile extends StatelessWidget {
       onLongPress: onTap,
       borderRadius: BorderRadius.circular(14),
       child: Container(
-        width: 112,
+        width: 108,
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
           color: StewPotColors.cardSurface,
@@ -969,22 +987,11 @@ class _ShelfItemTile extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                fontSize: 11,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w800,
-                height: 1.12,
+                height: 1.15,
               ),
             ),
-            if (profile != null)
-              Text(
-                '${profile.nutritionPer100g.calories.round()} kcal',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w600,
-                  color: StewPotColors.mutedInk,
-                ),
-              ),
           ],
         ),
       ),
@@ -992,7 +999,7 @@ class _ShelfItemTile extends StatelessWidget {
   }
 }
 
-/// Dedicated visual Virtual Spice Rack with wooden backboard, metal rail, and glass spice jars.
+/// Dedicated visual Spice Rack with wooden backboard, metal rail, and glass spice jars.
 class _VirtualSpiceRackSection extends StatelessWidget {
   const _VirtualSpiceRackSection({
     required this.items,
@@ -1018,29 +1025,15 @@ class _VirtualSpiceRackSection extends StatelessWidget {
             ),
             const SizedBox(width: 7),
             const Expanded(
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: 'Spices',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: StewPotColors.charcoal,
-                      ),
-                    ),
-                    TextSpan(
-                      text: '  •  Virtual Spice Rack',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: StewPotColors.mutedInk,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
+              child: Text(
+                'Spices',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: StewPotColors.charcoal,
+                ),
               ),
             ),
             IconButton(
@@ -1219,7 +1212,6 @@ class _PantryListCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final profile = IngredientCatalog.findByKey(item.ingredientKey);
     final days = item.daysUntilExpiration();
 
     return Card(
@@ -1249,21 +1241,18 @@ class _PantryListCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${item.category.label} • ${days < 0 ? 'Expired' : '${days}d left'}',
-                      style: const TextStyle(
+                      '${item.category.label} • ${days < 0 ? 'Expired' : days == 0 ? 'Today' : '${days}d left'}',
+                      style: TextStyle(
                         fontSize: 12,
-                        color: StewPotColors.mutedInk,
+                        color: days < 0
+                            ? StewPotColors.danger
+                            : days <= 3
+                                ? StewPotColors.terracottaDeep
+                                : StewPotColors.mutedInk,
+                        fontWeight:
+                            days <= 3 ? FontWeight.w700 : FontWeight.w500,
                       ),
                     ),
-                    if (profile != null)
-                      Text(
-                        '${profile.nutritionPer100g.calories.round()} kcal • ${profile.nutritionPer100g.proteinGrams.round()}g P • ${profile.nutritionPer100g.carbsGrams.round()}g C • ${profile.nutritionPer100g.fatGrams.round()}g F / 100g',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: StewPotColors.sage,
-                        ),
-                      ),
                   ],
                 ),
               ),
@@ -1291,44 +1280,55 @@ class _CountBadge extends StatelessWidget {
     required this.count,
     required this.bg,
     required this.fg,
+    required this.isSelected,
+    required this.onTap,
   });
 
   final String label;
   final int count;
   final Color bg;
   final Color fg;
+  final bool isSelected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: StewPotColors.border),
-        ),
-        child: Column(
-          children: [
-            Text(
-              '$count',
-              style: TextStyle(
-                fontSize: 15.5,
-                fontWeight: FontWeight.w800,
-                color: fg,
-              ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isSelected ? fg : StewPotColors.border,
+              width: isSelected ? 2 : 1,
             ),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 10.5,
-                color: StewPotColors.mutedInk,
-                fontWeight: FontWeight.w600,
+          ),
+          child: Column(
+            children: [
+              Text(
+                '$count',
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w800,
+                  color: fg,
+                ),
               ),
-            ),
-          ],
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: isSelected ? fg : StewPotColors.mutedInk,
+                  fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

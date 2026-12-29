@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../data/ingredient_catalog.dart';
+import '../data/ingredient_micronutrients.dart';
 import '../models/models.dart';
 import 'smart_ingredient_service.dart';
 import 'tag_normalizer.dart';
@@ -124,6 +125,14 @@ class RecipeUrlImporter {
       totalMinutes: prepMinutes + cookMinutes,
     );
 
+    final resolvedNutrition =
+        HealthConnectNutrientEnricher.hasPublishedMacros(nutrition)
+            ? nutrition
+            : HealthConnectNutrientEnricher.calculateFromIngredients(
+                ingredients,
+                servings: servings,
+              );
+
     return Recipe(
       id: 'imp_${DateTime.now().millisecondsSinceEpoch}',
       title: title.isEmpty ? 'Imported Recipe' : title,
@@ -146,7 +155,7 @@ class RecipeUrlImporter {
               ),
             ]
           : steps,
-      nutritionPerServing: nutrition,
+      nutritionPerServing: resolvedNutrition,
       sourceName: sourceName,
       sourceUrl: sourceUrl,
       imageUrl: imageUrl,

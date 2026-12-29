@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:xml/xml.dart';
 
 import '../data/ingredient_catalog.dart';
+import '../data/ingredient_micronutrients.dart';
 import '../models/models.dart';
 import 'recipe_repository.dart';
 import 'recipe_url_importer.dart';
@@ -542,9 +543,11 @@ class RecipeFeedSyncService {
         : 'https://www.themealdb.com/meal/$idMeal';
     final imageUrl = meal['strMealThumb']?.toString().trim();
 
-    // Recipe-first macro policy: TheMealDB does not publish recipe macros,
-    // so store NutritionInfo.zero rather than fabricating macros from ingredients.
-    const nutrition = NutritionInfo.zero;
+    // TheMealDB omits nutrition facts, so calculate totals from ingredients.
+    final nutrition = HealthConnectNutrientEnricher.calculateFromIngredients(
+      ingredients,
+      servings: 2,
+    );
 
     return Recipe(
       id: 'tmdb_$idMeal',

@@ -117,13 +117,9 @@ class _CookingModeScreenState extends State<CookingModeScreen> {
       return;
     }
 
-    final msg = result == null
-        ? 'Logged ${widget.recipe.title}!'
-        : result.success
-            ? 'Logged & synced nutrition to Health Connect!'
-            : 'Meal logged locally (${result.errorMessage ?? 'Health Connect not synced'}).';
-
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Logged ${widget.recipe.title}!')),
+    );
     Navigator.of(context).pop(true);
   }
 

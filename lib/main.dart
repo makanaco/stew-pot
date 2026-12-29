@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/pantry_screen.dart';
+import 'screens/plan_screen.dart';
 import 'screens/recipes_screen.dart';
 import 'screens/saved_screen.dart';
 import 'screens/settings_sheet.dart';
@@ -78,6 +79,11 @@ class _StewPotShellState extends State<StewPotShell> {
       label: 'Pantry',
     ),
     NavigationDestination(
+      icon: Icon(Icons.calendar_today_outlined),
+      selectedIcon: Icon(Icons.calendar_today_rounded),
+      label: 'Plan',
+    ),
+    NavigationDestination(
       icon: Icon(Icons.bookmark_outline_rounded),
       selectedIcon: Icon(Icons.bookmark_rounded),
       label: 'Saved',
@@ -103,6 +109,7 @@ class _StewPotShellState extends State<StewPotShell> {
         final page = switch (_selectedIndex) {
           0 => RecipesScreen(controller: ctrl),
           1 => PantryScreen(controller: ctrl),
+          2 => PlanScreen(controller: ctrl),
           _ => SavedScreen(controller: ctrl),
         };
 
@@ -157,6 +164,11 @@ class _StewPotShellState extends State<StewPotShell> {
                       icon: Icon(Icons.kitchen_outlined),
                       selectedIcon: Icon(Icons.kitchen_rounded),
                       label: Text('Pantry'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.calendar_today_outlined),
+                      selectedIcon: Icon(Icons.calendar_today_rounded),
+                      label: Text('Plan'),
                     ),
                     NavigationRailDestination(
                       icon: Icon(Icons.bookmark_outline_rounded),

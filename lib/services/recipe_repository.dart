@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../data/ingredient_micronutrients.dart';
 import '../models/models.dart';
 import 'tag_normalizer.dart';
 
@@ -380,11 +381,19 @@ class SqliteRecipeRepository implements RecipeRepository {
           title: rawRecipe.title,
           totalMinutes: rawRecipe.totalMinutes,
         );
+        final resolvedNutrition =
+            HealthConnectNutrientEnricher.hasPublishedMacros(
+                    rawRecipe.nutritionPerServing)
+                ? rawRecipe.nutritionPerServing
+                : HealthConnectNutrientEnricher.calculateFromIngredients(
+                    rawRecipe.ingredients,
+                    servings: rawRecipe.servings,
+                  );
         final normalizedSlots = Recipe.ensureDefaultMealSlots(
           rawRecipe.mealSlots,
           title: rawRecipe.title,
           tags: normalizedTags,
-          calories: rawRecipe.nutritionPerServing.calories,
+          calories: resolvedNutrition.calories,
         );
         final recipe = Recipe(
           id: rawRecipe.id,
@@ -397,7 +406,7 @@ class SqliteRecipeRepository implements RecipeRepository {
           ingredients: rawRecipe.ingredients,
           requiredEquipmentIds: rawRecipe.requiredEquipmentIds,
           steps: rawRecipe.steps,
-          nutritionPerServing: rawRecipe.nutritionPerServing,
+          nutritionPerServing: resolvedNutrition,
           sourceName: rawRecipe.sourceName,
           sourceUrl: rawRecipe.sourceUrl,
           imageUrl: rawRecipe.imageUrl,
@@ -856,8 +865,37 @@ class SqliteRecipeRepository implements RecipeRepository {
     return tokens.map((t) => '$t*').join(' AND ');
   }
 
-  static Recipe _decodeRecipe(String jsonStr) =>
-      Recipe.fromJson(jsonDecode(jsonStr) as Map<String, dynamic>);
+  static Recipe _decodeRecipe(String jsonStr) {
+    final raw = Recipe.fromJson(jsonDecode(jsonStr) as Map<String, dynamic>);
+    if (HealthConnectNutrientEnricher.hasPublishedMacros(
+            raw.nutritionPerServing) ||
+        raw.ingredients.isEmpty) {
+      return raw;
+    }
+    return Recipe(
+      id: raw.id,
+      title: raw.title,
+      description: raw.description,
+      mealSlots: raw.mealSlots,
+      servings: raw.servings,
+      prepMinutes: raw.prepMinutes,
+      cookMinutes: raw.cookMinutes,
+      ingredients: raw.ingredients,
+      requiredEquipmentIds: raw.requiredEquipmentIds,
+      steps: raw.steps,
+      nutritionPerServing:
+          HealthConnectNutrientEnricher.calculateFromIngredients(
+        raw.ingredients,
+        servings: raw.servings,
+      ),
+      sourceName: raw.sourceName,
+      sourceUrl: raw.sourceUrl,
+      imageUrl: raw.imageUrl,
+      tags: raw.tags,
+      isUserCreated: raw.isUserCreated,
+      createdAt: raw.createdAt,
+    );
+  }
 }
 
 /// Cross-platform in-memory repository (used on Web where SQLite FFI is unavailable).
@@ -900,11 +938,19 @@ class InMemoryRecipeRepository implements RecipeRepository {
       title: raw.title,
       totalMinutes: raw.totalMinutes,
     );
+    final resolvedNutrition =
+        HealthConnectNutrientEnricher.hasPublishedMacros(
+                raw.nutritionPerServing)
+            ? raw.nutritionPerServing
+            : HealthConnectNutrientEnricher.calculateFromIngredients(
+                raw.ingredients,
+                servings: raw.servings,
+              );
     final slots = Recipe.ensureDefaultMealSlots(
       raw.mealSlots,
       title: raw.title,
       tags: normalized,
-      calories: raw.nutritionPerServing.calories,
+      calories: resolvedNutrition.calories,
     );
     return Recipe(
       id: raw.id,
@@ -917,7 +963,7 @@ class InMemoryRecipeRepository implements RecipeRepository {
       ingredients: raw.ingredients,
       requiredEquipmentIds: raw.requiredEquipmentIds,
       steps: raw.steps,
-      nutritionPerServing: raw.nutritionPerServing,
+      nutritionPerServing: resolvedNutrition,
       sourceName: raw.sourceName,
       sourceUrl: raw.sourceUrl,
       imageUrl: raw.imageUrl,

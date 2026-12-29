@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/ingredient_micronutrients.dart';
 import '../models/models.dart';
 import '../services/health_connect_service.dart';
 import '../state/stew_pot_controller.dart';
@@ -74,7 +75,9 @@ class _LogMealSheetState extends State<LogMealSheet> {
   }
 
   NutritionInfo _effectiveNutrition() {
-    var base = widget.recipe.nutritionPerServing;
+    var base = HealthConnectNutrientEnricher.enrichRecipeNutrition(
+      widget.recipe,
+    );
     for (final sub in widget.appliedSubstitutions.values) {
       base = base.applyDelta(
         caloriesDelta: sub.caloriesDelta,
@@ -101,7 +104,6 @@ class _LogMealSheetState extends State<LogMealSheet> {
   @override
   Widget build(BuildContext context) {
     final nutrition = _effectiveNutrition();
-    final hasNutrition = nutrition.calories > 0 || nutrition.proteinGrams > 0;
 
     return SafeArea(
       top: false,
@@ -145,7 +147,7 @@ class _LogMealSheetState extends State<LogMealSheet> {
               ),
               const SizedBox(height: 14),
               const Text(
-                'How much did you eat?',
+                'Portion',
                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
               ),
               const SizedBox(height: 8),
@@ -198,9 +200,7 @@ class _LogMealSheetState extends State<LogMealSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      hasNutrition
-                          ? 'Nutrition to Log (${_portion}x serving)'
-                          : 'Nutrition Not Published by Source',
+                      'Nutrition (${_portion}x serving)',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
@@ -219,7 +219,7 @@ class _LogMealSheetState extends State<LogMealSheet> {
                     if (widget.appliedSubstitutions.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       Text(
-                        'Includes ${widget.appliedSubstitutions.length} applied smart swap(s).',
+                        '${widget.appliedSubstitutions.length} swap(s) applied',
                         style: const TextStyle(
                           fontSize: 11.5,
                           color: StewPotColors.terracottaDeep,
@@ -248,7 +248,7 @@ class _LogMealSheetState extends State<LogMealSheet> {
                           size: 19),
                   label: Text(
                     _saving
-                        ? 'Logging & Syncing...'
+                        ? 'Logging...'
                         : 'Log to ${_slot.label}',
                   ),
                 ),

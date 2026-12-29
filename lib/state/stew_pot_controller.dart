@@ -1026,7 +1026,8 @@ class StewPotController extends ChangeNotifier {
     for (final planned in plannedMealsForDate(date)) {
       final recipe = findRecipeById(planned.recipeId);
       if (recipe != null) {
-        total = total + recipe.nutritionPerServing.scale(planned.servings);
+        final n = HealthConnectNutrientEnricher.enrichRecipeNutrition(recipe);
+        total = total + n.scale(planned.servings);
       }
     }
     return total;
@@ -1180,7 +1181,7 @@ class StewPotController extends ChangeNotifier {
           consumedToday: runningMacros,
           targets: _targets,
         );
-        final n = recipe.nutritionPerServing;
+        final n = HealthConnectNutrientEnricher.enrichRecipeNutrition(recipe);
         // Macro balance score (0..22 pts)
         double macroFit = 11.0;
         if (n.calories > 0) {
@@ -1210,7 +1211,8 @@ class StewPotController extends ChangeNotifier {
 
       alreadyPlannedIds.add(chosen.id);
       usedDayTags.addAll(chosen.tags);
-      runningMacros = runningMacros + chosen.nutritionPerServing;
+      runningMacros =
+          runningMacros + HealthConnectNutrientEnricher.enrichRecipeNutrition(chosen);
       _recipeCache[chosen.id] = chosen;
 
       additions.add(

@@ -121,42 +121,89 @@ class HealthConnectNutrientEnricher {
   static NutritionInfo fullNutritionPerServing(IngredientProfile profile) =>
       fullNutritionPer100g(profile).scale(profile.servingGrams / 100.0);
 
-  /// Enriches a recipe's `nutritionPerServing` with the full 42 Health Connect
-  /// micronutrients derived from its USDA ingredients, WITHOUT overwriting any
-  /// macros published by the recipe source (and keeping zero if source omitted nutrition).
-  static NutritionInfo enrichRecipeNutrition(Recipe recipe) {
-    final base = recipe.nutritionPerServing;
-    final hasAnySourceMacro = base.calories > 0 ||
-        base.proteinGrams > 0 ||
-        base.carbsGrams > 0 ||
-        base.fatGrams > 0;
-    if (!hasAnySourceMacro) return base;
-    if (base.hasExtendedMicronutrients) return base;
+  /// Returns true if [n] contains any published macro/calorie values.
+  static bool hasPublishedMacros(NutritionInfo n) =>
+      n.calories > 0 ||
+      n.proteinGrams > 0 ||
+      n.carbsGrams > 0 ||
+      n.fatGrams > 0;
 
-    final servings = recipe.servings > 0 ? recipe.servings : 1;
+  /// Calculates full 42-nutrient per-serving nutrition by summing all
+  /// [ingredients] weighted by their quantity, unit, and food density,
+  /// then dividing by [servings].
+  static NutritionInfo calculateFromIngredients(
+    List<RecipeIngredient> ingredients, {
+    int servings = 1,
+  }) {
+    if (ingredients.isEmpty) return NutritionInfo.zero;
+    final safeServings = servings > 0 ? servings : 1;
     var aggregate = NutritionInfo.zero;
 
-    for (final ing in recipe.ingredients) {
-      final profile = IngredientCatalog.findByKey(ing.ingredientKey);
+    for (final ing in ingredients) {
+      var profile = IngredientCatalog.findByKey(ing.ingredientKey);
+      if (profile == null) {
+        final matchedKey = IngredientCatalog.matchIngredientKey(ing.name);
+        profile = IngredientCatalog.findByKey(matchedKey);
+      }
       if (profile == null) continue;
-      final grams = _estimateGrams(ing, profile);
+      final grams = estimateIngredientGrams(ing, profile);
+      if (grams <= 0) continue;
       final per100 = fullNutritionPer100g(profile);
       aggregate = aggregate + per100.scale(grams / 100.0);
     }
 
-    final perServingMicros = aggregate.scale(1.0 / servings);
-    return base.mergeMissingFrom(perServingMicros);
+    return aggregate.scale(1.0 / safeServings);
   }
 
-  static double _estimateGrams(RecipeIngredient ing, IngredientProfile profile) {
+  /// Enriches a recipe's `nutritionPerServing` with the full 42 Health Connect
+  /// nutrients:
+  /// - If the recipe provides nutrition facts, preserves its published macros
+  ///   and fills only missing extended micronutrients from its ingredients.
+  /// - If the recipe has NO provided nutrition facts, calculates the full
+  ///   macro + micronutrient totals from the sum of its ingredients.
+  static NutritionInfo enrichRecipeNutrition(Recipe recipe) {
+    final base = recipe.nutritionPerServing;
+    if (!hasPublishedMacros(base)) {
+      return calculateFromIngredients(
+        recipe.ingredients,
+        servings: recipe.servings,
+      );
+    }
+    if (base.hasExtendedMicronutrients) return base;
+
+    final fromIngredients = calculateFromIngredients(
+      recipe.ingredients,
+      servings: recipe.servings,
+    );
+    return base.mergeMissingFrom(fromIngredients);
+  }
+
+  /// Estimates the gram weight of a [RecipeIngredient] based on its quantity,
+  /// culinary unit, and [IngredientProfile] category/serving size.
+  static double estimateIngredientGrams(
+    RecipeIngredient ing,
+    IngredientProfile profile,
+  ) {
     final qty = ing.quantity > 0 ? ing.quantity : 1.0;
-    switch (ing.unit.toLowerCase().trim()) {
+    final unit = ing.unit
+        .toLowerCase()
+        .trim()
+        .replaceAll(RegExp(r'\.$'), '')
+        .replaceAll(RegExp(r'\s+'), ' ');
+    final keyAndName = '${profile.key} ${profile.name}'.toLowerCase();
+
+    switch (unit) {
       case 'g':
       case 'gram':
       case 'grams':
+      case 'gr':
         return qty;
       case 'kg':
+      case 'kilogram':
+      case 'kilograms':
         return qty * 1000;
+      case 'mg':
+        return qty / 1000;
       case 'oz':
       case 'ounce':
       case 'ounces':
@@ -167,33 +214,164 @@ class HealthConnectNutrientEnricher {
       case 'pounds':
         return qty * 453.6;
       case 'ml':
+      case 'milliliter':
+      case 'milliliters':
+      case 'millilitre':
+      case 'millilitres':
         return qty;
       case 'l':
       case 'liter':
+      case 'liters':
+      case 'litre':
+      case 'litres':
         return qty * 1000;
+      case 'fl oz':
+      case 'fluid ounce':
+      case 'fluid ounces':
+        return qty * 29.57;
+      case 'pt':
+      case 'pint':
+      case 'pints':
+        return qty * 473;
+      case 'qt':
+      case 'quart':
+      case 'quarts':
+        return qty * 946;
       case 'tbsp':
+      case 'tbs':
       case 'tablespoon':
       case 'tablespoons':
+        if (profile.category == IngredientCategory.spice) return qty * 6;
+        if (_matchesAny(keyAndName, const ['oil', 'butter', 'ghee'])) {
+          return qty * 14;
+        }
+        if (_matchesAny(keyAndName, const ['honey', 'syrup', 'molasses'])) {
+          return qty * 21;
+        }
         return qty * 15;
       case 'tsp':
       case 'teaspoon':
       case 'teaspoons':
+        if (profile.category == IngredientCategory.spice) return qty * 2.2;
+        if (_matchesAny(keyAndName, const ['oil', 'butter', 'ghee'])) {
+          return qty * 4.6;
+        }
         return qty * 5;
       case 'cup':
       case 'cups':
-        return qty * (profile.servingGrams > 80 ? profile.servingGrams : 160);
+      case 'c':
+        return qty * _gramsPerCup(profile, keyAndName);
       case 'clove':
       case 'cloves':
-        return qty * 3;
+        return qty * 3.5;
       case 'slice':
       case 'slices':
+        if (profile.category == IngredientCategory.protein) return qty * 25;
         return qty * 28;
       case 'can':
       case 'cans':
+      case 'tin':
+      case 'tins':
         return qty * 400;
+      case 'stick':
+      case 'sticks':
+        return qty * 113;
+      case 'bunch':
+      case 'bunches':
+        return qty * 60;
+      case 'stalk':
+      case 'stalks':
+      case 'rib':
+      case 'ribs':
+        return qty * 40;
+      case 'head':
+      case 'heads':
+        return qty * 380;
+      case 'sprig':
+      case 'sprigs':
+        return qty * 2;
+      case 'leaf':
+      case 'leaves':
+        return qty * 2;
+      case 'pinch':
+      case 'pinches':
+      case 'dash':
+      case 'dashes':
+        return qty * 0.5;
+      case 'bag':
+      case 'bags':
+      case 'pkg':
+      case 'package':
+      case 'packages':
+      case 'packet':
+      case 'packets':
+        return qty * 225;
+      case 'jar':
+      case 'jars':
+        return qty * 340;
+      case 'small':
+        return qty * profile.servingGrams * 0.75;
+      case 'large':
+        return qty * profile.servingGrams * 1.3;
+      case 'medium':
+      case 'med':
+      case 'piece':
+      case 'pieces':
+      case 'whole':
+      case 'fillet':
+      case 'fillets':
+      case 'breast':
+      case 'breasts':
+      case 'thigh':
+      case 'thighs':
+      case '':
+        return qty * profile.servingGrams;
       default:
         return qty * profile.servingGrams;
     }
+  }
+
+  static double _gramsPerCup(IngredientProfile profile, String keyAndName) {
+    if (_matchesAny(keyAndName, const [
+      'spinach', 'arugula', 'kale', 'lettuce', 'romaine', 'chard', 'watercress',
+      'basil', 'cilantro', 'parsley', 'mint', 'dill', 'chive',
+    ])) {
+      return 35;
+    }
+    if (_matchesAny(keyAndName, const ['oil', 'butter', 'ghee'])) {
+      return 220;
+    }
+    if (_matchesAny(keyAndName, const ['flour', 'cornstarch', 'cocoa', 'oat'])) {
+      return 120;
+    }
+    if (_matchesAny(keyAndName, const ['rice', 'quinoa', 'lentil', 'bean', 'chickpea', 'sugar', 'honey'])) {
+      return 185;
+    }
+    if (_matchesAny(keyAndName, const ['pasta', 'noodle', 'macaroni', 'penne', 'spaghetti'])) {
+      return 110;
+    }
+    if (_matchesAny(keyAndName, const ['cheese', 'cheddar', 'mozzarella', 'parmesan', 'feta'])) {
+      return 115;
+    }
+    if (_matchesAny(keyAndName, const ['almond', 'walnut', 'pecan', 'cashew', 'peanut', 'pistachio', 'seed'])) {
+      return 135;
+    }
+    if (profile.category == IngredientCategory.liquid ||
+        profile.category == IngredientCategory.dairy ||
+        profile.category == IngredientCategory.condiment) {
+      return 240;
+    }
+    if (profile.category == IngredientCategory.vegetable ||
+        profile.category == IngredientCategory.fruit) {
+      return 145;
+    }
+    if (profile.category == IngredientCategory.protein) {
+      return 150;
+    }
+    if (profile.category == IngredientCategory.spice) {
+      return 95;
+    }
+    return profile.servingGrams > 80 ? profile.servingGrams : 150;
   }
 
   static bool _matchesAny(String text, List<String> needles) {

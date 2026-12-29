@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/ingredient_catalog.dart';
+import '../data/ingredient_micronutrients.dart';
 import '../models/models.dart';
 import '../state/stew_pot_controller.dart';
 import '../theme/stew_pot_theme.dart';
@@ -130,28 +131,14 @@ class _RecipesScreenState extends State<RecipesScreen> {
                   Row(
                     children: [
                       const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Filter by Ingredients',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            Text(
-                              'Find exact matches, smart swaps, or minimal additions',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: StewPotColors.mutedInk,
-                              ),
-                            ),
-                          ],
+                        child: Text(
+                          'Filter by Ingredients',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                       if (selected.isNotEmpty)
@@ -695,18 +682,12 @@ class _RecipesScreenState extends State<RecipesScreen> {
                   ],
                   const SizedBox(height: 18),
                   const Text(
-                    'Suggested Meals for Today',
+                    'Suggested for Today',
                     style: TextStyle(
                       fontSize: 17.5,
                       fontWeight: FontWeight.w800,
                       color: StewPotColors.charcoal,
                     ),
-                  ),
-                  const SizedBox(height: 3),
-                  const Text(
-                    'Indexed against your dated pantry, owned gear, smart swaps & daily macros.',
-                    style:
-                        TextStyle(fontSize: 12.5, color: StewPotColors.mutedInk),
                   ),
                   const SizedBox(height: 10),
                   SingleChildScrollView(
@@ -898,7 +879,6 @@ class _RecipesScreenState extends State<RecipesScreen> {
                 sliver: SliverToBoxAdapter(
                   child: _TierHeader(
                     title: 'Uses Only Selected Ingredients',
-                    subtitle: 'No extra ingredients needed',
                     count: filterResult.exactOnlyMatches.length,
                     accentColor: StewPotColors.sage,
                     backgroundColor: StewPotColors.sageSoft,
@@ -929,7 +909,6 @@ class _RecipesScreenState extends State<RecipesScreen> {
                 sliver: SliverToBoxAdapter(
                   child: _TierHeader(
                     title: 'With Smart Swaps',
-                    subtitle: 'Ready using your selected ingredients as swaps',
                     count: filterResult.smartSwapMatches.length,
                     accentColor: StewPotColors.terracottaDeep,
                     backgroundColor: StewPotColors.terracottaSoft,
@@ -961,10 +940,8 @@ class _RecipesScreenState extends State<RecipesScreen> {
                 sliver: SliverToBoxAdapter(
                   child: _TierHeader(
                     title: entry.key == 1
-                        ? '+1 Additional Ingredient Needed'
-                        : '+${entry.key} Additional Ingredients Needed',
-                    subtitle:
-                        'Uses your selected ingredients plus ${entry.key} more',
+                        ? '+1 Additional Ingredient'
+                        : '+${entry.key} Additional Ingredients',
                     count: entry.value.length,
                     accentColor: StewPotColors.charcoal,
                     backgroundColor: StewPotColors.saffronSoft,
@@ -1053,7 +1030,6 @@ class _RecipesScreenState extends State<RecipesScreen> {
 class _TierHeader extends StatelessWidget {
   const _TierHeader({
     required this.title,
-    required this.subtitle,
     required this.count,
     required this.accentColor,
     required this.backgroundColor,
@@ -1061,7 +1037,6 @@ class _TierHeader extends StatelessWidget {
   });
 
   final String title;
-  final String subtitle;
   final int count;
   final Color accentColor;
   final Color backgroundColor;
@@ -1081,30 +1056,15 @@ class _TierHeader extends StatelessWidget {
           Icon(icon, size: 18, color: accentColor),
           const SizedBox(width: 8),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                    color: accentColor,
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: StewPotColors.mutedInk,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                color: accentColor,
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -1141,7 +1101,9 @@ class _SuggestedCarouselCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final recipe = suggestion.recipe;
-    final n = recipe.nutritionPerServing;
+    final cals = HealthConnectNutrientEnricher.enrichRecipeNutrition(recipe)
+        .calories
+        .round();
     final isSaved = controller.isRecipeSaved(recipe.id);
 
     return SizedBox(
@@ -1236,9 +1198,9 @@ class _SuggestedCarouselCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${n.calories.round()} kcal • ${n.proteinGrams.round()}g P • ${recipe.totalMinutes}m',
+                        '${recipe.totalMinutes} min • $cals kcal',
                         style: const TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 12,
                           color: StewPotColors.mutedInk,
                           fontWeight: FontWeight.w600,
                         ),
@@ -1284,7 +1246,9 @@ class _RecipeLibraryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final eval = controller.evaluateRecipe(recipe);
-    final n = recipe.nutritionPerServing;
+    final cals = HealthConnectNutrientEnricher.enrichRecipeNutrition(recipe)
+        .calories
+        .round();
     final isSaved = controller.isRecipeSaved(recipe.id);
     final match = ingredientMatch;
 
@@ -1345,7 +1309,7 @@ class _RecipeLibraryCard extends StatelessWidget {
                   child: Row(
                     children: [
                       IconButton.filledTonal(
-                        tooltip: 'Plan Meal (Next 2 Weeks)',
+                        tooltip: 'Plan Meal',
                         style: IconButton.styleFrom(
                           backgroundColor: Colors.white.withValues(alpha: 0.9),
                         ),
@@ -1408,7 +1372,7 @@ class _RecipeLibraryCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${recipe.sourceName} • ${recipe.totalMinutes} min • ${n.calories.round()} kcal • ${n.proteinGrams.round()}g P / ${n.carbsGrams.round()}g C / ${n.fatGrams.round()}g F',
+                    '${recipe.totalMinutes} min • $cals kcal',
                     style: const TextStyle(
                       fontSize: 12.5,
                       color: StewPotColors.mutedInk,

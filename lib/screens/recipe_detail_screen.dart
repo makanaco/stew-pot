@@ -79,7 +79,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   }
 
   Future<void> _shareRecipe() async {
-    final n = widget.recipe.nutritionPerServing;
+    final n = HealthConnectNutrientEnricher.enrichRecipeNutrition(widget.recipe);
     final summary = StringBuffer()
       ..writeln('${widget.recipe.title} (Stew Pot Recipe)')
       ..writeln(
@@ -454,7 +454,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
 
   Future<void> _openLogMealModal() async {
     final beforeCount = widget.controller.mealLogs.length;
-    final result = await LogMealSheet.show(
+    await LogMealSheet.show(
       context,
       controller: widget.controller,
       recipe: widget.recipe,
@@ -464,12 +464,9 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     if (!mounted) return;
     if (widget.controller.mealLogs.length <= beforeCount) return;
 
-    final msg = result == null
-        ? 'Logged ${widget.recipe.title}!'
-        : result.success
-            ? 'Logged & synced nutrition to Health Connect!'
-            : 'Logged locally (${result.errorMessage ?? 'sync pending'}).';
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Logged ${widget.recipe.title}!')),
+    );
   }
 
   @override
@@ -809,9 +806,9 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
           ),
           const SizedBox(height: 16),
 
-          // Detailed Nutrition (sent to Health Connect)
+          // Detailed Nutrition
           const Text(
-            'Detailed Nutrition (Health Connect Payload)',
+            'Nutrition Facts',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
@@ -820,30 +817,6 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
-                  if (recipe.nutritionPerServing.calories <= 0 &&
-                      recipe.nutritionPerServing.proteinGrams <= 0) ...[
-                    Container(
-                      width: double.infinity,
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: StewPotColors.cream,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: StewPotColors.border),
-                      ),
-                      child: const Text(
-                        'Nutrition facts were not published by this recipe source.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: StewPotColors.mutedInk,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
                   Row(
                     children: [
                       Expanded(
@@ -899,7 +872,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                         tilePadding: EdgeInsets.zero,
                         dense: true,
                         title: const Text(
-                          'All Vitamins & Minerals (Health Connect)',
+                          'All Vitamins & Minerals',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w800,

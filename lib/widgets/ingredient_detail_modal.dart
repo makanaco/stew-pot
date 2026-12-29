@@ -386,7 +386,10 @@ class _IngredientDetailModalState extends State<IngredientDetailModal> {
                       itemBuilder: (context, index) {
                         final recipe = _recipes[index];
                         final eval = widget.controller.evaluateRecipe(recipe);
-                        final n = recipe.nutritionPerServing;
+                        final cals = HealthConnectNutrientEnricher
+                                .enrichRecipeNutrition(recipe)
+                            .calories
+                            .round();
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: Card(
@@ -431,11 +434,11 @@ class _IngredientDetailModalState extends State<IngredientDetailModal> {
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
-                                            '${recipe.totalMinutes} min • ${n.calories.round()} kcal • ${recipe.sourceName}',
+                                            '${recipe.totalMinutes} min • $cals kcal',
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
-                                              fontSize: 11.5,
+                                              fontSize: 12,
                                               color: StewPotColors.mutedInk,
                                               fontWeight: FontWeight.w600,
                                             ),
@@ -607,7 +610,7 @@ class _IngredientDetailModalState extends State<IngredientDetailModal> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'USDA & Health Connect Nutrition',
+              'Nutrition Facts',
               style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
             ),
             const SizedBox(height: 8),
@@ -686,7 +689,7 @@ class _IngredientDetailModalState extends State<IngredientDetailModal> {
                 childrenPadding: const EdgeInsets.only(top: 4),
                 dense: true,
                 title: const Text(
-                  'All Vitamins & Minerals (Health Connect)',
+                  'All Vitamins & Minerals',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,

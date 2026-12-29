@@ -1,4 +1,5 @@
 import '../data/ingredient_catalog.dart';
+import '../data/ingredient_micronutrients.dart';
 import '../data/substitution_engine.dart';
 import '../models/models.dart';
 
@@ -407,8 +408,8 @@ class DietaryEngine {
       return DietaryRecipeEvaluation.compatibleDirect;
     }
 
-    // Optional recipe-level numeric guards when source published nutrition
-    final n = recipe.nutritionPerServing;
+    // Optional recipe-level numeric guards (uses published or ingredient-calculated nutrition)
+    final n = HealthConnectNutrientEnricher.enrichRecipeNutrition(recipe);
     if (n.calories > 0) {
       if (preferences.contains(DietaryPreference.lowSodium) &&
           n.sodiumMg > 750) {

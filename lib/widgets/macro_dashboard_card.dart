@@ -30,15 +30,19 @@ class MacroDashboardCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Text(
-                  'Today\'s Macros',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: StewPotColors.charcoal,
+                const Expanded(
+                  child: Text(
+                    'Today\'s Macros',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: StewPotColors.charcoal,
+                    ),
                   ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 TextButton.icon(
                   onPressed: onEditTargets,
                   icon: const Icon(Icons.tune_rounded, size: 16),
@@ -129,13 +133,17 @@ class MacroDashboardCard extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             Container(
+              width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: StewPotColors.cream,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
                     remainingCals >= 0
@@ -186,20 +194,26 @@ class _MacroBar extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: StewPotColors.charcoal,
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: StewPotColors.charcoal,
+                ),
               ),
             ),
+            const SizedBox(width: 6),
             Text(
-              '${current.round()} / ${target.round()}$unit',
+              '${current.round()}/${target.round()}$unit',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 12,
+                fontSize: 11.5,
                 color: StewPotColors.mutedInk,
                 fontWeight: FontWeight.w600,
               ),

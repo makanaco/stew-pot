@@ -125,28 +125,14 @@ class _SettingsSheetState extends State<SettingsSheet> {
                     Row(
                       children: [
                         const Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Dietary Preferences',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 18.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              Text(
-                                'Filters recipes & applies smart swaps to fit your diet',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: StewPotColors.mutedInk,
-                                ),
-                              ),
-                            ],
+                          child: Text(
+                            'Dietary Preferences',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 18.5,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                         if (active.isNotEmpty)

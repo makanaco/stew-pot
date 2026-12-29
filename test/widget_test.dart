@@ -237,12 +237,13 @@ void main() {
       expect(meal, isNotNull);
       expect(meal!.title, 'Teriyaki Chicken Casserole');
       expect(meal.ingredients.length, 3);
-      // Recipe-first macro policy: TheMealDB omits nutrition, so do not fabricate macros.
-      expect(meal.nutritionPerServing.calories, 0);
+      // Fallback calculation: TheMealDB omits nutrition, so macros are summed from ingredients.
+      expect(meal.nutritionPerServing.calories, greaterThan(200));
+      expect(meal.nutritionPerServing.proteinGrams, greaterThan(25));
       expect(meal.imageUrl, contains('themealdb.com'));
     });
 
-    test('Handles SocketException cleanly without aborting other feeds and keeps recipe-first macros',
+    test('Handles SocketException cleanly without aborting other feeds and calculates fallback macros from ingredients',
         () async {
       expect(
         RecipeFeedSyncService.friendlyError(
@@ -355,11 +356,12 @@ void main() {
         isNot(contains('SocketException')),
       );
 
-      // Recipe-first macro policy: source omitted nutrition, so calories stay 0
+      // Source omitted nutrition, so fallback sums 12 oz shrimp + 1 cup rice + 1 tbsp oil / 2 servings
       final imported = await repo.queryRecipes(query: 'garlic lemon shrimp');
       expect(imported.length, 1);
       expect(imported.first.imageUrl, 'https://cdn.example.com/shrimp.jpg');
-      expect(imported.first.nutritionPerServing.calories, 0);
+      expect(imported.first.nutritionPerServing.calories, greaterThan(200));
+      expect(imported.first.nutritionPerServing.proteinGrams, greaterThan(20));
 
       // Second sync deduplicates existing source_url -> 0 new recipes added.
       final secondRun = await RecipeFeedSyncService.syncEnabledFeeds(
@@ -1358,7 +1360,7 @@ void main() {
         closeTo(enrichedChicken.polyunsaturatedFatGrams, 0.001),
       );
 
-      // Recipe-first guarantee: recipe with zero source macros stays NutritionInfo.zero
+      // Fallback calculation: when a recipe has zero published macros, sum from ingredient amounts
       final noMacroRecipe = Recipe(
         id: 'no_macros',
         title: 'Online No-Macro Recipe',
@@ -1374,6 +1376,12 @@ void main() {
             quantity: 12,
             unit: 'oz',
           ),
+          RecipeIngredient(
+            ingredientKey: 'olive_oil',
+            name: 'Olive Oil',
+            quantity: 2,
+            unit: 'tbsp',
+          ),
         ],
         requiredEquipmentIds: const ['skillet'],
         steps: const [
@@ -1382,10 +1390,33 @@ void main() {
         nutritionPerServing: NutritionInfo.zero,
         sourceName: 'Blog',
       );
+      final calcTwoServings =
+          HealthConnectNutrientEnricher.enrichRecipeNutrition(noMacroRecipe);
+      // 12 oz chicken (~340g -> ~408 kcal) + 2 tbsp olive oil (~28g -> ~248 kcal) / 2 servings ≈ 328 kcal
+      expect(calcTwoServings.calories, closeTo(328, 35));
+      expect(calcTwoServings.proteinGrams, closeTo(38, 5));
+      expect(calcTwoServings.hasExtendedMicronutrients, isTrue);
+
+      // Doubling servings halves per-serving calculated calories
+      final fourServingVersion = Recipe(
+        id: 'no_macros_4',
+        title: 'Online No-Macro Recipe',
+        description: '',
+        mealSlots: const [MealSlot.dinner],
+        servings: 4,
+        prepMinutes: 5,
+        cookMinutes: 10,
+        ingredients: noMacroRecipe.ingredients,
+        requiredEquipmentIds: const ['skillet'],
+        steps: noMacroRecipe.steps,
+        nutritionPerServing: NutritionInfo.zero,
+        sourceName: 'Blog',
+      );
+      final calcFourServings =
+          HealthConnectNutrientEnricher.enrichRecipeNutrition(fourServingVersion);
       expect(
-        HealthConnectNutrientEnricher.enrichRecipeNutrition(noMacroRecipe)
-            .calories,
-        0,
+        calcFourServings.calories,
+        closeTo(calcTwoServings.calories / 2, 0.5),
       );
 
       // Logging a meal with published macros sends enriched Health Connect micronutrients!
@@ -1407,9 +1438,9 @@ void main() {
     });
   });
 
-  group('Narrow-Phone Overflow & 3-Tab UI Verification', () {
+  group('Narrow-Phone Overflow & 4-Tab UI Verification', () {
     testWidgets(
-      'Hides Import & Feeds/counts from Recipes tab, manages Diets & Feeds in Settings, supports long-press ingredient details everywhere, and renders with zero overflows on 360dp phone',
+      'Renders 4 bottom tabs (Recipes, Pantry, Plan, Saved), simplified cards, interactive Pantry Use Soon/Expired filters, zero Health Connect text outside Settings, and zero overflows on 360dp phone',
       (tester) async {
         tester.view.physicalSize = const Size(360, 780);
         tester.view.devicePixelRatio = 1.0;
@@ -1438,10 +1469,18 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Main Recipes tab must NOT show Import & Feeds or recipe counts
+        // 4 bottom navigation tabs: Recipes, Pantry, Plan (calendar icon), Saved
+        expect(find.text('Recipes'), findsOneWidget);
+        expect(find.text('Pantry'), findsOneWidget);
+        expect(find.text('Plan'), findsOneWidget);
+        expect(find.text('Saved'), findsOneWidget);
+        expect(find.byIcon(Icons.calendar_today_outlined), findsWidgets);
+
+        // Main Recipes tab must NOT show Import & Feeds, recipe counts, or Health Connect text
         expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
         expect(find.text('Import & Feeds'), findsNothing);
         expect(find.textContaining('200 recipes'), findsNothing);
+        expect(find.textContaining('Health Connect'), findsNothing);
         expect(find.byIcon(Icons.content_paste_go_rounded), findsNothing);
         expect(find.byIcon(Icons.tune_rounded), findsOneWidget);
 
@@ -1459,7 +1498,7 @@ void main() {
         await tester.tap(find.text('Clear'));
         await tester.pumpAndSettle();
 
-        // Open Settings -> check Dietary Preferences + exclusive Import & Recipe Feeds entry
+        // Open Settings -> check Dietary Preferences + exclusive Import & Recipe Feeds + Health Connect setting
         await tester.tap(find.byIcon(Icons.settings_outlined));
         await tester.pumpAndSettle();
         expect(find.text('Dietary Preferences'), findsOneWidget);
@@ -1506,8 +1545,23 @@ void main() {
         Navigator.of(tester.element(find.text('Import & Recipe Feeds'))).pop();
         await tester.pumpAndSettle();
 
-        // Tab 2: Pantry (Virtual Shelves + Long-Press Ingredient Detail Modal + Add Ingredients Long-Press + 52 Equipment)
+        // Tab 2: Pantry — no shelf subtitles, interactive Use Soon & Expired filters, long-press details
         await tester.tap(find.text('Pantry'));
+        await tester.pumpAndSettle();
+        expect(find.text('Fruits'), findsWidgets);
+        expect(find.textContaining('Produce Shelf'), findsNothing);
+        expect(find.textContaining('Crisper Shelf'), findsNothing);
+        expect(find.textContaining('Virtual Spice Rack'), findsNothing);
+
+        // Tap "Use Soon" -> filters Pantry to only expiring-soon items!
+        await tester.tap(find.text('Use Soon'));
+        await tester.pumpAndSettle();
+        // Tap "Expired" -> filters Pantry to only expired items!
+        await tester.tap(find.text('Expired'));
+        await tester.pumpAndSettle();
+        expect(find.text('No expired ingredients.'), findsOneWidget);
+        // Tap "Total" (or "Show All") -> restores full Pantry view!
+        await tester.tap(find.text('Total'));
         await tester.pumpAndSettle();
         expect(find.text('Fruits'), findsWidgets);
 
@@ -1516,6 +1570,8 @@ void main() {
         await tester.pumpAndSettle();
         await tester.longPress(find.text('Avocado').first);
         await tester.pumpAndSettle();
+        expect(find.text('Nutrition Facts'), findsOneWidget);
+        expect(find.textContaining('Health Connect'), findsNothing);
         await tester.scrollUntilVisible(
           find.text('Recipes Using Avocado'),
           180,
@@ -1553,12 +1609,24 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Stew Pot / Dutch Oven'), findsOneWidget);
 
-        // Tab 3: Saved
+        // Tab 3: Dedicated Plan tab (between Pantry and Saved)
+        await tester.tap(find.text('Plan'));
+        await tester.pumpAndSettle();
+        expect(find.text('Auto-Fill'), findsOneWidget);
+        expect(find.text('Day Total'), findsOneWidget);
+        expect(find.textContaining('Health Connect'), findsNothing);
+
+        // Tab 4: Saved (only Saved + History tabs; no 2-Wk Plan tab, no Health Connect copy)
         await tester.tap(find.text('Saved'));
         await tester.pumpAndSettle();
-        expect(find.textContaining('2-Wk Plan'), findsOneWidget);
+        expect(find.textContaining('2-Wk Plan'), findsNothing);
+        expect(find.textContaining('History'), findsOneWidget);
+        await tester.tap(find.textContaining('History'));
+        await tester.pumpAndSettle();
+        expect(find.text('Meal History'), findsOneWidget);
+        expect(find.textContaining('Health Connect'), findsNothing);
 
-        // Recipe Details: Servings scaler, LogMealSheet, Compact Swaps, & Long-Press Ingredient Details
+        // Recipe Details: Servings scaler, LogMealSheet, Compact Swaps, Long-Press, & Clean Nutrition Facts
         final stewMatches = await tester.runAsync(
           () => controller.searchRecipesNow('One-Pot Golden Chicken'),
         );
@@ -1611,9 +1679,10 @@ void main() {
         await tester.pumpAndSettle();
         await tester.longPress(find.text('Chicken Breast').first);
         await tester.pumpAndSettle();
-        expect(find.text('USDA & Health Connect Nutrition'), findsOneWidget);
+        expect(find.text('Nutrition Facts'), findsOneWidget);
+        expect(find.textContaining('Health Connect'), findsNothing);
         Navigator.of(
-          tester.element(find.text('USDA & Health Connect Nutrition')),
+          tester.element(find.text('Nutrition Facts')),
         ).pop();
         await tester.pumpAndSettle();
 
@@ -1659,16 +1728,14 @@ void main() {
             tester.widgetList(find.text('In Pantry')).length;
         expect(afterRemoveCount, initialInPantryCount - 1);
 
-        // Scroll all the way to the bottom nutrition card to guarantee zero overflows
+        // Scroll all the way to the bottom nutrition card to guarantee zero overflows & zero Health Connect text
         await tester.scrollUntilVisible(
-          find.text('Detailed Nutrition (Health Connect Payload)'),
+          find.text('Nutrition Facts'),
           260,
           scrollable: find.byType(Scrollable).first,
         );
-        expect(
-          find.text('Detailed Nutrition (Health Connect Payload)'),
-          findsOneWidget,
-        );
+        expect(find.text('Nutrition Facts'), findsOneWidget);
+        expect(find.textContaining('Health Connect'), findsNothing);
       },
     );
   });
