@@ -7,7 +7,7 @@ PUBLIC_ORIGIN = "https://stewpot.app"
 ANDROID_PACKAGE_NAME = "com.stewpot.stew_pot"
 # Replace with your Play App Signing SHA-256 certificate fingerprint before Play Store release
 ANDROID_SHA256_FINGERPRINT = "REPLACE_WITH_PLAY_SIGNING_SHA256_FINGERPRINT"
-# Replace with your Apple Developer Team ID (e.g., ABCDE12345.com.stewpot.stewPot)
+# Optional (Phase 2 native iOS): Apple Team ID + Bundle ID
 IOS_APP_ID = "REPLACE_WITH_TEAM_ID.com.stewpot.stewPot"
 
 [[d1_databases]]
@@ -17,5 +17,25 @@ database_name = "stewpot-recipes"
 database_id = "REPLACE_WITH_D1_DATABASE_ID"
 
 [[r2_buckets]]
+binding = "CATALOG_BUCKET"
+bucket_name = "stewpot-catalog"
+
+# --- Separate Test / Staging Environment (used by the `develop` branch) ---
+[env.staging]
+name = "stewpot-edge-staging"
+
+[env.staging.vars]
+PUBLIC_ORIGIN = "https://develop.stewpot.pages.dev"
+ANDROID_PACKAGE_NAME = "com.stewpot.stew_pot"
+ANDROID_SHA256_FINGERPRINT = "REPLACE_WITH_PLAY_SIGNING_SHA256_FINGERPRINT"
+IOS_APP_ID = "REPLACE_WITH_TEAM_ID.com.stewpot.stewPot"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "stewpot-recipes-staging"
+# Replace after running: npx wrangler d1 create stewpot-recipes-staging
+database_id = "REPLACE_WITH_STAGING_D1_DATABASE_ID"
+
+[[env.staging.r2_buckets]]
 binding = "CATALOG_BUCKET"
 bucket_name = "stewpot-catalog"

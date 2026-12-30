@@ -1,0 +1,96 @@
+name: Build Android App (Test APK & Play Store Release Bundle)
+
+on:
+  push:
+    branches: [develop]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      build_release_bundle:
+        description: 'Build signed Play Store .aab bundle (requires keystore secrets)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Analyze & run tests
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+      - name: Build Test APK (installable directly on your phone)
+        run: |
+          flutter build apk --debug \
+            --dart-define=STEWPOT_WEB_ORIGIN="${{ vars.STEWPOT_WEB_ORIGIN || 'https://stewpot.app' }}" \
+            --dart-define=STEWPOT_CATALOG_MANIFEST_URL="${{ vars.STEWPOT_CATALOG_MANIFEST_URL || 'https://catalog.stewpot.app/manifest.json' }}"
+
+      - name: Upload Test APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stewpot-test-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 14
+
+      - name: Decode Play Store release keystore (when building tagged/manual release)
+        id: keystore
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.build_release_bundle == true
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "No ANDROID_KEYSTORE_BASE64 secret configured yet; skipping signed Play Store .aab."
+            exit 0
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          cat <<EOF > android/key.properties
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyPassword=$ANDROID_KEY_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          storeFile=upload-keystore.jks
+          EOF
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build signed Google Play App Bundle (.aab) & Release APK
+        if: steps.keystore.outputs.ready == 'true'
+        run: |
+          flutter build appbundle --release \
+            --dart-define=STEWPOT_WEB_ORIGIN="${{ vars.STEWPOT_WEB_ORIGIN || 'https://stewpot.app' }}" \
+            --dart-define=STEWPOT_CATALOG_MANIFEST_URL="${{ vars.STEWPOT_CATALOG_MANIFEST_URL || 'https://catalog.stewpot.app/manifest.json' }}"
+          flutter build apk --release \
+            --dart-define=STEWPOT_WEB_ORIGIN="${{ vars.STEWPOT_WEB_ORIGIN || 'https://stewpot.app' }}" \
+            --dart-define=STEWPOT_CATALOG_MANIFEST_URL="${{ vars.STEWPOT_CATALOG_MANIFEST_URL || 'https://catalog.stewpot.app/manifest.json' }}"
+
+      - name: Upload Play Store App Bundle (.aab) artifact
+        if: steps.keystore.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: stewpot-playstore-aab
+          path: |
+            build/app/outputs/bundle/release/app-release.aab
+            build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30

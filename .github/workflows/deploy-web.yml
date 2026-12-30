@@ -1,17 +1,14 @@
-name: Deploy Stew Pot Web (Cloudflare Pages)
+name: CI & Deploy Web (Test on develop / Prod on main)
 
 on:
   push:
-    branches: [main]
-    paths:
-      - 'lib/**'
-      - 'web/**'
-      - 'assets/**'
-      - 'pubspec.yaml'
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
   workflow_dispatch:
 
 jobs:
-  build-and-deploy-web:
+  test-and-deploy:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -23,32 +20,57 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Run analyzer & tests
+      - name: Install dependencies, analyze & run full test suite
         run: |
           flutter pub get
           flutter analyze
           flutter test
 
-      - name: Build production Web & iOS PWA bundle
-        env:
-          STEWPOT_WEB_ORIGIN: ${{ vars.STEWPOT_WEB_ORIGIN || 'https://stewpot.app' }}
-          STEWPOT_CATALOG_MANIFEST_URL: ${{ vars.STEWPOT_CATALOG_MANIFEST_URL || 'https://catalog.stewpot.app/manifest.json' }}
+      - name: Determine environment (Production vs Test/Staging)
+        id: env
+        run: |
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            echo "branch=main" >> "$GITHUB_OUTPUT"
+            echo "web_origin=${{ vars.STEWPOT_WEB_ORIGIN || 'https://stewpot.app' }}" >> "$GITHUB_OUTPUT"
+            echo "manifest_url=${{ vars.STEWPOT_CATALOG_MANIFEST_URL || 'https://catalog.stewpot.app/manifest.json' }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "branch=develop" >> "$GITHUB_OUTPUT"
+            echo "web_origin=${{ vars.STEWPOT_STAGING_WEB_ORIGIN || 'https://develop.stewpot.pages.dev' }}" >> "$GITHUB_OUTPUT"
+            echo "manifest_url=${{ vars.STEWPOT_CATALOG_MANIFEST_URL || 'https://catalog.stewpot.app/manifest.json' }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Web & iOS PWA bundle
         run: |
           flutter build web --release \
-            --dart-define=STEWPOT_WEB_ORIGIN="$STEWPOT_WEB_ORIGIN" \
-            --dart-define=STEWPOT_CATALOG_MANIFEST_URL="$STEWPOT_CATALOG_MANIFEST_URL"
+            --dart-define=STEWPOT_WEB_ORIGIN="${{ steps.env.outputs.web_origin }}" \
+            --dart-define=STEWPOT_CATALOG_MANIFEST_URL="${{ steps.env.outputs.manifest_url }}"
 
-      - name: Publish to Cloudflare Pages (free tier)
-        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+      - name: Deploy Web to Cloudflare Pages (main -> Production, develop -> Test Preview)
+        if: github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          npx --yes wrangler pages deploy build/web --project-name=stewpot
+          npx --yes wrangler pages deploy build/web \
+            --project-name=stewpot \
+            --branch="${{ steps.env.outputs.branch }}"
+
+      - name: Deploy Cloudflare Worker (staging on develop, production on main)
+        if: github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        working-directory: infra/cloudflare-worker
+        run: |
+          if [ "${{ steps.env.outputs.branch }}" = "main" ]; then
+            npx --yes wrangler deploy || true
+          else
+            npx --yes wrangler deploy --env staging || true
+          fi
 
       - name: Upload Web bundle artifact
         uses: actions/upload-artifact@v4
         with:
-          name: stewpot-web-bundle
+          name: stewpot-web-${{ steps.env.outputs.branch }}
           path: build/web/
           retention-days: 14

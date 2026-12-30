@@ -1,0 +1,6 @@
+# Copy this file to `android/key.properties` ONLY on your local machine
+# (NEVER commit `android/key.properties` or your `.jks` keystore file).
+storePassword=YOUR_KEYSTORE_PASSWORD
+keyPassword=YOUR_KEY_PASSWORD
+keyAlias=upload
+storeFile=upload-keystore.jks
