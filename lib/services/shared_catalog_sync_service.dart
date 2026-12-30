@@ -100,9 +100,14 @@ class SharedCatalogSyncResult {
 /// for stewpot.app) using a fast single-file base snapshot plus tiny daily
 /// incremental deltas, with zero user accounts or personal data sent.
 class SharedCatalogSyncService {
-  static const String defaultManifestUrl =
-      'https://catalog.stewpot.app/manifest.json';
-  static const String defaultWebOrigin = 'https://stewpot.app';
+  static const String defaultManifestUrl = String.fromEnvironment(
+    'STEWPOT_CATALOG_MANIFEST_URL',
+    defaultValue: 'https://catalog.stewpot.app/manifest.json',
+  );
+  static const String defaultWebOrigin = String.fromEnvironment(
+    'STEWPOT_WEB_ORIGIN',
+    defaultValue: 'https://stewpot.app',
+  );
 
   static const String _metaBaseShaKey = 'shared_catalog_base_sha256';
   static const String _metaVersionKey = 'shared_catalog_version';
@@ -113,22 +118,34 @@ class SharedCatalogSyncService {
     'User-Agent': 'StewPotApp/1.0 (https://stewpot.app)',
   };
 
-  /// Extracts a clean recipe ID from either a bare ID or a `stewpot.app/r/<id>` link.
+  /// Extracts a clean recipe ID from a bare ID, `stewpot.app/r/<id>`, or `?recipe=<id>`.
   static String? extractRecipeIdFromLink(String input) {
     final trimmed = input.trim();
     if (trimmed.isEmpty) return null;
     final uri = Uri.tryParse(trimmed);
-    if (uri != null && uri.hasScheme && uri.pathSegments.length >= 2) {
+    if (uri != null && uri.hasScheme) {
+      final qRecipe = uri.queryParameters['recipe']?.trim();
+      if (qRecipe != null && qRecipe.isNotEmpty) return qRecipe;
       final idx = uri.pathSegments.indexOf('r');
       if (idx != -1 && idx + 1 < uri.pathSegments.length) {
         final id = uri.pathSegments[idx + 1].trim();
         return id.isEmpty ? null : id;
       }
+      return null;
     }
     if (!trimmed.contains('/') && !trimmed.contains(' ')) {
       return trimmed;
     }
     return null;
+  }
+
+  /// Builds a canonical cross-platform link for a catalog recipe ID.
+  static String buildRecipeWebUrl(
+    String recipeId, {
+    String webOrigin = defaultWebOrigin,
+  }) {
+    final cleanOrigin = webOrigin.replaceAll(RegExp(r'/$'), '');
+    return '$cleanOrigin/r/${Uri.encodeComponent(recipeId)}';
   }
 
   /// Syncs the shared catalog manifest into [repository].

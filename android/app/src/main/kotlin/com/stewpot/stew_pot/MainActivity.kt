@@ -1,5 +1,6 @@
 package com.stewpot.stew_pot
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.result.ActivityResultLauncher
 import androidx.health.connect.client.PermissionController
@@ -14,15 +15,21 @@ class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val HEALTH_CONNECT_CHANNEL = "com.stewpot.stew_pot/health_connect"
         private const val BACKGROUND_SYNC_CHANNEL = "com.stewpot.stew_pot/background_sync"
+        private const val DEEP_LINKS_CHANNEL = "com.stewpot.stew_pot/deep_links"
     }
 
     private lateinit var healthConnectManager: HealthConnectManager
     private lateinit var requestPermissionLauncher: ActivityResultLauncher<Set<String>>
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var deepLinkChannel: MethodChannel? = null
+    private var initialDeepLink: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         healthConnectManager = HealthConnectManager(applicationContext)
+        if (intent?.action == Intent.ACTION_VIEW) {
+            initialDeepLink = intent?.dataString
+        }
 
         requestPermissionLauncher = registerForActivityResult(
             PermissionController.createRequestPermissionResultContract()
@@ -38,8 +45,34 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == Intent.ACTION_VIEW) {
+            val link = intent.dataString
+            if (!link.isNullOrBlank()) {
+                deepLinkChannel?.invokeMethod("onLink", link)
+            }
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        deepLinkChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            DEEP_LINKS_CHANNEL
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getInitialLink" -> {
+                        result.success(initialDeepLink)
+                        initialDeepLink = null
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,

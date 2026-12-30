@@ -27,6 +27,7 @@ import 'package:stew_pot/services/smart_ingredient_service.dart';
 import 'package:stew_pot/services/standard_catalog_loader.dart';
 import 'package:stew_pot/services/tag_normalizer.dart';
 import 'package:stew_pot/state/stew_pot_controller.dart';
+import 'package:stew_pot/widgets/pwa_install_banner.dart';
 
 class _FakeHealthSyncService implements HealthSyncService {
   bool writeGranted = true;
@@ -1942,6 +1943,16 @@ void main() {
         'abc123XYZ',
       );
       expect(
+        SharedCatalogSyncService.extractRecipeIdFromLink(
+          'https://stewpot.app/?recipe=rec_query_42',
+        ),
+        'rec_query_42',
+      );
+      expect(
+        SharedCatalogSyncService.buildRecipeWebUrl('rec_123'),
+        'https://stewpot.app/r/rec_123',
+      );
+      expect(
         SharedCatalogSyncService.extractRecipeIdFromLink('rec_golden_chicken_stew'),
         'rec_golden_chicken_stew',
       );
@@ -2090,7 +2101,56 @@ void main() {
       expect(workerJs, contains('/.well-known/apple-app-site-association'));
       expect(workerJs, contains('/privacy'));
       expect(workerJs, contains('/api/share'));
+
+      final deployWebYml =
+          File('.github/workflows/deploy-web.yml').readAsStringSync();
+      expect(deployWebYml, contains('wrangler pages deploy build/web'));
+
+      final buildGradle =
+          File('android/app/build.gradle.kts').readAsStringSync();
+      expect(buildGradle, contains('key.properties'));
+
+      expect(File('web/icons/Icon-512.png').lengthSync(), greaterThan(10000));
+      expect(
+        File('android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png')
+            .lengthSync(),
+        greaterThan(2000),
+      );
     });
+
+    testWidgets(
+      'PwaInstallBanner renders cleanly on 360dp @ 1.15x and dismisses when tapped',
+      (tester) async {
+        var dismissed = false;
+        tester.view.physicalSize = const Size(360, 780);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 780),
+              textScaler: TextScaler.linear(1.15),
+            ),
+            child: MaterialApp(
+              home: Scaffold(
+                body: PwaInstallBanner(
+                  onDismiss: () => dismissed = true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Add to Home Screen'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.byIcon(Icons.close_rounded));
+        expect(dismissed, isTrue);
+      },
+    );
   });
 
   group('Narrow-Phone Overflow & 4-Tab UI Verification', () {

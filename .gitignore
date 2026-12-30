@@ -49,3 +49,8 @@ app.*.map.json
 
 # Shared catalog build artifacts
 /dist/
+
+# Android release signing secrets (never commit)
+/android/key.properties
+*.jks
+*.keystore

@@ -1,13 +1,18 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screens/pantry_screen.dart';
 import 'screens/plan_screen.dart';
+import 'screens/recipe_detail_screen.dart';
 import 'screens/recipes_screen.dart';
 import 'screens/saved_screen.dart';
 import 'screens/settings_sheet.dart';
+import 'services/deep_link_service.dart';
 import 'state/stew_pot_controller.dart';
 import 'theme/stew_pot_theme.dart';
 import 'widgets/onboarding_tutorial_overlay.dart';
+import 'widgets/pwa_install_banner.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -66,7 +71,11 @@ class StewPotShell extends StatefulWidget {
 }
 
 class _StewPotShellState extends State<StewPotShell> {
+  static const _pwaDismissedKey = 'stew_pot_pwa_hint_dismissed_v1';
+
   int _selectedIndex = 0;
+  bool _checkedInitialDeepLink = false;
+  bool _pwaHintDismissed = true;
 
   static const _destinations = [
     NavigationDestination(
@@ -90,6 +99,70 @@ class _StewPotShellState extends State<StewPotShell> {
       label: 'Saved',
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    DeepLinkService.listen(_handleIncomingRecipeLink);
+    widget.controller.addListener(_onControllerChanged);
+    if (widget.controller.isInitialized) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _checkInitialDeepLink();
+      });
+    }
+    _loadPwaHintState();
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
+    super.dispose();
+  }
+
+  void _onControllerChanged() {
+    if (widget.controller.isInitialized && !_checkedInitialDeepLink) {
+      _checkInitialDeepLink();
+    }
+  }
+
+  Future<void> _loadPwaHintState() async {
+    if (!kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+    final prefs = await SharedPreferences.getInstance();
+    final dismissed = prefs.getBool(_pwaDismissedKey) ?? false;
+    if (mounted) {
+      setState(() => _pwaHintDismissed = dismissed);
+    }
+  }
+
+  Future<void> _dismissPwaHint() async {
+    setState(() => _pwaHintDismissed = true);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_pwaDismissedKey, true);
+  }
+
+  Future<void> _checkInitialDeepLink() async {
+    if (_checkedInitialDeepLink) return;
+    _checkedInitialDeepLink = true;
+    final initial = await DeepLinkService.getInitialLink();
+    if (initial != null && mounted) {
+      await _handleIncomingRecipeLink(initial);
+    }
+  }
+
+  Future<void> _handleIncomingRecipeLink(String rawLink) async {
+    final recipe = await widget.controller.openSharedRecipeLink(rawLink);
+    if (recipe == null || !mounted) return;
+    final eval = widget.controller.evaluateRecipe(recipe);
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RecipeDetailScreen(
+          controller: widget.controller,
+          recipe: recipe,
+          initialSubstitutions: eval.recommendedSubstitutions,
+        ),
+      ),
+    );
+  }
 
   void _selectTab(int index) {
     setState(() => _selectedIndex = index.clamp(0, 3));
@@ -118,6 +191,10 @@ class _StewPotShellState extends State<StewPotShell> {
         final isWide = MediaQuery.of(context).size.width >= 760;
         final ctrl = widget.controller;
         final showTutorial = ctrl.shouldShowTutorial;
+        final showIosPwaHint = kIsWeb &&
+            defaultTargetPlatform == TargetPlatform.iOS &&
+            !_pwaHintDismissed &&
+            !showTutorial;
 
         final page = switch (_selectedIndex) {
           0 => RecipesScreen(controller: ctrl),
@@ -126,9 +203,16 @@ class _StewPotShellState extends State<StewPotShell> {
           _ => SavedScreen(controller: ctrl),
         };
 
+        final contentWithPwaHint = Column(
+          children: [
+            if (showIosPwaHint) PwaInstallBanner(onDismiss: _dismissPwaHint),
+            Expanded(child: page),
+          ],
+        );
+
         final bodyWithTutorial = Stack(
           children: [
-            page,
+            contentWithPwaHint,
             if (showTutorial)
               OnboardingTutorialOverlay(
                 currentStep: _selectedIndex,
@@ -208,7 +292,7 @@ class _StewPotShellState extends State<StewPotShell> {
                       Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 900),
-                          child: page,
+                          child: contentWithPwaHint,
                         ),
                       ),
                       if (showTutorial)

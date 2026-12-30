@@ -7,6 +7,7 @@ import '../data/ingredient_catalog.dart';
 import '../data/ingredient_micronutrients.dart';
 import '../data/substitution_engine.dart';
 import '../models/models.dart';
+import '../services/shared_catalog_sync_service.dart';
 import '../state/stew_pot_controller.dart';
 import '../theme/stew_pot_theme.dart';
 import '../widgets/ingredient_detail_modal.dart';
@@ -149,7 +150,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     }
   }
 
-  Future<void> _shareRecipe() async {
+  Future<void> _shareAsPlainText() async {
     final recipe = _currentRecipe;
     final text = RecipeDetailScreen.buildShareText(
       recipe,
@@ -161,6 +162,113 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
       ShareParams(
         text: text,
         subject: recipe.title,
+      ),
+    );
+  }
+
+  Future<void> _shareAsWebLink() async {
+    final recipe = _currentRecipe;
+    String? link;
+    if (!recipe.isUserCreated) {
+      link = SharedCatalogSyncService.buildRecipeWebUrl(recipe.id);
+    } else {
+      link = await SharedCatalogSyncService.publishAnonymousShareLink(recipe);
+    }
+    if (link == null || link.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Sharing as text while offline.'),
+          ),
+        );
+      }
+      await _shareAsPlainText();
+      return;
+    }
+
+    await SharePlus.instance.share(
+      ShareParams(
+        text: '${recipe.title}\n$link',
+        subject: recipe.title,
+      ),
+    );
+  }
+
+  Future<void> _shareRecipe() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: StewPotColors.cream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: StewPotColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Share Recipe',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 10),
+              Card(
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.notes_rounded,
+                    color: StewPotColors.terracottaDeep,
+                  ),
+                  title: const Text(
+                    'Share as Text',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: const Text(
+                    'Name, link, ingredients, and basic steps',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetCtx).pop();
+                    _shareAsPlainText();
+                  },
+                ),
+              ),
+              const SizedBox(height: 6),
+              Card(
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.link_rounded,
+                    color: StewPotColors.sage,
+                  ),
+                  title: const Text(
+                    'Share Link',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: const Text(
+                    'Opens on Android, iPhone, or Web',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetCtx).pop();
+                    _shareAsWebLink();
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
