@@ -42,8 +42,8 @@ jobs:
       - name: Build Test APK (installable directly on your phone)
         run: |
           flutter build apk --debug \
-            --dart-define=STEWPOT_WEB_ORIGIN="${{ vars.STEWPOT_WEB_ORIGIN || 'https://stewpot.app' }}" \
-            --dart-define=STEWPOT_CATALOG_MANIFEST_URL="${{ vars.STEWPOT_CATALOG_MANIFEST_URL || 'https://catalog.stewpot.app/manifest.json' }}"
+            --dart-define=STEWPOT_WEB_ORIGIN="${{ vars.STEWPOT_WEB_ORIGIN || 'https://stewpot.pages.dev' }}" \
+            --dart-define=STEWPOT_CATALOG_MANIFEST_URL="${{ vars.STEWPOT_CATALOG_MANIFEST_URL || 'https://stewpot-edge.smkcasey.workers.dev/catalog/manifest.json' }}"
 
       - name: Upload Test APK artifact
         uses: actions/upload-artifact@v4
@@ -61,10 +61,10 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "No ANDROID_KEYSTORE_BASE64 secret configured yet; skipping signed Play Store .aab."
-            exit 0
+            echo "::error::Missing one or more Android signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_PASSWORD, ANDROID_KEY_ALIAS)."
+            exit 1
           fi
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
           cat <<EOF > android/key.properties
@@ -79,11 +79,11 @@ jobs:
         if: steps.keystore.outputs.ready == 'true'
         run: |
           flutter build appbundle --release \
-            --dart-define=STEWPOT_WEB_ORIGIN="${{ vars.STEWPOT_WEB_ORIGIN || 'https://stewpot.app' }}" \
-            --dart-define=STEWPOT_CATALOG_MANIFEST_URL="${{ vars.STEWPOT_CATALOG_MANIFEST_URL || 'https://catalog.stewpot.app/manifest.json' }}"
+            --dart-define=STEWPOT_WEB_ORIGIN="${{ vars.STEWPOT_WEB_ORIGIN || 'https://stewpot.pages.dev' }}" \
+            --dart-define=STEWPOT_CATALOG_MANIFEST_URL="${{ vars.STEWPOT_CATALOG_MANIFEST_URL || 'https://stewpot-edge.smkcasey.workers.dev/catalog/manifest.json' }}"
           flutter build apk --release \
-            --dart-define=STEWPOT_WEB_ORIGIN="${{ vars.STEWPOT_WEB_ORIGIN || 'https://stewpot.app' }}" \
-            --dart-define=STEWPOT_CATALOG_MANIFEST_URL="${{ vars.STEWPOT_CATALOG_MANIFEST_URL || 'https://catalog.stewpot.app/manifest.json' }}"
+            --dart-define=STEWPOT_WEB_ORIGIN="${{ vars.STEWPOT_WEB_ORIGIN || 'https://stewpot.pages.dev' }}" \
+            --dart-define=STEWPOT_CATALOG_MANIFEST_URL="${{ vars.STEWPOT_CATALOG_MANIFEST_URL || 'https://stewpot-edge.smkcasey.workers.dev/catalog/manifest.json' }}"
 
       - name: Upload Play Store App Bundle (.aab) artifact
         if: steps.keystore.outputs.ready == 'true'

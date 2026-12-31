@@ -16,7 +16,7 @@ if (hasReleaseKeystore) {
 
 android {
     namespace = "com.stewpot.stew_pot"
-    compileSdk = maxOf(flutter.compileSdkVersion, 35)
+    compileSdk = maxOf(flutter.compileSdkVersion, 36)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -28,7 +28,8 @@ android {
         applicationId = "com.stewpot.stew_pot"
         // Health Connect SDK requires API 26 (Android 8.0) or higher.
         minSdk = maxOf(flutter.minSdkVersion, 26)
-        targetSdk = maxOf(flutter.targetSdkVersion, 35)
+        // Google Play requires Android 16 (API 36) or higher for all new apps (effective Aug 31, 2026).
+        targetSdk = maxOf(flutter.targetSdkVersion, 36)
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
