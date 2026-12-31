@@ -113,7 +113,7 @@ void main() {
         expect(find.byType(SliverGrid), findsAtLeastNWidgets(1));
         expect(tester.takeException(), isNull);
 
-        // Open 2-column cookbook Recipe Details on desktop
+        // Open 2-column cookbook Recipe Details on desktop (1280x900)
         final firstRecipe = ctrl.visibleRecipes.first;
         await tester.pumpWidget(
           MaterialApp(
@@ -124,9 +124,31 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
 
+        expect(find.text('Servings'), findsOneWidget);
         expect(find.text('Ingredients'), findsOneWidget);
-        expect(find.text('Basic Cooking Steps'), findsOneWidget);
         expect(find.text('Nutrition Facts'), findsOneWidget);
+        expect(find.text('Basic Cooking Steps'), findsOneWidget);
+        expect(tester.getCenter(find.text('Servings')).dx, lessThan(640));
+        expect(tester.getCenter(find.text('Ingredients')).dx, lessThan(640));
+        expect(tester.getCenter(find.text('Nutrition Facts')).dx, lessThan(640));
+        expect(
+          tester.getCenter(find.text('Basic Cooking Steps')).dx,
+          greaterThan(640),
+        );
+        expect(tester.takeException(), isNull);
+
+        // Also verify 2-column layout on tablet width (768x1024)
+        tester.view.physicalSize = const Size(768, 1024);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+
+        expect(tester.getCenter(find.text('Servings')).dx, lessThan(384));
+        expect(tester.getCenter(find.text('Ingredients')).dx, lessThan(384));
+        expect(tester.getCenter(find.text('Nutrition Facts')).dx, lessThan(384));
+        expect(
+          tester.getCenter(find.text('Basic Cooking Steps')).dx,
+          greaterThan(384),
+        );
         expect(tester.takeException(), isNull);
       },
     );

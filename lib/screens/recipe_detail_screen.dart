@@ -711,19 +711,19 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
           ),
           body: LayoutBuilder(
             builder: (context, constraints) {
-              final isDesktop = constraints.maxWidth >= 860;
+              final isWide = constraints.maxWidth >= 720;
               final headerWidgets = <Widget>[
                 RecipeHeroImage(
                   imageUrl: recipe.imageUrl,
                   width: double.infinity,
-                  height: isDesktop ? 260 : 205,
+                  height: isWide ? 250 : 205,
                   borderRadius: 18,
                 ),
                 const SizedBox(height: 14),
                 Text(
                   recipe.title,
                   style: TextStyle(
-                    fontSize: isDesktop ? 28 : 24,
+                    fontSize: isWide ? 27 : 24,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.4,
                   ),
@@ -908,17 +908,19 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 ),
               ];
 
-              final stepsAndNutrition = <Widget>[
+              final stepsSection = <Widget>[
                 // Basic Cooking Steps Preview
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Basic Cooking Steps',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style:
-                            TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                        style: TextStyle(
+                          fontSize: isWide ? 19 : 17,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                     if (recipe.sourceUrl != null && recipe.sourceUrl!.isNotEmpty)
@@ -932,22 +934,31 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 const SizedBox(height: 8),
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(14),
+                    padding: EdgeInsets.all(isWide ? 18 : 14),
                     child: Column(
                       children: [
-                        for (final step in recipe.steps)
+                        for (int i = 0; i < recipe.steps.length; i++) ...[
+                          if (i > 0 && isWide)
+                            const Divider(
+                              height: 22,
+                              color: StewPotColors.border,
+                            ),
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
+                            padding: EdgeInsets.only(
+                              bottom: isWide
+                                  ? 0
+                                  : (i < recipe.steps.length - 1 ? 12 : 0),
+                            ),
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 CircleAvatar(
-                                  radius: 13,
+                                  radius: isWide ? 15 : 13,
                                   backgroundColor: StewPotColors.terracottaSoft,
                                   child: Text(
-                                    '${step.stepNumber}',
-                                    style: const TextStyle(
-                                      fontSize: 12,
+                                    '${recipe.steps[i].stepNumber}',
+                                    style: TextStyle(
+                                      fontSize: isWide ? 13 : 12,
                                       fontWeight: FontWeight.w800,
                                       color: StewPotColors.terracottaDeep,
                                     ),
@@ -956,24 +967,25 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        step.durationMinutes != null
-                                            ? '${step.title} (${step.durationMinutes} min)'
-                                            : step.title,
-                                        style: const TextStyle(
+                                        recipe.steps[i].durationMinutes != null
+                                            ? '${recipe.steps[i].title} (${recipe.steps[i].durationMinutes} min)'
+                                            : recipe.steps[i].title,
+                                        style: TextStyle(
                                           fontWeight: FontWeight.w700,
-                                          fontSize: 14,
+                                          fontSize: isWide ? 15 : 14,
                                         ),
                                       ),
-                                      const SizedBox(height: 2),
+                                      const SizedBox(height: 3),
                                       Text(
-                                        step.instruction,
-                                        style: const TextStyle(
-                                          fontSize: 13,
+                                        recipe.steps[i].instruction,
+                                        style: TextStyle(
+                                          fontSize: isWide ? 14 : 13,
                                           color: StewPotColors.mutedInk,
-                                          height: 1.4,
+                                          height: isWide ? 1.5 : 1.4,
                                         ),
                                       ),
                                     ],
@@ -982,12 +994,14 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                               ],
                             ),
                           ),
+                        ],
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
+              ];
 
+              final nutritionSection = <Widget>[
                 // Detailed Nutrition
                 const Text(
                   'Nutrition Facts',
@@ -1130,12 +1144,12 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 ),
               ];
 
-              if (isDesktop) {
+              if (isWide) {
                 return SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(24, 16, 24, 110),
                   child: Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1120),
+                      constraints: const BoxConstraints(maxWidth: 1180),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1146,15 +1160,17 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                               children: [
                                 ...headerWidgets,
                                 ...servingsAndIngredients,
+                                const SizedBox(height: 16),
+                                ...nutritionSection,
                               ],
                             ),
                           ),
                           const SizedBox(width: 24),
                           Expanded(
-                            flex: 5,
+                            flex: constraints.maxWidth >= 1020 ? 6 : 5,
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
-                              children: stepsAndNutrition,
+                              children: stepsSection,
                             ),
                           ),
                         ],
@@ -1170,7 +1186,9 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                   ...headerWidgets,
                   ...servingsAndIngredients,
                   const SizedBox(height: 16),
-                  ...stepsAndNutrition,
+                  ...stepsSection,
+                  const SizedBox(height: 16),
+                  ...nutritionSection,
                 ],
               );
             },
@@ -1185,7 +1203,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
               child: Center(
                 heightFactor: 1,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1120),
+                  constraints: const BoxConstraints(maxWidth: 1180),
                   child: Row(
                     children: [
                       Expanded(
