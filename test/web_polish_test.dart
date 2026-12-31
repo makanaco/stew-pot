@@ -124,15 +124,26 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
 
+        expect(find.text(firstRecipe.title), findsOneWidget);
         expect(find.text('Servings'), findsOneWidget);
         expect(find.text('Ingredients'), findsOneWidget);
         expect(find.text('Nutrition Facts'), findsOneWidget);
         expect(find.text('Basic Cooking Steps'), findsOneWidget);
-        expect(tester.getCenter(find.text('Servings')).dx, lessThan(640));
+        // Full-width title above both columns
+        expect(
+          tester.getTopLeft(find.text(firstRecipe.title)).dy,
+          lessThan(tester.getTopLeft(find.text('Servings')).dy),
+        );
+        // Left column: Ingredients
         expect(tester.getCenter(find.text('Ingredients')).dx, lessThan(640));
-        expect(tester.getCenter(find.text('Nutrition Facts')).dx, lessThan(640));
+        // Right column: Servings, Basic Cooking Steps & Nutrition Facts
+        expect(tester.getCenter(find.text('Servings')).dx, greaterThan(640));
         expect(
           tester.getCenter(find.text('Basic Cooking Steps')).dx,
+          greaterThan(640),
+        );
+        expect(
+          tester.getCenter(find.text('Nutrition Facts')).dx,
           greaterThan(640),
         );
         expect(tester.takeException(), isNull);
@@ -142,11 +153,18 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
 
-        expect(tester.getCenter(find.text('Servings')).dx, lessThan(384));
+        expect(
+          tester.getTopLeft(find.text(firstRecipe.title)).dy,
+          lessThan(tester.getTopLeft(find.text('Servings')).dy),
+        );
         expect(tester.getCenter(find.text('Ingredients')).dx, lessThan(384));
-        expect(tester.getCenter(find.text('Nutrition Facts')).dx, lessThan(384));
+        expect(tester.getCenter(find.text('Servings')).dx, greaterThan(384));
         expect(
           tester.getCenter(find.text('Basic Cooking Steps')).dx,
+          greaterThan(384),
+        );
+        expect(
+          tester.getCenter(find.text('Nutrition Facts')).dx,
           greaterThan(384),
         );
         expect(tester.takeException(), isNull);

@@ -712,32 +712,36 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
           body: LayoutBuilder(
             builder: (context, constraints) {
               final isWide = constraints.maxWidth >= 720;
-              final headerWidgets = <Widget>[
-                RecipeHeroImage(
-                  imageUrl: recipe.imageUrl,
-                  width: double.infinity,
-                  height: isWide ? 250 : 205,
-                  borderRadius: 18,
-                ),
-                const SizedBox(height: 14),
+              final heroImageWidget = RecipeHeroImage(
+                imageUrl: recipe.imageUrl,
+                width: double.infinity,
+                height: isWide ? 260 : 205,
+                borderRadius: 18,
+              );
+
+              final titleAndDescriptionSection = <Widget>[
                 Text(
                   recipe.title,
                   style: TextStyle(
-                    fontSize: isWide ? 27 : 24,
+                    fontSize: isWide ? 28 : 24,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.4,
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  recipe.description,
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    color: StewPotColors.mutedInk,
-                    height: 1.4,
+                if (recipe.description.trim().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    recipe.description,
+                    style: TextStyle(
+                      fontSize: isWide ? 15 : 14.5,
+                      color: StewPotColors.mutedInk,
+                      height: 1.45,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
+                ],
+              ];
+
+              final tagsAndMetaSection = <Widget>[
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -754,10 +758,9 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                       _InfoChip(icon: Icons.local_offer_outlined, label: tag),
                   ],
                 ),
-                const SizedBox(height: 16),
               ];
 
-              final servingsAndIngredients = <Widget>[
+              final servingsSection = <Widget>[
                 // Servings Scaler Bar (intelligently updates all ingredient measurements)
                 Card(
                   child: Padding(
@@ -836,9 +839,9 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
+              ];
 
-                // Required Equipment
+              final equipmentSection = <Widget>[
                 if (recipe.requiredEquipmentIds.isNotEmpty) ...[
                   const Text(
                     'Required Equipment',
@@ -871,7 +874,9 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                   ),
                   const SizedBox(height: 16),
                 ],
+              ];
 
+              final ingredientsSection = <Widget>[
                 // Ingredients with Pictures & Intelligent Substitutions
                 Row(
                   children: [
@@ -1150,28 +1155,43 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 1180),
-                      child: Row(
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            flex: 5,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                ...headerWidgets,
-                                ...servingsAndIngredients,
-                                const SizedBox(height: 16),
-                                ...nutritionSection,
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 24),
-                          Expanded(
-                            flex: constraints.maxWidth >= 1020 ? 6 : 5,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: stepsSection,
-                            ),
+                          ...titleAndDescriptionSection,
+                          const SizedBox(height: 18),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                flex: 5,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    heroImageWidget,
+                                    const SizedBox(height: 16),
+                                    ...ingredientsSection,
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 24),
+                              Expanded(
+                                flex: constraints.maxWidth >= 1020 ? 6 : 5,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    ...tagsAndMetaSection,
+                                    const SizedBox(height: 14),
+                                    ...servingsSection,
+                                    const SizedBox(height: 16),
+                                    ...equipmentSection,
+                                    ...stepsSection,
+                                    const SizedBox(height: 16),
+                                    ...nutritionSection,
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -1183,8 +1203,16 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
               return ListView(
                 padding: const EdgeInsets.fromLTRB(18, 8, 18, 110),
                 children: [
-                  ...headerWidgets,
-                  ...servingsAndIngredients,
+                  heroImageWidget,
+                  const SizedBox(height: 14),
+                  ...titleAndDescriptionSection,
+                  const SizedBox(height: 12),
+                  ...tagsAndMetaSection,
+                  const SizedBox(height: 16),
+                  ...servingsSection,
+                  const SizedBox(height: 16),
+                  ...equipmentSection,
+                  ...ingredientsSection,
                   const SizedBox(height: 16),
                   ...stepsSection,
                   const SizedBox(height: 16),
