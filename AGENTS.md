@@ -51,9 +51,9 @@
   - `.github/workflows/deploy-web.yml` — runs `flutter analyze`, `flutter test`, builds Web/PWA, deploys Pages + Worker.
   - `.github/workflows/build-android-release.yml` — builds Test APK on `develop`, and signed `.aab` + `.apk` on `v*` tags or manual `build_release_bundle=true`.
   - `.github/workflows/sync-catalog.yml` — daily (`06:00 UTC`) catalog build (`tools/catalog_pipeline/build_catalog.py`), R2 upload, and D1 sync (prod + staging).
-- **Play Store Assets & Pending App Links Step:**
+- **Play Store Assets & Verified Android App Links:**
   - Store graphics live in `store_assets/` (`play_store_icon_512.png`, `play_store_feature_graphic_1024x500.png`).
-  - Once the user provides their Google Play App Signing SHA-256 fingerprint, update `ANDROID_SHA256_FINGERPRINT` in `infra/cloudflare-worker/wrangler.toml` and `web/.well-known/assetlinks.json`.
+  - Both Google Play App Signing SHA-256 fingerprints (Classical + Post-quantum) are wired in `infra/cloudflare-worker/wrangler.toml` and `web/.well-known/assetlinks.json`.
   - *(Note: If the local VM hits Maven 429 rate-limits during local Android Gradle builds, rely on `flutter analyze` + `flutter test` locally and GitHub Actions `Build Android App` for APK/AAB builds.)*
 
 ---

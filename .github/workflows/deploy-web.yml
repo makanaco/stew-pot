@@ -60,6 +60,8 @@ jobs:
           flutter build web --release \
             --dart-define=STEWPOT_WEB_ORIGIN="${{ steps.env.outputs.web_origin }}" \
             --dart-define=STEWPOT_CATALOG_MANIFEST_URL="${{ steps.env.outputs.manifest_url }}"
+          mkdir -p build/web/.well-known
+          cp -f web/.well-known/assetlinks.json build/web/.well-known/assetlinks.json
 
       - name: Deploy Web to Cloudflare Pages (main -> Production, develop -> Test Preview)
         if: github.event_name != 'pull_request'
