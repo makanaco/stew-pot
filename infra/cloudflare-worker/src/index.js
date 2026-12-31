@@ -319,7 +319,9 @@ export default {
 
     const url = new URL(request.url);
     const origin = (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, '');
-    const path = url.pathname;
+    const path = url.pathname.length > 1
+      ? url.pathname.replace(/\/+$/, '')
+      : url.pathname;
 
     // 1. Privacy & Support pages (required by Google Play & Apple App Store)
     if (path === '/privacy') {
