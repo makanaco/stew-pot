@@ -367,13 +367,17 @@ export default {
 
     // 2. Android App Links & iOS Universal Links verification
     if (path === '/.well-known/assetlinks.json') {
+      const fingerprints = String(env.ANDROID_SHA256_FINGERPRINT || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
       return jsonResponse([
         {
           relation: ['delegate_permission/common.handle_all_urls'],
           target: {
             namespace: 'android_app',
             package_name: env.ANDROID_PACKAGE_NAME || 'com.stewpot.stew_pot',
-            sha256_cert_fingerprints: [env.ANDROID_SHA256_FINGERPRINT || ''],
+            sha256_cert_fingerprints: fingerprints,
           },
         },
       ]);
