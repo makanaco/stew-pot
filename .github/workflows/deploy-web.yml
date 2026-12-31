@@ -29,14 +29,30 @@ jobs:
       - name: Determine environment (Production vs Test/Staging)
         id: env
         run: |
+          MANIFEST_URL="${{ vars.STEWPOT_CATALOG_MANIFEST_URL }}"
+          if [ -z "$MANIFEST_URL" ] && [ -n "${{ vars.STEWPOT_CATALOG_BASE_URL }}" ]; then
+            MANIFEST_URL="${{ vars.STEWPOT_CATALOG_BASE_URL }}/manifest.json"
+          fi
+          if [ -z "$MANIFEST_URL" ]; then
+            MANIFEST_URL="https://catalog.stewpot.app/manifest.json"
+          fi
+
           if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            WEB_ORIGIN="${{ vars.STEWPOT_WEB_ORIGIN }}"
+            if [ -z "$WEB_ORIGIN" ] || [ "$WEB_ORIGIN" = "*.pages.dev" ]; then
+              WEB_ORIGIN="https://stewpot.pages.dev"
+            fi
             echo "branch=main" >> "$GITHUB_OUTPUT"
-            echo "web_origin=${{ vars.STEWPOT_WEB_ORIGIN || 'https://stewpot.app' }}" >> "$GITHUB_OUTPUT"
-            echo "manifest_url=${{ vars.STEWPOT_CATALOG_MANIFEST_URL || 'https://catalog.stewpot.app/manifest.json' }}" >> "$GITHUB_OUTPUT"
+            echo "web_origin=$WEB_ORIGIN" >> "$GITHUB_OUTPUT"
+            echo "manifest_url=$MANIFEST_URL" >> "$GITHUB_OUTPUT"
           else
+            STAGING_ORIGIN="${{ vars.STEWPOT_STAGING_WEB_ORIGIN }}"
+            if [ -z "$STAGING_ORIGIN" ]; then
+              STAGING_ORIGIN="https://develop.stewpot.pages.dev"
+            fi
             echo "branch=develop" >> "$GITHUB_OUTPUT"
-            echo "web_origin=${{ vars.STEWPOT_STAGING_WEB_ORIGIN || 'https://develop.stewpot.pages.dev' }}" >> "$GITHUB_OUTPUT"
-            echo "manifest_url=${{ vars.STEWPOT_CATALOG_MANIFEST_URL || 'https://catalog.stewpot.app/manifest.json' }}" >> "$GITHUB_OUTPUT"
+            echo "web_origin=$STAGING_ORIGIN" >> "$GITHUB_OUTPUT"
+            echo "manifest_url=$MANIFEST_URL" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build Web & iOS PWA bundle
@@ -46,26 +62,34 @@ jobs:
             --dart-define=STEWPOT_CATALOG_MANIFEST_URL="${{ steps.env.outputs.manifest_url }}"
 
       - name: Deploy Web to Cloudflare Pages (main -> Production, develop -> Test Preview)
-        if: github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        if: github.event_name != 'pull_request'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare secrets not configured; skipping Pages deploy."
+            exit 0
+          fi
           npx --yes wrangler pages deploy build/web \
             --project-name=stewpot \
             --branch="${{ steps.env.outputs.branch }}"
 
       - name: Deploy Cloudflare Worker (staging on develop, production on main)
-        if: github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        if: github.event_name != 'pull_request'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         working-directory: infra/cloudflare-worker
         run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare secrets not configured; skipping Worker deploy."
+            exit 0
+          fi
           if [ "${{ steps.env.outputs.branch }}" = "main" ]; then
-            npx --yes wrangler deploy || true
+            npx --yes wrangler deploy
           else
-            npx --yes wrangler deploy --env staging || true
+            npx --yes wrangler deploy --env staging
           fi
 
       - name: Upload Web bundle artifact

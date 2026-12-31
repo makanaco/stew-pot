@@ -360,6 +360,36 @@ export default {
       });
     }
 
+    // 2b. Shared Recipe Catalog CDN route (proxies R2 bucket cleanly with CORS for $0/year setup)
+    if (request.method === 'GET' && path.startsWith('/catalog/')) {
+      if (!env.CATALOG_BUCKET) {
+        return jsonResponse({ error: 'Catalog bucket not configured' }, 503);
+      }
+      const key = path.slice('/catalog/'.length).replace(/^\/+/, '');
+      if (!key || key.includes('..')) {
+        return jsonResponse({ error: 'Invalid catalog path' }, 400);
+      }
+      const obj = await env.CATALOG_BUCKET.get(key);
+      if (!obj) {
+        return jsonResponse({ error: 'Catalog file not found' }, 404);
+      }
+      const isJson = key.endsWith('.json');
+      const isGzip = key.endsWith('.gz');
+      return new Response(obj.body, {
+        status: 200,
+        headers: corsHeaders({
+          'Content-Type': isJson
+            ? 'application/json; charset=utf-8'
+            : isGzip
+              ? 'application/gzip'
+              : 'application/octet-stream',
+          'Cache-Control': isJson
+            ? 'public, max-age=300'
+            : 'public, max-age=86400',
+        }),
+      });
+    }
+
     // 3. Shareable recipe page: GET /r/:id
     if (request.method === 'GET' && path.startsWith('/r/')) {
       const id = decodeURIComponent(path.slice(3).split('/')[0] || '').trim();

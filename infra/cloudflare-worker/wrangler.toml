@@ -1,9 +1,10 @@
 name = "stewpot-edge"
 main = "src/index.js"
 compatibility_date = "2026-01-01"
+workers_dev = true
 
 [vars]
-PUBLIC_ORIGIN = "https://stewpot.app"
+PUBLIC_ORIGIN = "https://stewpot.pages.dev"
 ANDROID_PACKAGE_NAME = "com.stewpot.stew_pot"
 # Replace with your Play App Signing SHA-256 certificate fingerprint before Play Store release
 ANDROID_SHA256_FINGERPRINT = "REPLACE_WITH_PLAY_SIGNING_SHA256_FINGERPRINT"
@@ -13,8 +14,7 @@ IOS_APP_ID = "REPLACE_WITH_TEAM_ID.com.stewpot.stewPot"
 [[d1_databases]]
 binding = "DB"
 database_name = "stewpot-recipes"
-# Replace after running: npx wrangler d1 create stewpot-recipes
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "91b2ac5b-0d6c-4d1a-bfcd-b2e781bbdf1d"
 
 [[r2_buckets]]
 binding = "CATALOG_BUCKET"
@@ -23,6 +23,7 @@ bucket_name = "stewpot-catalog"
 # --- Separate Test / Staging Environment (used by the `develop` branch) ---
 [env.staging]
 name = "stewpot-edge-staging"
+workers_dev = true
 
 [env.staging.vars]
 PUBLIC_ORIGIN = "https://develop.stewpot.pages.dev"
@@ -33,8 +34,7 @@ IOS_APP_ID = "REPLACE_WITH_TEAM_ID.com.stewpot.stewPot"
 [[env.staging.d1_databases]]
 binding = "DB"
 database_name = "stewpot-recipes-staging"
-# Replace after running: npx wrangler d1 create stewpot-recipes-staging
-database_id = "REPLACE_WITH_STAGING_D1_DATABASE_ID"
+database_id = "396c162a-5ba6-48a5-8ddb-1f169bfbfc2b"
 
 [[env.staging.r2_buckets]]
 binding = "CATALOG_BUCKET"
