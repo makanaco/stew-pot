@@ -108,6 +108,21 @@ class StewPotTheme {
           textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
         ),
       ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        constraints: BoxConstraints(maxWidth: 680),
+        clipBehavior: Clip.antiAlias,
+      ),
+      scrollbarTheme: ScrollbarThemeData(
+        radius: const Radius.circular(999),
+        thickness: WidgetStateProperty.all(6),
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.hovered) ||
+              states.contains(WidgetState.dragged)) {
+            return StewPotColors.terracotta.withValues(alpha: 0.55);
+          }
+          return StewPotColors.mutedInk.withValues(alpha: 0.25);
+        }),
+      ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: StewPotColors.cardSurface,
         indicatorColor: StewPotColors.terracottaSoft,

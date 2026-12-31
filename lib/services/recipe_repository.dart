@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../data/ingredient_micronutrients.dart';
@@ -11,11 +12,11 @@ import 'tag_normalizer.dart';
 
 /// Platform-agnostic recipe database interface designed for 50,000–100,000+ recipes.
 /// - Android / iOS / Desktop: backed by SQLite + FTS5 full-text search + inverted ingredient & tag indexes.
-/// - Web: backed by an indexed in-memory store (ready to swap for IndexedDB/cloud search).
+/// - Web: backed by an indexed in-memory store with browser localStorage persistence for user-created/edited recipes.
 abstract class RecipeRepository {
   static RecipeRepository createDefault() {
     if (kIsWeb) {
-      return InMemoryRecipeRepository();
+      return InMemoryRecipeRepository(persistUserRecipes: true);
     }
     return SqliteRecipeRepository();
   }
@@ -902,14 +903,63 @@ class SqliteRecipeRepository implements RecipeRepository {
 }
 
 /// Cross-platform in-memory repository (used on Web where SQLite FFI is unavailable).
+/// When [persistUserRecipes] is true (Web default), user-created/edited recipes
+/// and deletions persist locally in browser storage across refreshes while the
+/// shared public catalog re-hydrates automatically from the edge CDN cache.
 class InMemoryRecipeRepository implements RecipeRepository {
+  InMemoryRecipeRepository({this.persistUserRecipes = false});
+
+  static const String _prefsUserRecipesKey = 'stewpot_web_user_recipes_v1';
+  static const String _prefsDeletedIdsKey = 'stewpot_web_deleted_recipes_v1';
+
+  final bool persistUserRecipes;
   final Map<String, Recipe> _recipes = {};
+  final Map<String, Recipe> _userOverrides = {};
+  final Set<String> _deletedIds = {};
   final Map<String, RecipeFeed> _feeds = {};
   final Map<String, IngredientProfile> _dynamicIngredients = {};
   final Map<String, String> _meta = {};
 
   @override
-  Future<void> initialize() async {}
+  Future<void> initialize() async {
+    if (!persistUserRecipes) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final deletedRaw = prefs.getStringList(_prefsDeletedIdsKey);
+      if (deletedRaw != null) {
+        _deletedIds.addAll(deletedRaw);
+      }
+      final rawJson = prefs.getString(_prefsUserRecipesKey);
+      if (rawJson != null && rawJson.isNotEmpty) {
+        final decoded = jsonDecode(rawJson) as List<dynamic>;
+        for (final entry in decoded) {
+          if (entry is Map<String, dynamic>) {
+            final recipe = _withNormalizedTags(Recipe.fromJson(entry));
+            if (!_deletedIds.contains(recipe.id)) {
+              _userOverrides[recipe.id] = recipe;
+              _recipes[recipe.id] = recipe;
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // Ignore malformed/unavailable storage gracefully.
+    }
+  }
+
+  Future<void> _saveWebOverrides() async {
+    if (!persistUserRecipes) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final encoded = jsonEncode(
+        _userOverrides.values.map((r) => r.toJson()).toList(),
+      );
+      await prefs.setString(_prefsUserRecipesKey, encoded);
+      await prefs.setStringList(_prefsDeletedIdsKey, _deletedIds.toList());
+    } catch (_) {
+      // Ignore browser storage quota errors gracefully.
+    }
+  }
 
   @override
   Future<void> close() async {}
@@ -967,12 +1017,23 @@ class InMemoryRecipeRepository implements RecipeRepository {
 
   @override
   Future<void> upsertRecipe(Recipe recipe) async {
-    _recipes[recipe.id] = _withNormalizedTags(recipe);
+    final normalized = _withNormalizedTags(recipe);
+    _deletedIds.remove(normalized.id);
+    _recipes[normalized.id] = normalized;
+    if (persistUserRecipes) {
+      _userOverrides[normalized.id] = normalized;
+      await _saveWebOverrides();
+    }
   }
 
   @override
   Future<void> upsertRecipesBatch(List<Recipe> recipes) async {
     for (final r in recipes) {
+      if (_deletedIds.contains(r.id)) continue;
+      if (_userOverrides.containsKey(r.id)) {
+        _recipes[r.id] = _userOverrides[r.id]!;
+        continue;
+      }
       _recipes[r.id] = _withNormalizedTags(r);
     }
   }
@@ -980,6 +1041,11 @@ class InMemoryRecipeRepository implements RecipeRepository {
   @override
   Future<void> deleteRecipe(String id) async {
     _recipes.remove(id);
+    if (persistUserRecipes) {
+      _userOverrides.remove(id);
+      _deletedIds.add(id);
+      await _saveWebOverrides();
+    }
   }
 
   @override

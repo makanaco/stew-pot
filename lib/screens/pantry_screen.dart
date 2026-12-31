@@ -659,16 +659,23 @@ class _PantryScreenState extends State<PantryScreen>
         ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 92),
           children: [
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisExtent: 86,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-              ),
-              itemCount: ctrl.equipment.length,
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final cols = constraints.maxWidth >= 900
+                    ? 4
+                    : constraints.maxWidth >= 600
+                        ? 3
+                        : 2;
+                return GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: cols,
+                    mainAxisExtent: 86,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
+                  ),
+                  itemCount: ctrl.equipment.length,
               itemBuilder: (context, index) {
                 final gear = ctrl.equipment[index];
                 return InkWell(
@@ -737,9 +744,11 @@ class _PantryScreenState extends State<PantryScreen>
                   ),
                 );
               },
-            ),
-          ],
+            );
+          },
         ),
+      ],
+    ),
         Positioned(
           right: 16,
           bottom: 16,

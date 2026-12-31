@@ -5,8 +5,8 @@
     "display": "standalone",
     "background_color": "#FAF6F0",
     "theme_color": "#C85A32",
-    "description": "Meal planning, recipes, pantry tracking, and nutrition.",
-    "orientation": "portrait-primary",
+    "description": "Privacy-first recipes, visual pantry shelves, smart substitutions, and 2-week meal planning.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

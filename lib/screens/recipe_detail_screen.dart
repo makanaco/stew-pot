@@ -709,442 +709,520 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 ),
             ],
           ),
-          body: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 110),
-            children: [
-              RecipeHeroImage(
-                imageUrl: recipe.imageUrl,
-                width: double.infinity,
-                height: 205,
-                borderRadius: 18,
-              ),
-              const SizedBox(height: 14),
-              Text(
-                recipe.title,
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-              letterSpacing: -0.4,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            recipe.description,
-            style: const TextStyle(
-              fontSize: 14.5,
-              color: StewPotColors.mutedInk,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _InfoChip(
-                icon: Icons.schedule_rounded,
-                label: '${recipe.totalMinutes} min total',
-              ),
-              _InfoChip(
-                icon: Icons.public_rounded,
-                label: recipe.sourceName,
-              ),
-              for (final tag in recipe.tags)
-                _InfoChip(icon: Icons.local_offer_outlined, label: tag),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // Servings Scaler Bar (intelligently updates all ingredient measurements)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.restaurant_menu_rounded,
-                    size: 18,
-                    color: StewPotColors.terracottaDeep,
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final isDesktop = constraints.maxWidth >= 860;
+              final headerWidgets = <Widget>[
+                RecipeHeroImage(
+                  imageUrl: recipe.imageUrl,
+                  width: double.infinity,
+                  height: isDesktop ? 260 : 205,
+                  borderRadius: 18,
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  recipe.title,
+                  style: TextStyle(
+                    fontSize: isDesktop ? 28 : 24,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.4,
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  recipe.description,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    color: StewPotColors.mutedInk,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _InfoChip(
+                      icon: Icons.schedule_rounded,
+                      label: '${recipe.totalMinutes} min total',
+                    ),
+                    _InfoChip(
+                      icon: Icons.public_rounded,
+                      label: recipe.sourceName,
+                    ),
+                    for (final tag in recipe.tags)
+                      _InfoChip(icon: Icons.local_offer_outlined, label: tag),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ];
+
+              final servingsAndIngredients = <Widget>[
+                // Servings Scaler Bar (intelligently updates all ingredient measurements)
+                Card(
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    child: Row(
                       children: [
-                        const Text(
-                          'Servings',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 14,
+                        const Icon(
+                          Icons.restaurant_menu_rounded,
+                          size: 18,
+                          color: StewPotColors.terracottaDeep,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Servings',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14,
+                                ),
+                              ),
+                              Text(
+                                _targetServings == _baseServings
+                                    ? 'Original recipe yield'
+                                    : 'Scaled ${_recipeScaleFactor == _recipeScaleFactor.roundToDouble() ? '${_recipeScaleFactor.toInt()}x' : '${_recipeScaleFactor.toStringAsFixed(1)}x'} (was $_baseServings)',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: StewPotColors.mutedInk,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        Text(
-                          _targetServings == _baseServings
-                              ? 'Original recipe yield'
-                              : 'Scaled ${_recipeScaleFactor == _recipeScaleFactor.roundToDouble() ? '${_recipeScaleFactor.toInt()}x' : '${_recipeScaleFactor.toStringAsFixed(1)}x'} (was $_baseServings)',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            color: StewPotColors.mutedInk,
+                        if (_targetServings != _baseServings)
+                          TextButton(
+                            onPressed: () =>
+                                setState(() => _targetServings = _baseServings),
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                            ),
+                            child: const Text('Reset'),
                           ),
+                        IconButton.outlined(
+                          tooltip: 'Decrease servings',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: _targetServings > 1
+                              ? () => setState(() => _targetServings--)
+                              : null,
+                          icon: const Icon(Icons.remove, size: 17),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Text(
+                            '$_targetServings',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        IconButton.outlined(
+                          tooltip: 'Increase servings',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: _targetServings < 24
+                              ? () => setState(() => _targetServings++)
+                              : null,
+                          icon: const Icon(Icons.add, size: 17),
                         ),
                       ],
                     ),
                   ),
-                  if (_targetServings != _baseServings)
-                    TextButton(
-                      onPressed: () =>
-                          setState(() => _targetServings = _baseServings),
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                      ),
-                      child: const Text('Reset'),
-                    ),
-                  IconButton.outlined(
-                    tooltip: 'Decrease servings',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: _targetServings > 1
-                        ? () => setState(() => _targetServings--)
-                        : null,
-                    icon: const Icon(Icons.remove, size: 17),
+                ),
+                const SizedBox(height: 16),
+
+                // Required Equipment
+                if (recipe.requiredEquipmentIds.isNotEmpty) ...[
+                  const Text(
+                    'Required Equipment',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Text(
-                      '$_targetServings',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: recipe.requiredEquipmentIds.map((id) {
+                      final hasGear = ownedGear.contains(id);
+                      final name =
+                          IngredientCatalog.equipmentNameById(id, ctrl.equipment);
+                      return Chip(
+                        avatar: Icon(
+                          hasGear
+                              ? Icons.check_circle_rounded
+                              : Icons.warning_amber_rounded,
+                          size: 18,
+                          color: hasGear
+                              ? StewPotColors.sage
+                              : StewPotColors.saffron,
+                        ),
+                        label: Text(hasGear ? name : '$name (not in gear)'),
+                        backgroundColor: hasGear
+                            ? StewPotColors.sageSoft
+                            : StewPotColors.saffronSoft,
+                      );
+                    }).toList(),
                   ),
-                  IconButton.outlined(
-                    tooltip: 'Increase servings',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: _targetServings < 24
-                        ? () => setState(() => _targetServings++)
-                        : null,
-                    icon: const Icon(Icons.add, size: 17),
-                  ),
+                  const SizedBox(height: 16),
                 ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
 
-          // Required Equipment
-          if (recipe.requiredEquipmentIds.isNotEmpty) ...[
-            const Text(
-              'Required Equipment',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: recipe.requiredEquipmentIds.map((id) {
-                final hasGear = ownedGear.contains(id);
-                final name =
-                    IngredientCatalog.equipmentNameById(id, ctrl.equipment);
-                return Chip(
-                  avatar: Icon(
-                    hasGear
-                        ? Icons.check_circle_rounded
-                        : Icons.warning_amber_rounded,
-                    size: 18,
-                    color:
-                        hasGear ? StewPotColors.sage : StewPotColors.saffron,
+                // Ingredients with Pictures & Intelligent Substitutions
+                Row(
+                  children: [
+                    const Text(
+                      'Ingredients',
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        '1-tap pantry & substitutions',
+                        textAlign: TextAlign.end,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 12, color: StewPotColors.mutedInk),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Card(
+                  child: Column(
+                    children: [
+                      for (int i = 0; i < recipe.ingredients.length; i++) ...[
+                        if (i > 0)
+                          const Divider(height: 1, color: StewPotColors.border),
+                        _buildIngredientRow(
+                          recipe.ingredients[i],
+                          activePantryKeys,
+                        ),
+                      ],
+                    ],
                   ),
-                  label: Text(hasGear ? name : '$name (not in gear)'),
-                  backgroundColor: hasGear
-                      ? StewPotColors.sageSoft
-                      : StewPotColors.saffronSoft,
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 16),
-          ],
+                ),
+              ];
 
-          // Ingredients with Pictures & Intelligent Substitutions
-          Row(
-            children: [
-              const Text(
-                'Ingredients',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  '1-tap pantry & substitutions',
-                  textAlign: TextAlign.end,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: StewPotColors.mutedInk),
+              final stepsAndNutrition = <Widget>[
+                // Basic Cooking Steps Preview
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Basic Cooking Steps',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style:
+                            TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    if (recipe.sourceUrl != null && recipe.sourceUrl!.isNotEmpty)
+                      TextButton.icon(
+                        onPressed: _openSourceUrl,
+                        icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                        label: const Text('Full Source'),
+                      ),
+                  ],
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Card(
-            child: Column(
-              children: [
-                for (int i = 0; i < recipe.ingredients.length; i++) ...[
-                  if (i > 0)
-                    const Divider(height: 1, color: StewPotColors.border),
-                  _buildIngredientRow(
-                    recipe.ingredients[i],
-                    activePantryKeys,
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Basic Cooking Steps Preview
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Basic Cooking Steps',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                ),
-              ),
-              if (recipe.sourceUrl != null && recipe.sourceUrl!.isNotEmpty)
-                TextButton.icon(
-                  onPressed: _openSourceUrl,
-                  icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                  label: const Text('Full Source'),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                children: [
-                  for (final step in recipe.steps)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          CircleAvatar(
-                            radius: 13,
-                            backgroundColor: StewPotColors.terracottaSoft,
-                            child: Text(
-                              '${step.stepNumber}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                color: StewPotColors.terracottaDeep,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
+                const SizedBox(height: 8),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      children: [
+                        for (final step in recipe.steps)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  step.durationMinutes != null
-                                      ? '${step.title} (${step.durationMinutes} min)'
-                                      : step.title,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 14,
+                                CircleAvatar(
+                                  radius: 13,
+                                  backgroundColor: StewPotColors.terracottaSoft,
+                                  child: Text(
+                                    '${step.stepNumber}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: StewPotColors.terracottaDeep,
+                                    ),
                                   ),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  step.instruction,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    color: StewPotColors.mutedInk,
-                                    height: 1.4,
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        step.durationMinutes != null
+                                            ? '${step.title} (${step.durationMinutes} min)'
+                                            : step.title,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        step.instruction,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          color: StewPotColors.mutedInk,
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],
                             ),
                           ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Detailed Nutrition
+                const Text(
+                  'Nutrition Facts',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 8),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        SizedBox(
+                          width: double.infinity,
+                          child: SegmentedButton<bool>(
+                            showSelectedIcon: false,
+                            segments: const [
+                              ButtonSegment(value: false, label: Text('Recipe')),
+                              ButtonSegment(
+                                value: true,
+                                label: Text('From Ingredients'),
+                              ),
+                            ],
+                            selected: {recipe.useCalculatedNutrition},
+                            onSelectionChanged: (selection) async {
+                              final useCalc = selection.first;
+                              final updated = await ctrl.setRecipeNutritionMode(
+                                recipe.id,
+                                useCalculatedNutrition: useCalc,
+                              );
+                              if (updated != null && mounted) {
+                                setState(() => _recipe = updated);
+                              }
+                            },
+                            style: const ButtonStyle(
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _MacroBigStat(
+                                label: 'Calories',
+                                value: '${nutrition.calories.round()}',
+                                unit: 'kcal',
+                              ),
+                            ),
+                            Expanded(
+                              child: _MacroBigStat(
+                                label: 'Protein',
+                                value: '${nutrition.proteinGrams.round()}',
+                                unit: 'g',
+                              ),
+                            ),
+                            Expanded(
+                              child: _MacroBigStat(
+                                label: 'Carbs',
+                                value: '${nutrition.carbsGrams.round()}',
+                                unit: 'g',
+                              ),
+                            ),
+                            Expanded(
+                              child: _MacroBigStat(
+                                label: 'Fat',
+                                value: '${nutrition.fatGrams.round()}',
+                                unit: 'g',
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Divider(height: 22),
+                        _NutrientRow('Dietary Fiber',
+                            '${nutrition.fiberGrams.toStringAsFixed(1)} g'),
+                        _NutrientRow('Total Sugars',
+                            '${nutrition.sugarGrams.toStringAsFixed(1)} g'),
+                        _NutrientRow('Saturated Fat',
+                            '${nutrition.saturatedFatGrams.toStringAsFixed(1)} g'),
+                        _NutrientRow('Unsaturated Fat',
+                            '${nutrition.unsaturatedFatGrams.toStringAsFixed(1)} g'),
+                        if (nutrition.monounsaturatedFatGrams > 0 ||
+                            nutrition.polyunsaturatedFatGrams > 0)
+                          _NutrientRow(
+                            'Mono / Poly Fat',
+                            '${nutrition.monounsaturatedFatGrams.toStringAsFixed(1)} g / ${nutrition.polyunsaturatedFatGrams.toStringAsFixed(1)} g',
+                          ),
+                        _NutrientRow(
+                            'Sodium', '${nutrition.sodiumMg.round()} mg'),
+                        _NutrientRow('Cholesterol',
+                            '${nutrition.cholesterolMg.round()} mg'),
+                        _NutrientRow(
+                            'Potassium', '${nutrition.potassiumMg.round()} mg'),
+                        _NutrientRow('Calcium / Iron',
+                            '${nutrition.calciumMg.round()} mg / ${nutrition.ironMg.toStringAsFixed(1)} mg'),
+                        if (nutrition.hasExtendedMicronutrients)
+                          Theme(
+                            data: Theme.of(context)
+                                .copyWith(dividerColor: Colors.transparent),
+                            child: ExpansionTile(
+                              tilePadding: EdgeInsets.zero,
+                              dense: true,
+                              title: const Text(
+                                'All Vitamins & Minerals',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: StewPotColors.terracottaDeep,
+                                ),
+                              ),
+                              children: [
+                                _NutrientRow('Vitamin A / C',
+                                    '${nutrition.vitaminAMcg.round()} mcg / ${nutrition.vitaminCMg.toStringAsFixed(1)} mg'),
+                                _NutrientRow('Vitamin D / E / K',
+                                    '${nutrition.vitaminDMcg.toStringAsFixed(1)} mcg / ${nutrition.vitaminEMg.toStringAsFixed(1)} mg / ${nutrition.vitaminKMcg.round()} mcg'),
+                                _NutrientRow('B1 / B2 / B3',
+                                    '${nutrition.thiaminMg.toStringAsFixed(2)} / ${nutrition.riboflavinMg.toStringAsFixed(2)} / ${nutrition.niacinMg.toStringAsFixed(1)} mg'),
+                                _NutrientRow('B5 / B6 / B7',
+                                    '${nutrition.pantothenicAcidMg.toStringAsFixed(2)} mg / ${nutrition.vitaminB6Mg.toStringAsFixed(2)} mg / ${nutrition.biotinMcg.toStringAsFixed(1)} mcg'),
+                                _NutrientRow('Folate / Vit B12',
+                                    '${nutrition.folateMcg.round()} mcg / ${nutrition.vitaminB12Mcg.toStringAsFixed(2)} mcg'),
+                                _NutrientRow('Magnesium / Phosphorus',
+                                    '${nutrition.magnesiumMg.round()} mg / ${nutrition.phosphorusMg.round()} mg'),
+                                _NutrientRow('Zinc / Selenium',
+                                    '${nutrition.zincMg.toStringAsFixed(1)} mg / ${nutrition.seleniumMcg.toStringAsFixed(1)} mcg'),
+                                _NutrientRow('Copper / Manganese',
+                                    '${nutrition.copperMg.toStringAsFixed(2)} mg / ${nutrition.manganeseMg.toStringAsFixed(2)} mg'),
+                                _NutrientRow('Chloride / Iodine',
+                                    '${nutrition.chlorideMg.round()} mg / ${nutrition.iodineMcg.round()} mcg'),
+                                _NutrientRow('Chromium / Molybdenum',
+                                    '${nutrition.chromiumMcg.toStringAsFixed(1)} mcg / ${nutrition.molybdenumMcg.round()} mcg'),
+                                if (nutrition.caffeineMg > 0)
+                                  _NutrientRow('Caffeine',
+                                      '${nutrition.caffeineMg.round()} mg'),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ];
+
+              if (isDesktop) {
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 110),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1120),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ...headerWidgets,
+                                ...servingsAndIngredients,
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 24),
+                          Expanded(
+                            flex: 5,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: stepsAndNutrition,
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Detailed Nutrition
-          const Text(
-            'Nutrition Facts',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 8),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  SizedBox(
-                    width: double.infinity,
-                    child: SegmentedButton<bool>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(value: false, label: Text('Recipe')),
-                        ButtonSegment(
-                          value: true,
-                          label: Text('From Ingredients'),
-                        ),
-                      ],
-                      selected: {recipe.useCalculatedNutrition},
-                      onSelectionChanged: (selection) async {
-                        final useCalc = selection.first;
-                        final updated = await ctrl.setRecipeNutritionMode(
-                          recipe.id,
-                          useCalculatedNutrition: useCalc,
-                        );
-                        if (updated != null && mounted) {
-                          setState(() => _recipe = updated);
-                        }
-                      },
-                      style: const ButtonStyle(
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ),
                   ),
-                  const SizedBox(height: 14),
-                  Row(
+                );
+              }
+
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 110),
+                children: [
+                  ...headerWidgets,
+                  ...servingsAndIngredients,
+                  const SizedBox(height: 16),
+                  ...stepsAndNutrition,
+                ],
+              );
+            },
+          ),
+          bottomNavigationBar: SafeArea(
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              decoration: const BoxDecoration(
+                color: StewPotColors.cardSurface,
+                border: Border(top: BorderSide(color: StewPotColors.border)),
+              ),
+              child: Center(
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1120),
+                  child: Row(
                     children: [
                       Expanded(
-                        child: _MacroBigStat(
-                          label: 'Calories',
-                          value: '${nutrition.calories.round()}',
-                          unit: 'kcal',
+                        child: OutlinedButton.icon(
+                          onPressed: _openLogMealModal,
+                          icon: const Icon(Icons.add_task_rounded, size: 18),
+                          label: const Text('Log Meal'),
                         ),
                       ),
+                      const SizedBox(width: 12),
                       Expanded(
-                        child: _MacroBigStat(
-                          label: 'Protein',
-                          value: '${nutrition.proteinGrams.round()}',
-                          unit: 'g',
-                        ),
-                      ),
-                      Expanded(
-                        child: _MacroBigStat(
-                          label: 'Carbs',
-                          value: '${nutrition.carbsGrams.round()}',
-                          unit: 'g',
-                        ),
-                      ),
-                      Expanded(
-                        child: _MacroBigStat(
-                          label: 'Fat',
-                          value: '${nutrition.fatGrams.round()}',
-                          unit: 'g',
+                        flex: 2,
+                        child: FilledButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => CookingModeScreen(
+                                  controller: widget.controller,
+                                  recipe: recipe,
+                                  mealSlot: _defaultSlot,
+                                  servings: _targetServings.toDouble(),
+                                  scaleFactor: _recipeScaleFactor,
+                                  appliedSubstitutions: _appliedSubstitutions,
+                                ),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.soup_kitchen_rounded, size: 20),
+                          label: const Text('Start Cooking'),
                         ),
                       ),
                     ],
                   ),
-                  const Divider(height: 22),
-                  _NutrientRow('Dietary Fiber', '${nutrition.fiberGrams.toStringAsFixed(1)} g'),
-                  _NutrientRow('Total Sugars', '${nutrition.sugarGrams.toStringAsFixed(1)} g'),
-                  _NutrientRow('Saturated Fat', '${nutrition.saturatedFatGrams.toStringAsFixed(1)} g'),
-                  _NutrientRow('Unsaturated Fat', '${nutrition.unsaturatedFatGrams.toStringAsFixed(1)} g'),
-                  if (nutrition.monounsaturatedFatGrams > 0 ||
-                      nutrition.polyunsaturatedFatGrams > 0)
-                    _NutrientRow(
-                      'Mono / Poly Fat',
-                      '${nutrition.monounsaturatedFatGrams.toStringAsFixed(1)} g / ${nutrition.polyunsaturatedFatGrams.toStringAsFixed(1)} g',
-                    ),
-                  _NutrientRow('Sodium', '${nutrition.sodiumMg.round()} mg'),
-                  _NutrientRow('Cholesterol', '${nutrition.cholesterolMg.round()} mg'),
-                  _NutrientRow('Potassium', '${nutrition.potassiumMg.round()} mg'),
-                  _NutrientRow('Calcium / Iron', '${nutrition.calciumMg.round()} mg / ${nutrition.ironMg.toStringAsFixed(1)} mg'),
-                  if (nutrition.hasExtendedMicronutrients)
-                    Theme(
-                      data: Theme.of(context)
-                          .copyWith(dividerColor: Colors.transparent),
-                      child: ExpansionTile(
-                        tilePadding: EdgeInsets.zero,
-                        dense: true,
-                        title: const Text(
-                          'All Vitamins & Minerals',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            color: StewPotColors.terracottaDeep,
-                          ),
-                        ),
-                        children: [
-                          _NutrientRow('Vitamin A / C', '${nutrition.vitaminAMcg.round()} mcg / ${nutrition.vitaminCMg.toStringAsFixed(1)} mg'),
-                          _NutrientRow('Vitamin D / E / K', '${nutrition.vitaminDMcg.toStringAsFixed(1)} mcg / ${nutrition.vitaminEMg.toStringAsFixed(1)} mg / ${nutrition.vitaminKMcg.round()} mcg'),
-                          _NutrientRow('B1 / B2 / B3', '${nutrition.thiaminMg.toStringAsFixed(2)} / ${nutrition.riboflavinMg.toStringAsFixed(2)} / ${nutrition.niacinMg.toStringAsFixed(1)} mg'),
-                          _NutrientRow('B5 / B6 / B7', '${nutrition.pantothenicAcidMg.toStringAsFixed(2)} mg / ${nutrition.vitaminB6Mg.toStringAsFixed(2)} mg / ${nutrition.biotinMcg.toStringAsFixed(1)} mcg'),
-                          _NutrientRow('Folate / Vit B12', '${nutrition.folateMcg.round()} mcg / ${nutrition.vitaminB12Mcg.toStringAsFixed(2)} mcg'),
-                          _NutrientRow('Magnesium / Phosphorus', '${nutrition.magnesiumMg.round()} mg / ${nutrition.phosphorusMg.round()} mg'),
-                          _NutrientRow('Zinc / Selenium', '${nutrition.zincMg.toStringAsFixed(1)} mg / ${nutrition.seleniumMcg.toStringAsFixed(1)} mcg'),
-                          _NutrientRow('Copper / Manganese', '${nutrition.copperMg.toStringAsFixed(2)} mg / ${nutrition.manganeseMg.toStringAsFixed(2)} mg'),
-                          _NutrientRow('Chloride / Iodine', '${nutrition.chlorideMg.round()} mg / ${nutrition.iodineMcg.round()} mcg'),
-                          _NutrientRow('Chromium / Molybdenum', '${nutrition.chromiumMcg.toStringAsFixed(1)} mcg / ${nutrition.molybdenumMcg.round()} mcg'),
-                          if (nutrition.caffeineMg > 0)
-                            _NutrientRow('Caffeine', '${nutrition.caffeineMg.round()} mg'),
-                        ],
-                      ),
-                    ),
-                ],
+                ),
               ),
             ),
           ),
-        ],
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-          decoration: const BoxDecoration(
-            color: StewPotColors.cardSurface,
-            border: Border(top: BorderSide(color: StewPotColors.border)),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _openLogMealModal,
-                  icon: const Icon(Icons.add_task_rounded, size: 18),
-                  label: const Text('Log Meal'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 2,
-                child: FilledButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => CookingModeScreen(
-                          controller: widget.controller,
-                          recipe: recipe,
-                          mealSlot: _defaultSlot,
-                          servings: _targetServings.toDouble(),
-                          scaleFactor: _recipeScaleFactor,
-                          appliedSubstitutions: _appliedSubstitutions,
-                        ),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.soup_kitchen_rounded, size: 20),
-                  label: const Text('Start Cooking'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
         );
       },
     );

@@ -472,8 +472,8 @@ class StewPotController extends ChangeNotifier {
     notifyListeners();
 
     // Always start a non-blocking background sync when the app launches
-    // so new recipes and any 0-recipe sources catch up automatically.
-    if (enableAutoFeedSyncOnInit && !kIsWeb && _autoSyncFeeds) {
+    // so new recipes (including the shared CDN catalog on Web) catch up automatically.
+    if (enableAutoFeedSyncOnInit && _autoSyncFeeds) {
       syncRecipeFeeds();
     }
   }
@@ -805,8 +805,10 @@ class StewPotController extends ChangeNotifier {
         if (cdnResult.succeeded && cdnResult.recipesUpserted > 0) {
           sharedAdded = cdnResult.recipesUpserted;
           _totalRecipeCount = await _recipeRepo.countRecipes();
+          await _hydrateReferencedRecipes();
           await _refreshAvailableTags();
           await _refreshVisibleRecipes(reset: true);
+          await _recomputeSuggestions();
           notifyListeners();
         }
       }

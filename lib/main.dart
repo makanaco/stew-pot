@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -13,6 +14,21 @@ import 'state/stew_pot_controller.dart';
 import 'theme/stew_pot_theme.dart';
 import 'widgets/onboarding_tutorial_overlay.dart';
 import 'widgets/pwa_install_banner.dart';
+
+/// Enables smooth mouse and trackpad click-drag scrolling on desktop Web
+/// across horizontal suggestion strips and filter chip bars.
+class _StewPotScrollBehavior extends MaterialScrollBehavior {
+  const _StewPotScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.unknown,
+      };
+}
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -55,6 +71,7 @@ class _StewPotAppState extends State<StewPotApp> {
     return MaterialApp(
       title: 'Stew Pot',
       debugShowCheckedModeBanner: false,
+      scrollBehavior: const _StewPotScrollBehavior(),
       theme: StewPotTheme.light(),
       home: StewPotShell(controller: _controller),
     );
@@ -188,7 +205,9 @@ class _StewPotShellState extends State<StewPotShell> {
           );
         }
 
-        final isWide = MediaQuery.of(context).size.width >= 760;
+        final viewportWidth = MediaQuery.of(context).size.width;
+        final isWide = viewportWidth >= 760;
+        final isExtraWide = viewportWidth >= 1120;
         final ctrl = widget.controller;
         final showTutorial = ctrl.shouldShowTutorial;
         final showIosPwaHint = kIsWeb &&
@@ -259,7 +278,11 @@ class _StewPotShellState extends State<StewPotShell> {
                 NavigationRail(
                   selectedIndex: _selectedIndex,
                   onDestinationSelected: _selectTab,
-                  labelType: NavigationRailLabelType.all,
+                  extended: isExtraWide,
+                  minExtendedWidth: 184,
+                  labelType: isExtraWide
+                      ? NavigationRailLabelType.none
+                      : NavigationRailLabelType.all,
                   backgroundColor: StewPotColors.cardSurface,
                   indicatorColor: StewPotColors.terracottaSoft,
                   destinations: const [
@@ -291,7 +314,7 @@ class _StewPotShellState extends State<StewPotShell> {
                     children: [
                       Center(
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 900),
+                          constraints: const BoxConstraints(maxWidth: 1180),
                           child: contentWithPwaHint,
                         ),
                       ),

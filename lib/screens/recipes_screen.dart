@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -26,6 +28,7 @@ class RecipesScreen extends StatefulWidget {
 
 class _RecipesScreenState extends State<RecipesScreen> {
   final _searchCtrl = TextEditingController();
+  final _searchFocusNode = FocusNode();
   final _scrollCtrl = ScrollController();
   Timer? _searchDebounce;
   MealSlot _suggestionSlot = _defaultSlotForTimeOfDay();
@@ -43,14 +46,48 @@ class _RecipesScreenState extends State<RecipesScreen> {
     super.initState();
     _searchCtrl.text = widget.controller.searchQuery;
     _scrollCtrl.addListener(_onScroll);
+    HardwareKeyboard.instance.addHandler(_handleKeyEvent);
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     _searchDebounce?.cancel();
     _searchCtrl.dispose();
+    _searchFocusNode.dispose();
     _scrollCtrl.dispose();
     super.dispose();
+  }
+
+  bool _handleKeyEvent(KeyEvent event) {
+    if (event is! KeyDownEvent || !mounted) return false;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return false;
+
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape && _searchFocusNode.hasFocus) {
+      _searchFocusNode.unfocus();
+      return true;
+    }
+
+    final primaryFocus = FocusManager.instance.primaryFocus;
+    final isTypingInEditable =
+        primaryFocus?.context?.widget is EditableText;
+
+    final isCmdOrCtrlK = key == LogicalKeyboardKey.keyK &&
+        (HardwareKeyboard.instance.isControlPressed ||
+            HardwareKeyboard.instance.isMetaPressed);
+    final isSlash = key == LogicalKeyboardKey.slash && !isTypingInEditable;
+
+    if (isCmdOrCtrlK || isSlash) {
+      _searchFocusNode.requestFocus();
+      _searchCtrl.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _searchCtrl.text.length,
+      );
+      return true;
+    }
+    return false;
   }
 
   void _onScroll() {
@@ -484,7 +521,48 @@ class _RecipesScreenState extends State<RecipesScreen> {
     final showSuggestions =
         query.isEmpty && selectedTag == null && !isIngredientFilter;
 
-    return CustomScrollView(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final gridColumns = constraints.maxWidth >= 920
+            ? 3
+            : constraints.maxWidth >= 600
+                ? 2
+                : 1;
+        final showKeyHint = kIsWeb && constraints.maxWidth >= 700;
+
+        Widget buildCardsSliver({
+          required int count,
+          required Widget Function(int index) cardBuilder,
+          double gridHeight = 258,
+        }) {
+          if (gridColumns <= 1) {
+            return SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              sliver: SliverList.builder(
+                itemCount: count,
+                itemBuilder: (context, index) => Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: cardBuilder(index),
+                ),
+              ),
+            );
+          }
+          return SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            sliver: SliverGrid.builder(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: gridColumns,
+                mainAxisExtent: gridHeight,
+                crossAxisSpacing: 14,
+                mainAxisSpacing: 14,
+              ),
+              itemCount: count,
+              itemBuilder: (context, index) => cardBuilder(index),
+            ),
+          );
+        }
+
+        return CustomScrollView(
       controller: _scrollCtrl,
       slivers: [
         SliverPadding(
@@ -499,6 +577,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                     Expanded(
                       child: TextField(
                         controller: _searchCtrl,
+                        focusNode: _searchFocusNode,
                         decoration: InputDecoration(
                           prefixIcon: const Icon(Icons.search_rounded),
                           hintText:
@@ -511,7 +590,36 @@ class _RecipesScreenState extends State<RecipesScreen> {
                                     ctrl.updateRecipeFilter(query: '');
                                   },
                                 )
-                              : null,
+                              : showKeyHint
+                                  ? Padding(
+                                      padding: const EdgeInsets.only(right: 10),
+                                      child: Center(
+                                        widthFactor: 1,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 7,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: StewPotColors.cream,
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                            border: Border.all(
+                                              color: StewPotColors.border,
+                                            ),
+                                          ),
+                                          child: const Text(
+                                            '/',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: StewPotColors.mutedInk,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                  : null,
                         ),
                         onChanged: _onSearchChanged,
                       ),
@@ -886,18 +994,14 @@ class _RecipesScreenState extends State<RecipesScreen> {
                   ),
                 ),
               ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                sliver: SliverList.builder(
-                  itemCount: filterResult.exactOnlyMatches.length,
-                  itemBuilder: (context, index) => Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: _RecipeLibraryCard(
-                      controller: ctrl,
-                      recipe: filterResult.exactOnlyMatches[index].recipe,
-                      ingredientMatch: filterResult.exactOnlyMatches[index],
-                    ),
-                  ),
+              buildCardsSliver(
+                count: filterResult.exactOnlyMatches.length,
+                gridHeight: 356,
+                cardBuilder: (index) => _RecipeLibraryCard(
+                  controller: ctrl,
+                  recipe: filterResult.exactOnlyMatches[index].recipe,
+                  ingredientMatch: filterResult.exactOnlyMatches[index],
+                  isGrid: gridColumns > 1,
                 ),
               ),
             ],
@@ -916,18 +1020,14 @@ class _RecipesScreenState extends State<RecipesScreen> {
                   ),
                 ),
               ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                sliver: SliverList.builder(
-                  itemCount: filterResult.smartSwapMatches.length,
-                  itemBuilder: (context, index) => Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: _RecipeLibraryCard(
-                      controller: ctrl,
-                      recipe: filterResult.smartSwapMatches[index].recipe,
-                      ingredientMatch: filterResult.smartSwapMatches[index],
-                    ),
-                  ),
+              buildCardsSliver(
+                count: filterResult.smartSwapMatches.length,
+                gridHeight: 368,
+                cardBuilder: (index) => _RecipeLibraryCard(
+                  controller: ctrl,
+                  recipe: filterResult.smartSwapMatches[index].recipe,
+                  ingredientMatch: filterResult.smartSwapMatches[index],
+                  isGrid: gridColumns > 1,
                 ),
               ),
             ],
@@ -949,25 +1049,21 @@ class _RecipesScreenState extends State<RecipesScreen> {
                   ),
                 ),
               ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                sliver: SliverList.builder(
-                  itemCount: entry.value.length,
-                  itemBuilder: (context, index) => Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: _RecipeLibraryCard(
-                      controller: ctrl,
-                      recipe: entry.value[index].recipe,
-                      ingredientMatch: entry.value[index],
-                    ),
-                  ),
+              buildCardsSliver(
+                count: entry.value.length,
+                gridHeight: 374,
+                cardBuilder: (index) => _RecipeLibraryCard(
+                  controller: ctrl,
+                  recipe: entry.value[index].recipe,
+                  ingredientMatch: entry.value[index],
+                  isGrid: gridColumns > 1,
                 ),
               ),
             ],
             const SliverToBoxAdapter(child: SizedBox(height: 20)),
           ],
         ] else ...[
-          // Standard Lazy SliverList.builder for smooth 60fps scrolling at 10,000+ recipes
+          // Standard Lazy SliverList / SliverGrid for smooth 60fps scrolling at 10,000+ recipes
           if (visible.isEmpty && !ctrl.isLoadingRecipes)
             const SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: 16),
@@ -985,17 +1081,13 @@ class _RecipesScreenState extends State<RecipesScreen> {
               ),
             )
           else
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              sliver: SliverList.builder(
-                itemCount: visible.length,
-                itemBuilder: (context, index) => Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
-                  child: _RecipeLibraryCard(
-                    controller: ctrl,
-                    recipe: visible[index],
-                  ),
-                ),
+            buildCardsSliver(
+              count: visible.length,
+              gridHeight: ctrl.dietaryPreferences.isNotEmpty ? 364 : 336,
+              cardBuilder: (index) => _RecipeLibraryCard(
+                controller: ctrl,
+                recipe: visible[index],
+                isGrid: gridColumns > 1,
               ),
             ),
 
@@ -1023,6 +1115,8 @@ class _RecipesScreenState extends State<RecipesScreen> {
           ),
         ],
       ],
+    );
+      },
     );
   }
 }
@@ -1232,269 +1326,348 @@ class _SuggestedCarouselCard extends StatelessWidget {
   }
 }
 
-class _RecipeLibraryCard extends StatelessWidget {
+class _RecipeLibraryCard extends StatefulWidget {
   const _RecipeLibraryCard({
     required this.controller,
     required this.recipe,
     this.ingredientMatch,
+    this.isGrid = false,
   });
 
   final StewPotController controller;
   final Recipe recipe;
   final IngredientFilterMatch? ingredientMatch;
+  final bool isGrid;
+
+  @override
+  State<_RecipeLibraryCard> createState() => _RecipeLibraryCardState();
+}
+
+class _RecipeLibraryCardState extends State<_RecipeLibraryCard> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final recipe = widget.recipe;
     final eval = controller.evaluateRecipe(recipe);
     final cals = HealthConnectNutrientEnricher.enrichRecipeNutrition(recipe)
         .calories
         .round();
     final isSaved = controller.isRecipeSaved(recipe.id);
-    final match = ingredientMatch;
+    final match = widget.ingredientMatch;
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => RecipeDetailScreen(
-                controller: controller,
-                recipe: recipe,
-                initialSubstitutions: match != null && match.swapsUsed.isNotEmpty
-                    ? match.swapsUsed
-                    : eval.recommendedSubstitutions,
+    final bodyContent = Padding(
+      padding: EdgeInsets.all(widget.isGrid ? 12 : 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: widget.isGrid ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          Text(
+            recipe.title,
+            maxLines: widget.isGrid ? 2 : null,
+            overflow: widget.isGrid ? TextOverflow.ellipsis : null,
+            style: TextStyle(
+              fontSize: widget.isGrid ? 15.5 : 16.5,
+              fontWeight: FontWeight.w800,
+              height: 1.2,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${recipe.totalMinutes} min • $cals kcal',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: StewPotColors.mutedInk,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (match != null && match.swapsUsed.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              '${match.swapsUsed.length} ${match.swapsUsed.length == 1 ? 'substitution' : 'substitutions'}: ${match.swapsUsed.entries.map((e) {
+                final orig = IngredientCatalog.findByKey(e.key)?.name ?? e.key.replaceAll('_', ' ');
+                return '${e.value.substituteName} replaces $orig';
+              }).take(2).join(', ')}',
+              maxLines: widget.isGrid ? 1 : 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: StewPotColors.terracottaDeep,
               ),
             ),
-          );
-        },
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Stack(
-              children: [
-                RecipeHeroImage(
-                  imageUrl: recipe.imageUrl,
-                  width: double.infinity,
-                  height: 155,
-                  borderRadius: 0,
-                ),
-                Positioned(
-                  top: 10,
-                  left: 10,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: eval.isReadyToCook
-                          ? StewPotColors.sage
-                          : Colors.black.withValues(alpha: 0.65),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      eval.readinessLabel,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
+          ] else if (controller.dietaryPreferences.isNotEmpty) ...[
+            Builder(
+              builder: (context) {
+                final dietEval = controller.evaluateDietaryForRecipe(recipe);
+                if (!dietEval.requiresSwaps) {
+                  return const SizedBox.shrink();
+                }
+                return Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Diet substitution: ${dietEval.requiredSwaps.entries.map((e) {
+                      final orig = IngredientCatalog.findByKey(e.key)?.name ?? e.key.replaceAll('_', ' ');
+                      return '${e.value.substituteName} replaces $orig';
+                    }).take(2).join(', ')}',
+                    maxLines: widget.isGrid ? 1 : 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: StewPotColors.sage,
                     ),
                   ),
-                ),
-                Positioned(
-                  top: 6,
-                  right: 6,
-                  child: Row(
-                    children: [
-                      IconButton.filledTonal(
-                        tooltip: 'Plan Meal',
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.white.withValues(alpha: 0.9),
-                        ),
-                        onPressed: () async {
-                          final planned = await PlanMealSheet.show(
-                            context,
-                            controller: controller,
-                            recipe: recipe,
-                          );
-                          if (planned != null && context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Planned ${recipe.title} for ${DateFormat.MMMd().format(planned.date)} (${planned.slot.label}).',
-                                ),
-                              ),
-                            );
-                          }
-                        },
-                        icon: const Icon(
-                          Icons.calendar_today_outlined,
-                          size: 18,
-                          color: StewPotColors.charcoal,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      IconButton.filledTonal(
-                        tooltip: isSaved ? 'Remove from Saved' : 'Save Recipe',
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.white.withValues(alpha: 0.9),
-                        ),
-                        onPressed: () =>
-                            controller.toggleSavedRecipe(recipe.id),
-                        icon: Icon(
-                          isSaved
-                              ? Icons.bookmark_rounded
-                              : Icons.bookmark_border_rounded,
-                          size: 20,
-                          color: isSaved
-                              ? StewPotColors.terracotta
-                              : StewPotColors.charcoal,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+                );
+              },
             ),
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    recipe.title,
-                    style: const TextStyle(
-                      fontSize: 16.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${recipe.totalMinutes} min • $cals kcal',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: StewPotColors.mutedInk,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (match != null && match.swapsUsed.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      '${match.swapsUsed.length} ${match.swapsUsed.length == 1 ? 'substitution' : 'substitutions'}: ${match.swapsUsed.entries.map((e) {
-                        final orig = IngredientCatalog.findByKey(e.key)?.name ?? e.key.replaceAll('_', ' ');
-                        return '${e.value.substituteName} replaces $orig';
-                      }).take(2).join(', ')}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: StewPotColors.terracottaDeep,
-                      ),
-                    ),
-                  ] else if (controller.dietaryPreferences.isNotEmpty) ...[
-                    Builder(
-                      builder: (context) {
-                        final dietEval =
-                            controller.evaluateDietaryForRecipe(recipe);
-                        if (!dietEval.requiresSwaps) {
-                          return const SizedBox.shrink();
-                        }
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 6),
+          ],
+          if (match != null && match.additionalIngredients.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Also needs: ${match.additionalIngredients.map((i) => i.name).take(4).join(', ')}${match.additionalIngredients.length > 4 ? ' +${match.additionalIngredients.length - 4} more' : ''}',
+              maxLines: widget.isGrid ? 1 : 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: StewPotColors.mutedInk,
+              ),
+            ),
+          ],
+          if (recipe.tags.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            if (widget.isGrid)
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final tag in recipe.tags.take(3)) ...[
+                      InkWell(
+                        onTap: () => controller.updateRecipeFilter(tag: tag),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: StewPotColors.cream,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: StewPotColors.border),
+                          ),
                           child: Text(
-                            'Diet substitution: ${dietEval.requiredSwaps.entries.map((e) {
-                              final orig = IngredientCatalog.findByKey(e.key)?.name ?? e.key.replaceAll('_', ' ');
-                              return '${e.value.substituteName} replaces $orig';
-                            }).take(2).join(', ')}',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                            tag,
                             style: const TextStyle(
-                              fontSize: 12,
+                              fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: StewPotColors.sage,
+                              color: StewPotColors.mutedInk,
                             ),
                           ),
-                        );
-                      },
-                    ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
                   ],
-                  if (match != null &&
-                      match.additionalIngredients.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      'Also needs: ${match.additionalIngredients.map((i) => i.name).take(4).join(', ')}${match.additionalIngredients.length > 4 ? ' +${match.additionalIngredients.length - 4} more' : ''}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: StewPotColors.mutedInk,
+                ),
+              )
+            else
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: recipe.tags.take(3).map((tag) {
+                  return InkWell(
+                    onTap: () => controller.updateRecipeFilter(tag: tag),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: StewPotColors.cream,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: StewPotColors.border),
+                      ),
+                      child: Text(
+                        tag,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: StewPotColors.mutedInk,
+                        ),
                       ),
                     ),
-                  ],
-                  if (recipe.tags.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: recipe.tags.take(3).map((tag) {
-                        return InkWell(
-                          onTap: () => controller.updateRecipeFilter(tag: tag),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: StewPotColors.cream,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: StewPotColors.border),
-                            ),
-                            child: Text(
-                              tag,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: StewPotColors.mutedInk,
-                              ),
-                            ),
-                          ),
-                        );
-                      }).toList(),
+                  );
+                }).toList(),
+              ),
+          ],
+          if (widget.isGrid) const Spacer() else const SizedBox(height: 10),
+          SizedBox(
+            height: 34,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: recipe.ingredients.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 6),
+              itemBuilder: (context, i) {
+                final ing = recipe.ingredients[i];
+                return GestureDetector(
+                  onLongPress: () => IngredientDetailModal.show(
+                    context,
+                    controller: controller,
+                    ingredientKey: ing.ingredientKey,
+                    fallbackName: ing.name,
+                  ),
+                  child: IngredientPicture(
+                    ingredientKey: ing.ingredientKey,
+                    size: 34,
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 140),
+      curve: Curves.easeOut,
+      decoration: BoxDecoration(
+        color: StewPotColors.cardSurface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: _hovered
+              ? StewPotColors.terracotta.withValues(alpha: 0.45)
+              : StewPotColors.border,
+          width: 1,
+        ),
+        boxShadow: _hovered
+            ? [
+                BoxShadow(
+                  color: StewPotColors.charcoal.withValues(alpha: 0.08),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ]
+            : const [],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onHover: (hover) {
+            if (_hovered != hover) setState(() => _hovered = hover);
+          },
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => RecipeDetailScreen(
+                  controller: controller,
+                  recipe: recipe,
+                  initialSubstitutions: match != null && match.swapsUsed.isNotEmpty
+                      ? match.swapsUsed
+                      : eval.recommendedSubstitutions,
+                ),
+              ),
+            );
+          },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Stack(
+                children: [
+                  RecipeHeroImage(
+                    imageUrl: recipe.imageUrl,
+                    width: double.infinity,
+                    height: widget.isGrid ? 148 : 155,
+                    borderRadius: 0,
+                  ),
+                  Positioned(
+                    top: 10,
+                    left: 10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: eval.isReadyToCook
+                            ? StewPotColors.sage
+                            : Colors.black.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        eval.readinessLabel,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
                     ),
-                  ],
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 34,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: recipe.ingredients.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 6),
-                      itemBuilder: (context, i) {
-                        final ing = recipe.ingredients[i];
-                        return GestureDetector(
-                          onLongPress: () => IngredientDetailModal.show(
-                            context,
-                            controller: controller,
-                            ingredientKey: ing.ingredientKey,
-                            fallbackName: ing.name,
+                  ),
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: Row(
+                      children: [
+                        IconButton.filledTonal(
+                          tooltip: 'Plan Meal',
+                          style: IconButton.styleFrom(
+                            backgroundColor: Colors.white.withValues(alpha: 0.9),
                           ),
-                          child: IngredientPicture(
-                            ingredientKey: ing.ingredientKey,
-                            size: 34,
+                          onPressed: () async {
+                            final planned = await PlanMealSheet.show(
+                              context,
+                              controller: controller,
+                              recipe: recipe,
+                            );
+                            if (planned != null && context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Planned ${recipe.title} for ${DateFormat.MMMd().format(planned.date)} (${planned.slot.label}).',
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                          icon: const Icon(
+                            Icons.calendar_today_outlined,
+                            size: 18,
+                            color: StewPotColors.charcoal,
                           ),
-                        );
-                      },
+                        ),
+                        const SizedBox(width: 4),
+                        IconButton.filledTonal(
+                          tooltip: isSaved ? 'Remove from Saved' : 'Save Recipe',
+                          style: IconButton.styleFrom(
+                            backgroundColor: Colors.white.withValues(alpha: 0.9),
+                          ),
+                          onPressed: () =>
+                              controller.toggleSavedRecipe(recipe.id),
+                          icon: Icon(
+                            isSaved
+                                ? Icons.bookmark_rounded
+                                : Icons.bookmark_border_rounded,
+                            size: 20,
+                            color: isSaved
+                                ? StewPotColors.terracotta
+                                : StewPotColors.charcoal,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-            ),
-          ],
+              if (widget.isGrid) Expanded(child: bodyContent) else bodyContent,
+            ],
+          ),
         ),
       ),
     );

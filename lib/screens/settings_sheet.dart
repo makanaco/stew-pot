@@ -418,9 +418,9 @@ class _SettingsSheetState extends State<SettingsSheet> {
                               size: 20,
                             ),
                     ),
-                    title: const Text(
-                      'Recipe Sources & Import',
-                      style: TextStyle(
+                    title: Text(
+                      kIsWeb ? 'Recipe Library' : 'Recipe Sources & Import',
+                      style: const TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 14.5,
                       ),
@@ -428,7 +428,9 @@ class _SettingsSheetState extends State<SettingsSheet> {
                     subtitle: Text(
                       ctrl.isSyncingFeeds && ctrl.feedSyncProgress != null
                           ? 'Updating ${ctrl.feedSyncProgress!.feedName} ($formattedRecipes recipes)'
-                          : '$formattedRecipes recipes • ${ctrl.feeds.where((f) => f.enabled).length} sources',
+                          : kIsWeb
+                              ? '$formattedRecipes recipes available'
+                              : '$formattedRecipes recipes • ${ctrl.feeds.where((f) => f.enabled).length} sources',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12),
@@ -442,144 +444,146 @@ class _SettingsSheetState extends State<SettingsSheet> {
                 ),
                 const SizedBox(height: 12),
 
-                // 3. Clean & Concise Health Connect Card
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: StewPotColors.sageSoft,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Icon(
-                                Icons.favorite_rounded,
-                                color: StewPotColors.sage,
-                                size: 20,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    !kIsWeb &&
-                                            defaultTargetPlatform ==
-                                                TargetPlatform.iOS
-                                        ? 'Apple Health'
-                                        : 'Health Connect',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 15,
-                                    ),
-                                  ),
-                                  Text(
-                                    statusLabel,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: StewPotColors.mutedInk,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        SwitchListTile.adaptive(
-                          contentPadding: EdgeInsets.zero,
-                          dense: true,
-                          title: const Text(
-                            'Auto-sync meals & deletions',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          value: ctrl.autoSyncHealthConnect,
-                          onChanged: (v) => ctrl.setAutoSyncHealthConnect(v),
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            if (availability ==
-                                    HealthConnectAvailability.available &&
-                                !hasFull)
-                              FilledButton.icon(
-                                onPressed: _requestingPermission
-                                    ? null
-                                    : () async {
-                                        setState(
-                                            () => _requestingPermission = true);
-                                        await ctrl
-                                            .requestHealthConnectWritePermission();
-                                        if (mounted) {
-                                          setState(() =>
-                                              _requestingPermission = false);
-                                        }
-                                      },
-                                icon: const Icon(Icons.sync_rounded, size: 17),
-                                label: Text(
-                                  _requestingPermission
-                                      ? 'Connecting...'
-                                      : 'Connect',
+                // 3. Clean & Concise Health Connect / Apple Health Card (mobile only)
+                if (!kIsWeb) ...[
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: StewPotColors.sageSoft,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Icon(
+                                  Icons.favorite_rounded,
+                                  color: StewPotColors.sage,
+                                  size: 20,
                                 ),
                               ),
-                            if (availability ==
-                                    HealthConnectAvailability.available &&
-                                hasRead)
-                              OutlinedButton.icon(
-                                onPressed: () async {
-                                  final imported = await ctrl
-                                      .syncMealsFromHealthConnect(days: 14);
-                                  if (!context.mounted) return;
-                                  final serviceLabel = !kIsWeb &&
-                                          defaultTargetPlatform ==
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      defaultTargetPlatform ==
                                               TargetPlatform.iOS
-                                      ? 'Apple Health'
-                                      : 'Health Connect';
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        imported > 0
-                                            ? 'Synced $imported meal(s) from $serviceLabel.'
-                                            : 'Already up to date.',
+                                          ? 'Apple Health'
+                                          : 'Health Connect',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 15,
                                       ),
                                     ),
-                                  );
-                                },
-                                icon: const Icon(Icons.download_rounded,
-                                    size: 17),
-                                label: const Text('Pull Meals'),
+                                    Text(
+                                      statusLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: StewPotColors.mutedInk,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            if (availability ==
-                                    HealthConnectAvailability.available ||
-                                availability ==
-                                    HealthConnectAvailability.updateRequired)
-                              OutlinedButton.icon(
-                                onPressed: () =>
-                                    ctrl.openHealthConnectSettings(),
-                                icon: const Icon(Icons.open_in_new_rounded,
-                                    size: 16),
-                                label: const Text('Manage'),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            title: const Text(
+                              'Auto-sync meals & deletions',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
                               ),
-                          ],
-                        ),
-                      ],
+                            ),
+                            value: ctrl.autoSyncHealthConnect,
+                            onChanged: (v) => ctrl.setAutoSyncHealthConnect(v),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              if (availability ==
+                                      HealthConnectAvailability.available &&
+                                  !hasFull)
+                                FilledButton.icon(
+                                  onPressed: _requestingPermission
+                                      ? null
+                                      : () async {
+                                          setState(() =>
+                                              _requestingPermission = true);
+                                          await ctrl
+                                              .requestHealthConnectWritePermission();
+                                          if (mounted) {
+                                            setState(() =>
+                                                _requestingPermission = false);
+                                          }
+                                        },
+                                  icon:
+                                      const Icon(Icons.sync_rounded, size: 17),
+                                  label: Text(
+                                    _requestingPermission
+                                        ? 'Connecting...'
+                                        : 'Connect',
+                                  ),
+                                ),
+                              if (availability ==
+                                      HealthConnectAvailability.available &&
+                                  hasRead)
+                                OutlinedButton.icon(
+                                  onPressed: () async {
+                                    final imported = await ctrl
+                                        .syncMealsFromHealthConnect(days: 14);
+                                    if (!context.mounted) return;
+                                    final serviceLabel =
+                                        defaultTargetPlatform ==
+                                                TargetPlatform.iOS
+                                            ? 'Apple Health'
+                                            : 'Health Connect';
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          imported > 0
+                                              ? 'Synced $imported meal(s) from $serviceLabel.'
+                                              : 'Already up to date.',
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  icon: const Icon(Icons.download_rounded,
+                                      size: 17),
+                                  label: const Text('Pull Meals'),
+                                ),
+                              if (availability ==
+                                      HealthConnectAvailability.available ||
+                                  availability ==
+                                      HealthConnectAvailability.updateRequired)
+                                OutlinedButton.icon(
+                                  onPressed: () =>
+                                      ctrl.openHealthConnectSettings(),
+                                  icon: const Icon(Icons.open_in_new_rounded,
+                                      size: 16),
+                                  label: const Text('Manage'),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 18),
+                  const SizedBox(height: 18),
+                ],
 
                 // 4. Daily Macro Targets
                 const Text(

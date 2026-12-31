@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -168,12 +169,12 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Recipe Sources & Import',
+                        kIsWeb ? 'Recipe Library' : 'Recipe Sources & Import',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 18.5,
                           fontWeight: FontWeight.w800,
                         ),
@@ -207,7 +208,11 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
                   unselectedLabelColor: StewPotColors.mutedInk,
                   indicatorColor: StewPotColors.terracotta,
                   tabs: [
-                    Tab(text: 'Sources ($enabledCount/${ctrl.feeds.length})'),
+                    Tab(
+                      text: kIsWeb
+                          ? 'Shared Library'
+                          : 'Sources ($enabledCount/${ctrl.feeds.length})',
+                    ),
                     const Tab(text: 'Import Link'),
                   ],
                 ),
@@ -318,141 +323,169 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
           ),
         ),
         const SizedBox(height: 12),
-        TextField(
-          controller: _feedSearchCtrl,
-          decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search_rounded, size: 20),
-            hintText: 'Search recipe sources...',
-            suffixIcon: _feedSearch.isNotEmpty
-                ? IconButton(
-                    icon: const Icon(Icons.clear, size: 18),
-                    onPressed: () {
-                      _feedSearchCtrl.clear();
-                      setState(() => _feedSearch = '');
-                    },
-                  )
-                : null,
-          ),
-          onChanged: (v) => setState(() => _feedSearch = v.trim()),
-        ),
-        const SizedBox(height: 8),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              ChoiceChip(
-                label: const Text('All'),
-                selected: _selectedCategory == null,
-                onSelected: (_) => setState(() => _selectedCategory = null),
-              ),
-              for (final cat in categories) ...[
-                const SizedBox(width: 6),
-                ChoiceChip(
-                  label: Text(cat),
-                  selected: _selectedCategory == cat,
-                  onSelected: (_) => setState(() => _selectedCategory = cat),
-                ),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        for (final feed in filteredFeeds)
-          Card(
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
-              dense: true,
-              title: Text(
-                feed.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13.5,
-                ),
-              ),
-              subtitle: Text(
-                feed.lastError != null
-                    ? feed.lastError!
-                    : '${feed.category} • ${feed.importedCount} recipes',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  color: feed.lastError != null
-                      ? StewPotColors.mutedInk
-                      : StewPotColors.mutedInk,
-                ),
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
+        if (kIsWeb) ...[
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (!feed.isBuiltIn)
-                    IconButton(
-                      tooltip: 'Remove source',
-                      onPressed: () => ctrl.deleteFeed(feed.id),
-                      icon: const Icon(Icons.delete_outline, size: 18),
+                  Icon(
+                    Icons.cloud_done_outlined,
+                    size: 20,
+                    color: StewPotColors.sage,
+                  ),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Stew Pot automatically syncs the shared recipe library when you open the site. Any recipes you create or edit stay saved privately in your browser.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: StewPotColors.mutedInk,
+                        height: 1.4,
+                      ),
                     ),
-                  Switch.adaptive(
-                    value: feed.enabled,
-                    onChanged: (_) => ctrl.toggleFeedEnabled(feed.id),
                   ),
                 ],
               ),
             ),
           ),
-        const SizedBox(height: 10),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(height: 14),
+        ] else ...[
+          TextField(
+            controller: _feedSearchCtrl,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search_rounded, size: 20),
+              hintText: 'Search recipe sources...',
+              suffixIcon: _feedSearch.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.clear, size: 18),
+                      onPressed: () {
+                        _feedSearchCtrl.clear();
+                        setState(() => _feedSearch = '');
+                      },
+                    )
+                  : null,
+            ),
+            onChanged: (v) => setState(() => _feedSearch = v.trim()),
+          ),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
               children: [
-                const Text(
-                  'Add a Recipe Source',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                ChoiceChip(
+                  label: const Text('All'),
+                  selected: _selectedCategory == null,
+                  onSelected: (_) => setState(() => _selectedCategory = null),
                 ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _customNameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Name (optional)',
-                    hintText: 'e.g., RecipeTin Eats',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _customUrlCtrl,
-                  keyboardType: TextInputType.url,
-                  decoration: const InputDecoration(
-                    labelText: 'Website Link *',
-                    hintText: 'https://example.com',
-                  ),
-                ),
-                if (_addFeedError != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    _addFeedError!,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: StewPotColors.danger,
-                    ),
+                for (final cat in categories) ...[
+                  const SizedBox(width: 6),
+                  ChoiceChip(
+                    label: Text(cat),
+                    selected: _selectedCategory == cat,
+                    onSelected: (_) => setState(() => _selectedCategory = cat),
                   ),
                 ],
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _handleAddFeed,
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Add Source'),
-                  ),
-                ),
               ],
             ),
           ),
-        ),
-        const SizedBox(height: 14),
+          const SizedBox(height: 10),
+          for (final feed in filteredFeeds)
+            Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                dense: true,
+                title: Text(
+                  feed.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                  ),
+                ),
+                subtitle: Text(
+                  feed.lastError != null
+                      ? feed.lastError!
+                      : '${feed.category} • ${feed.importedCount} recipes',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: StewPotColors.mutedInk,
+                  ),
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!feed.isBuiltIn)
+                      IconButton(
+                        tooltip: 'Remove source',
+                        onPressed: () => ctrl.deleteFeed(feed.id),
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                      ),
+                    Switch.adaptive(
+                      value: feed.enabled,
+                      onChanged: (_) => ctrl.toggleFeedEnabled(feed.id),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 10),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Add a Recipe Source',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _customNameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Name (optional)',
+                      hintText: 'e.g., RecipeTin Eats',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _customUrlCtrl,
+                    keyboardType: TextInputType.url,
+                    decoration: const InputDecoration(
+                      labelText: 'Website Link *',
+                      hintText: 'https://example.com',
+                    ),
+                  ),
+                  if (_addFeedError != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      _addFeedError!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: StewPotColors.danger,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _handleAddFeed,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Add Source'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
       ],
     );
   }
