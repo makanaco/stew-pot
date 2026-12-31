@@ -33,6 +33,10 @@ abstract class RecipeRepository {
   Future<void> upsertRecipesBatch(List<Recipe> recipes);
   Future<void> deleteRecipe(String id);
 
+  /// Removes downloaded offline catalog recipes while strictly preserving
+  /// user-created, curated starter, and referenced [keepIds] recipes.
+  Future<int> purgeCachedCatalogRecipes({Set<String> keepIds = const {}});
+
   /// Paginated FTS5 full-text search with optional meal-slot, tag, and randomized order support.
   Future<List<Recipe>> queryRecipes({
     String query = '',
@@ -528,6 +532,46 @@ class SqliteRecipeRepository implements RecipeRepository {
         );
       }
     });
+  }
+
+  @override
+  Future<int> purgeCachedCatalogRecipes({Set<String> keepIds = const {}}) async {
+    final rows = await _requireDb.query(
+      'recipes',
+      columns: ['id'],
+      where:
+          "is_user_created = 0 AND id NOT LIKE 'rec_%' AND id NOT LIKE 'staple_%' AND id NOT LIKE 'std_%' AND id NOT LIKE 'r_%' AND id NOT LIKE 'curated_%'",
+    );
+    final toDelete = rows
+        .map((r) => r['id'] as String)
+        .where((id) => !keepIds.contains(id))
+        .toList();
+    if (toDelete.isEmpty) return 0;
+
+    await _requireDb.transaction((txn) async {
+      for (int i = 0; i < toDelete.length; i += 400) {
+        final chunk = toDelete.sublist(i, (i + 400).clamp(0, toDelete.length));
+        final placeholders = List.filled(chunk.length, '?').join(',');
+        await txn.delete(
+          'recipes',
+          where: 'id IN ($placeholders)',
+          whereArgs: chunk,
+        );
+        if (_ftsEnabled) {
+          await txn.delete(
+            'recipes_fts',
+            where: 'recipe_id IN ($placeholders)',
+            whereArgs: chunk,
+          );
+        }
+      }
+    });
+    if (toDelete.length >= 200) {
+      try {
+        await _requireDb.execute('VACUUM');
+      } catch (_) {}
+    }
+    return toDelete.length;
   }
 
   @override
@@ -1214,6 +1258,27 @@ class InMemoryRecipeRepository implements RecipeRepository {
   @override
   Future<void> upsertDynamicIngredient(IngredientProfile profile) async {
     _dynamicIngredients[profile.key] = profile;
+  }
+
+  @override
+  Future<int> purgeCachedCatalogRecipes({Set<String> keepIds = const {}}) async {
+    final toRemove = _recipes.values
+        .where(
+          (r) =>
+              !r.isUserCreated &&
+              !r.id.startsWith('rec_') &&
+              !r.id.startsWith('staple_') &&
+              !r.id.startsWith('std_') &&
+              !r.id.startsWith('r_') &&
+              !r.id.startsWith('curated_') &&
+              !keepIds.contains(r.id),
+        )
+        .map((r) => r.id)
+        .toList();
+    for (final id in toRemove) {
+      _recipes.remove(id);
+    }
+    return toRemove.length;
   }
 
   @override

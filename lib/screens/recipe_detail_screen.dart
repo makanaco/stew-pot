@@ -1004,6 +1004,67 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                     ),
                   ),
                 ),
+                if (recipe.sourceUrl != null && recipe.sourceUrl!.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Card(
+                    color: StewPotColors.cardSurface,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.public_rounded,
+                            size: 20,
+                            color: StewPotColors.terracottaDeep,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  recipe.sourceName.isNotEmpty
+                                      ? 'Original recipe from ${recipe.sourceName}'
+                                      : 'Original recipe source',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const Text(
+                                  'Open the publisher page for full instructions and notes.',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: StewPotColors.mutedInk,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton.tonalIcon(
+                            onPressed: _openSourceUrl,
+                            style: FilledButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            icon: const Icon(
+                              Icons.open_in_new_rounded,
+                              size: 15,
+                            ),
+                            label: const Text('Visit Site'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ];
 
               final nutritionSection = <Widget>[

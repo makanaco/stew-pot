@@ -43,6 +43,7 @@ jobs:
         run: |
           flutter build apk --debug \
             --dart-define=STEWPOT_WEB_ORIGIN="${{ vars.STEWPOT_WEB_ORIGIN || 'https://stewpot.pages.dev' }}" \
+            --dart-define=STEWPOT_API_ORIGIN="https://stewpot-edge.smkcasey.workers.dev" \
             --dart-define=STEWPOT_CATALOG_MANIFEST_URL="${{ vars.STEWPOT_CATALOG_MANIFEST_URL || 'https://stewpot-edge.smkcasey.workers.dev/catalog/manifest.json' }}"
 
       - name: Upload Test APK artifact
@@ -80,9 +81,11 @@ jobs:
         run: |
           flutter build appbundle --release \
             --dart-define=STEWPOT_WEB_ORIGIN="${{ vars.STEWPOT_WEB_ORIGIN || 'https://stewpot.pages.dev' }}" \
+            --dart-define=STEWPOT_API_ORIGIN="https://stewpot-edge.smkcasey.workers.dev" \
             --dart-define=STEWPOT_CATALOG_MANIFEST_URL="${{ vars.STEWPOT_CATALOG_MANIFEST_URL || 'https://stewpot-edge.smkcasey.workers.dev/catalog/manifest.json' }}"
           flutter build apk --release \
             --dart-define=STEWPOT_WEB_ORIGIN="${{ vars.STEWPOT_WEB_ORIGIN || 'https://stewpot.pages.dev' }}" \
+            --dart-define=STEWPOT_API_ORIGIN="https://stewpot-edge.smkcasey.workers.dev" \
             --dart-define=STEWPOT_CATALOG_MANIFEST_URL="${{ vars.STEWPOT_CATALOG_MANIFEST_URL || 'https://stewpot-edge.smkcasey.workers.dev/catalog/manifest.json' }}"
 
       - name: Upload Play Store App Bundle (.aab) artifact

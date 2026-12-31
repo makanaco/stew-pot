@@ -2,16 +2,30 @@ name: Sync Shared Recipe Catalog
 
 on:
   schedule:
-    # Run daily at 06:00 UTC on GitHub's free runner
+    # Run daily at 06:00 UTC on GitHub's free Linux runner
     - cron: '0 6 * * *'
   workflow_dispatch:
+    inputs:
+      max_web_urls:
+        description: 'Max web URLs to crawl in this run (resumable across runs)'
+        required: false
+        default: '3000'
+      wikibooks_pages:
+        description: 'Max Wikibooks Cookbook pages to fetch in this run'
+        required: false
+        default: '300'
+      d1_prod_max_recipes:
+        description: 'Max recipes to write to Prod D1 in this run (free-tier cap safety)'
+        required: false
+        default: '3500'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-and-publish-catalog:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -21,33 +35,73 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Set up Node (for Wrangler R2/D1 uploads)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: Resolve catalog public base URL
         id: cfg
         run: |
           BASE_URL="${{ vars.STEWPOT_CATALOG_BASE_URL }}"
           if [ -z "$BASE_URL" ]; then
-            BASE_URL="https://catalog.stewpot.app"
+            BASE_URL="https://stewpot-edge.smkcasey.workers.dev/catalog"
           fi
           echo "base_url=${BASE_URL%/}" >> "$GITHUB_OUTPUT"
 
-      - name: Fetch previous catalog snapshot for delta calculation
+      - name: Fetch previous resumable pipeline state & catalog store from R2
         continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_BUCKET: stewpot-catalog
         run: |
           mkdir -p /tmp/prev_catalog
-          curl -fsSL "${{ steps.cfg.outputs.base_url }}/catalog_base.json.gz" -o /tmp/prev_catalog/catalog_base.json.gz || true
-
-      - name: Build compressed catalog snapshot, daily delta & D1 SQL
-        run: |
-          PREV_ARG=""
-          if [ -s /tmp/prev_catalog/catalog_base.json.gz ]; then
-            PREV_ARG="--previous-base /tmp/prev_catalog/catalog_base.json.gz"
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            npx --yes wrangler r2 object get "$R2_BUCKET/_pipeline/crawl_state.json.gz" \
+              --remote --file /tmp/prev_catalog/crawl_state.json.gz || true
+            npx --yes wrangler r2 object get "$R2_BUCKET/_pipeline/catalog_store.json.gz" \
+              --remote --file /tmp/prev_catalog/catalog_store.json.gz || true
           fi
+          if [ ! -s /tmp/prev_catalog/catalog_store.json.gz ]; then
+            curl -fsSL "${{ steps.cfg.outputs.base_url }}/catalog_base.json.gz" \
+              -o /tmp/prev_catalog/catalog_store.json.gz || true
+          fi
+
+      - name: Run Python pipeline unit tests
+        run: |
+          python3 -m unittest discover -s tools/catalog_pipeline/tests -v
+
+      - name: Build sharded catalog, incremental deltas, D1 delta SQL & missing-ingredients report
+        run: |
+          STATE_ARG=""
+          STORE_ARG=""
+          if [ -s /tmp/prev_catalog/crawl_state.json.gz ]; then
+            STATE_ARG="--previous-state /tmp/prev_catalog/crawl_state.json.gz"
+          fi
+          if [ -s /tmp/prev_catalog/catalog_store.json.gz ]; then
+            STORE_ARG="--previous-store /tmp/prev_catalog/catalog_store.json.gz"
+          fi
+          MAX_URLS="${{ inputs.max_web_urls || '3000' }}"
+          WIKI_PAGES="${{ inputs.wikibooks_pages || '300' }}"
+          D1_MAX="${{ inputs.d1_prod_max_recipes || '3500' }}"
+
           python3 tools/catalog_pipeline/build_catalog.py \
             --out-dir dist/catalog \
             --base-url "${{ steps.cfg.outputs.base_url }}" \
-            $PREV_ARG
+            --max-web-urls "$MAX_URLS" \
+            --wikibooks-pages "$WIKI_PAGES" \
+            --d1-prod-max-recipes "$D1_MAX" \
+            --d1-staging-max-total 1000 \
+            $STATE_ARG $STORE_ARG
 
-      - name: Publish catalog files to Cloudflare R2 (when configured)
+      - name: Append top missing pantry ingredients to GitHub job summary
+        run: |
+          if [ -f dist/catalog/unmatched_ingredients_report.md ]; then
+            cat dist/catalog/unmatched_ingredients_report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Publish sharded catalog & resumable state to Cloudflare R2
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -57,11 +111,26 @@ jobs:
             echo "Cloudflare secrets not configured; skipping R2 upload."
             exit 0
           fi
+
+          # Upload immutable sharded chunks (cached aggressively because filenames are content-hashed)
+          for shard in dist/catalog/shards/*.json.gz; do
+            [ -e "$shard" ] || continue
+            base=$(basename "$shard")
+            npx --yes wrangler r2 object put "$R2_BUCKET/shards/$base" \
+              --remote \
+              --file "$shard" \
+              --content-type application/gzip \
+              --cache-control "public, max-age=604800, immutable"
+          done
+
+          # Upload lightweight core base snapshot (backwards compatibility)
           npx --yes wrangler r2 object put "$R2_BUCKET/catalog_base.json.gz" \
             --remote \
             --file dist/catalog/catalog_base.json.gz \
             --content-type application/gzip \
             --cache-control "public, max-age=3600"
+
+          # Upload daily incremental deltas
           for delta in dist/catalog/deltas/*.json.gz; do
             [ -e "$delta" ] || continue
             base=$(basename "$delta")
@@ -71,13 +140,29 @@ jobs:
               --content-type application/gzip \
               --cache-control "public, max-age=86400"
           done
+
+          # Upload public manifest last so clients always see uploaded shards
           npx --yes wrangler r2 object put "$R2_BUCKET/manifest.json" \
             --remote \
             --file dist/catalog/manifest.json \
             --content-type application/json \
             --cache-control "public, max-age=300"
 
-      - name: Initialize schema & sync recipes into Cloudflare D1 (prod + staging)
+          # Persist resumable state, full store, and missing-ingredients report under _pipeline/
+          npx --yes wrangler r2 object put "$R2_BUCKET/_pipeline/crawl_state.json.gz" \
+            --remote \
+            --file dist/catalog/_pipeline/crawl_state.json.gz \
+            --content-type application/gzip
+          npx --yes wrangler r2 object put "$R2_BUCKET/_pipeline/catalog_store.json.gz" \
+            --remote \
+            --file dist/catalog/_pipeline/catalog_store.json.gz \
+            --content-type application/gzip
+          npx --yes wrangler r2 object put "$R2_BUCKET/_pipeline/unmatched_ingredients_report.json" \
+            --remote \
+            --file dist/catalog/unmatched_ingredients_report.json \
+            --content-type application/json
+
+      - name: Initialize schema & sync incremental delta into Cloudflare D1 (prod + capped staging)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -86,22 +171,37 @@ jobs:
             echo "Cloudflare secrets not configured; skipping D1 sync."
             exit 0
           fi
-          npx --yes wrangler d1 execute stewpot-recipes --remote --yes \
-            --config infra/cloudflare-worker/wrangler.toml \
-            --file infra/cloudflare-worker/schema.sql
-          npx --yes wrangler d1 execute stewpot-recipes --remote --yes \
-            --config infra/cloudflare-worker/wrangler.toml \
-            --file dist/catalog/d1_seed.sql
-          npx --yes wrangler d1 execute stewpot-recipes-staging --remote --yes \
-            --config infra/cloudflare-worker/wrangler.toml --env staging \
-            --file infra/cloudflare-worker/schema.sql
-          npx --yes wrangler d1 execute stewpot-recipes-staging --remote --yes \
-            --config infra/cloudflare-worker/wrangler.toml --env staging \
-            --file dist/catalog/d1_seed.sql
 
-      - name: Upload catalog build artifact
+          npx --yes wrangler d1 execute stewpot-recipes --remote --yes \
+            --config infra/cloudflare-worker/wrangler.toml \
+            --file infra/cloudflare-worker/schema.sql
+
+          if grep -qE "^(INSERT|DELETE)" dist/catalog/d1_delta_prod.sql; then
+            npx --yes wrangler d1 execute stewpot-recipes --remote --yes \
+              --config infra/cloudflare-worker/wrangler.toml \
+              --file dist/catalog/d1_delta_prod.sql
+          else
+            echo "Prod D1 already up to date; skipping writes."
+          fi
+
+          npx --yes wrangler d1 execute stewpot-recipes-staging --remote --yes \
+            --config infra/cloudflare-worker/wrangler.toml --env staging \
+            --file infra/cloudflare-worker/schema.sql
+
+          if grep -qE "^(INSERT|DELETE)" dist/catalog/d1_delta_staging.sql; then
+            npx --yes wrangler d1 execute stewpot-recipes-staging --remote --yes \
+              --config infra/cloudflare-worker/wrangler.toml --env staging \
+              --file dist/catalog/d1_delta_staging.sql
+          else
+            echo "Staging D1 sample already up to date; skipping writes."
+          fi
+
+      - name: Upload missing-ingredients report & manifest artifact
         uses: actions/upload-artifact@v4
         with:
-          name: stewpot-shared-catalog
-          path: dist/catalog/
-          retention-days: 14
+          name: stewpot-catalog-report
+          path: |
+            dist/catalog/manifest.json
+            dist/catalog/unmatched_ingredients_report.json
+            dist/catalog/unmatched_ingredients_report.md
+          retention-days: 30

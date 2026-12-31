@@ -444,6 +444,203 @@ class _SettingsSheetState extends State<SettingsSheet> {
                 ),
                 const SizedBox(height: 12),
 
+                // 2b. Optional Offline Recipe Catalog (Android user choice; Lightweight by default)
+                if (!kIsWeb) ...[
+                  Builder(
+                    builder: (context) {
+                      final isOffline = ctrl.offlineCatalogEnabled;
+                      final isDownloading = ctrl.isDownloadingOfflineCatalog;
+                      final progress = ctrl.offlineCatalogProgress;
+                      final stats = ctrl.remoteCatalogStats;
+                      final localFmt = NumberFormat.decimalPattern()
+                          .format(ctrl.localRecipeCount);
+                      final sizeMb = stats != null &&
+                              stats.totalShardSizeBytes > 0
+                          ? (stats.totalShardSizeBytes / (1024 * 1024))
+                              .toStringAsFixed(1)
+                          : null;
+
+                      final statusSubtitle = isDownloading
+                          ? (progress != null && progress.totalParts > 0
+                              ? 'Downloading part ${progress.completedParts} of ${progress.totalParts}...'
+                              : 'Preparing offline recipe catalog...')
+                          : isOffline
+                              ? '$localFmt recipes saved on device for offline use'
+                              : sizeMb != null
+                                  ? 'Lightweight mode • Download full catalog (~$sizeMb MB) for offline search'
+                                  : 'Lightweight mode • Search online, or download full catalog for offline use';
+
+                      return Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(
+                                      color: isOffline
+                                          ? StewPotColors.sageSoft
+                                          : StewPotColors.terracottaSoft,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Icon(
+                                      isOffline
+                                          ? Icons.offline_pin_rounded
+                                          : Icons.cloud_download_outlined,
+                                      color: isOffline
+                                          ? StewPotColors.sage
+                                          : StewPotColors.terracottaDeep,
+                                      size: 20,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const Text(
+                                          'Offline Recipe Catalog',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 14.5,
+                                          ),
+                                        ),
+                                        Text(
+                                          statusSubtitle,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: StewPotColors.mutedInk,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (isDownloading) ...[
+                                const SizedBox(height: 10),
+                                LinearProgressIndicator(
+                                  value: progress != null &&
+                                          progress.totalParts > 0
+                                      ? progress.fraction
+                                      : null,
+                                  minHeight: 6,
+                                  borderRadius: BorderRadius.circular(4),
+                                  color: StewPotColors.terracotta,
+                                  backgroundColor: StewPotColors.cream,
+                                ),
+                              ],
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  if (isDownloading)
+                                    OutlinedButton.icon(
+                                      onPressed:
+                                          ctrl.cancelOfflineCatalogDownload,
+                                      icon: const Icon(
+                                        Icons.stop_circle_outlined,
+                                        size: 16,
+                                      ),
+                                      label: const Text('Cancel'),
+                                    )
+                                  else if (!isOffline)
+                                    FilledButton.icon(
+                                      onPressed: () async {
+                                        final messenger =
+                                            ScaffoldMessenger.of(context);
+                                        final res = await ctrl
+                                            .downloadFullOfflineCatalog();
+                                        if (!context.mounted) return;
+                                        messenger.showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              res.wasCancelled
+                                                  ? 'Offline download paused.'
+                                                  : res.succeeded
+                                                      ? 'Full recipe catalog saved for offline use!'
+                                                      : (res.error ??
+                                                          'Could not download offline catalog.'),
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      icon: const Icon(
+                                        Icons.download_rounded,
+                                        size: 16,
+                                      ),
+                                      label: Text(
+                                        sizeMb != null
+                                            ? 'Download Full Catalog (~$sizeMb MB)'
+                                            : 'Download Full Catalog',
+                                      ),
+                                    )
+                                  else ...[
+                                    FilledButton.tonalIcon(
+                                      onPressed: () async {
+                                        final messenger =
+                                            ScaffoldMessenger.of(context);
+                                        final res = await ctrl
+                                            .downloadFullOfflineCatalog();
+                                        if (!context.mounted) return;
+                                        messenger.showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              res.alreadyUpToDate
+                                                  ? 'Offline catalog is up to date.'
+                                                  : res.succeeded
+                                                      ? 'Added ${res.recipesUpserted} new recipes offline.'
+                                                      : (res.error ??
+                                                          'Could not update offline catalog.'),
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      icon: const Icon(
+                                        Icons.sync_rounded,
+                                        size: 16,
+                                      ),
+                                      label: const Text('Check for Updates'),
+                                    ),
+                                    OutlinedButton.icon(
+                                      onPressed: () async {
+                                        final messenger =
+                                            ScaffoldMessenger.of(context);
+                                        await ctrl.removeOfflineCatalog();
+                                        if (!context.mounted) return;
+                                        messenger.showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Switched back to Lightweight Mode. Saved and planned recipes were kept.',
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 16,
+                                      ),
+                                      label: const Text('Remove Offline Copy'),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                ],
+
                 // 3. Clean & Concise Health Connect / Apple Health Card (mobile only)
                 if (!kIsWeb) ...[
                   Card(

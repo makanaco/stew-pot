@@ -43,6 +43,32 @@ CREATE TRIGGER IF NOT EXISTS recipes_au AFTER UPDATE ON recipes BEGIN
   VALUES (new.rowid, new.title, new.description, new.ingredients_text, new.tags_text);
 END;
 
+-- Inverted indexes for stateless pantry matching, ingredient browsing, slots, and tags
+CREATE TABLE IF NOT EXISTS recipe_ingredients (
+  recipe_id TEXT NOT NULL,
+  ingredient_key TEXT NOT NULL,
+  optional INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (recipe_id, ingredient_key)
+);
+CREATE INDEX IF NOT EXISTS idx_d1_recipe_ingredients_key
+  ON recipe_ingredients(ingredient_key);
+
+CREATE TABLE IF NOT EXISTS recipe_slots (
+  recipe_id TEXT NOT NULL,
+  slot TEXT NOT NULL,
+  PRIMARY KEY (recipe_id, slot)
+);
+CREATE INDEX IF NOT EXISTS idx_d1_recipe_slots_slot
+  ON recipe_slots(slot);
+
+CREATE TABLE IF NOT EXISTS recipe_tags (
+  recipe_id TEXT NOT NULL,
+  tag TEXT NOT NULL,
+  PRIMARY KEY (recipe_id, tag)
+);
+CREATE INDEX IF NOT EXISTS idx_d1_recipe_tags_tag
+  ON recipe_tags(tag);
+
 CREATE TABLE IF NOT EXISTS shared_recipes (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,

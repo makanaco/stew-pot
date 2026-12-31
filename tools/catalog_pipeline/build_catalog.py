@@ -1,298 +1,64 @@
 #!/usr/bin/env python3
 """
-Stew Pot Shared Catalog Pipeline
-================================
-Builds the legally clean, deduplicated shared recipe catalog for Android, iOS,
-and Web (stewpot.app) and outputs:
-  - manifest.json                  (catalog version, checksum, delta index)
-  - catalog_base.json.gz           (full gzipped snapshot for fast initial sync)
-  - deltas/<YYYY-MM-DD>.json.gz    (tiny incremental delta since prior build)
-  - d1_seed.sql                    (Cloudflare D1 + FTS5 upsert batch SQL)
+Stew Pot Shared Catalog Pipeline v2
+===================================
+Builds the legally clean, strictly pantry-normalized, aggressively deduplicated
+shared recipe catalog for Android, Web, and iOS PWA at $0/year:
 
-Sourcing policy (copyright-safe for public distribution):
-  1. Stew Pot's 200 curated in-house recipes (assets/recipes/standard_catalog.json)
-  2. Open-licensed databases (TheMealDB open meal database)
-  3. Optional factual index entries (title, ingredient list, factual nutrition,
-     tags, concise cooking summary, and prominent link back to sourceUrl)
+  - manifest.json                      (v2 manifest: shard list, deltas, totals, tags)
+  - shards/chunk_XXX_<hash>.json.gz    (immutable ~2,500-recipe shards for Android Full Offline mode)
+  - catalog_base.json.gz               (lightweight core snapshot for backwards-compat)
+  - deltas/<YYYY-MM-DD>.json.gz        (tiny daily incremental delta)
+  - d1_delta_prod.sql                  (quota-safe incremental D1 SQL <= 3,500 recipes/run)
+  - d1_delta_staging.sql               (capped 1,000-recipe staging sample delta SQL)
+  - _pipeline/crawl_state.json.gz      (resumable crawl queues + D1 sync cursors + missing-ing stats)
+  - _pipeline/catalog_store.json.gz    (full accumulated deduplicated catalog store)
+  - unmatched_ingredients_report.json  (ranked top missing ingredients for future Pantry additions)
+  - unmatched_ingredients_report.md    (human-readable Markdown report)
 """
 
 from __future__ import annotations
 
 import argparse
-import concurrent.futures
 import datetime as dt
 import gzip
 import hashlib
 import json
-import os
 import re
-import string
 import sys
-import urllib.request
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+PIPELINE_DIR = Path(__file__).resolve().parent
+if str(PIPELINE_DIR) not in sys.path:
+    sys.path.insert(0, str(PIPELINE_DIR))
+
+from crawler import (
+    crawl_web_sources_incremental,
+    fetch_themealdb_strict,
+    fetch_wikibooks_batch,
+    infer_meal_slots,
+    normalize_tags,
+)
+from deduplicator import deduplicate_recipes, quality_score
+from export_pantry_taxonomy import export_taxonomy
+from ingredient_normalizer import (
+    DEFAULT_TAXONOMY_PATH,
+    StrictPantryNormalizer,
+    UnmatchedIngredientTracker,
+)
+from step_reworder import clean_swap_language
+
+REPO_ROOT = PIPELINE_DIR.parents[1]
 DEFAULT_CURATED_PATH = REPO_ROOT / "assets" / "recipes" / "standard_catalog.json"
-
-UNIT_PATTERNS = [
-    ("tbsp", r"\b(tablespoons?|tbsps?|tbs)\b"),
-    ("tsp", r"\b(teaspoons?|tsps?)\b"),
-    ("cup", r"\b(cups?)\b"),
-    ("oz", r"\b(ounces?|oz)\b"),
-    ("lb", r"\b(pounds?|lbs?)\b"),
-    ("g", r"\b(grams?|g)\b"),
-    ("kg", r"\b(kilograms?|kg)\b"),
-    ("ml", r"\b(milliliters?|ml)\b"),
-    ("l", r"\b(liters?|litres?)\b"),
-    ("cloves", r"\b(cloves?)\b"),
-    ("slices", r"\b(slices?)\b"),
-    ("cans", r"\b(cans?)\b"),
-    ("pinch", r"\b(pinch|pinches)\b"),
-]
-
-FRACTION_MAP = {
-    "¼": 0.25,
-    "½": 0.5,
-    "¾": 0.75,
-    "⅓": 0.333,
-    "⅔": 0.667,
-    "⅛": 0.125,
-}
-
-
-def slug_key(name: str) -> str:
-    cleaned = re.sub(r"\([^)]*\)", " ", name.lower())
-    cleaned = re.sub(r"[^a-z0-9]+", "_", cleaned).strip("_")
-    return cleaned or "ingredient"
-
-
-def clean_swap_language(text: str) -> str:
-    if not text or "swap" not in text.lower():
-        return text
-    text = re.sub(r"\bswaps\b", "substitutions", text, flags=re.I)
-    text = re.sub(r"\bswap\b", "substitution", text, flags=re.I)
-    return text
-
-
-def parse_measure(raw: str) -> tuple[float, str]:
-    s = (raw or "").strip()
-    if not s:
-        return 1.0, "unit"
-    for sym, val in FRACTION_MAP.items():
-        if sym in s:
-            s = s.replace(sym, f" {val} ")
-    qty = 1.0
-    m = re.match(r"^\s*(\d+)\s+(\d+)/(\d+)", s)
-    if m:
-        qty = float(m.group(1)) + float(m.group(2)) / max(1.0, float(m.group(3)))
-        rest = s[m.end() :].strip()
-    else:
-        m = re.match(r"^\s*(\d+)/(\d+)", s)
-        if m:
-            qty = float(m.group(1)) / max(1.0, float(m.group(2)))
-            rest = s[m.end() :].strip()
-        else:
-            m = re.match(r"^\s*(\d+(?:\.\d+)?)", s)
-            if m:
-                qty = float(m.group(1))
-                rest = s[m.end() :].strip()
-            else:
-                rest = s
-
-    unit = ""
-    for canonical, pat in UNIT_PATTERNS:
-        if re.search(pat, rest, flags=re.I):
-            unit = canonical
-            break
-    if not unit:
-        unit = rest[:18].strip() or "unit"
-    return round(max(0.1, qty), 2), unit
-
-
-def infer_meal_slots(title: str, category: str, tags: list[str]) -> list[str]:
-    blob = f"{title} {category} {' '.join(tags)}".lower()
-    slots: list[str] = []
-    if any(w in blob for w in ["breakfast", "pancake", "omelet", "oat", "granola", "toast", "waffle", "porridge", "egg"]):
-        slots.append("breakfast")
-    if any(w in blob for w in ["salad", "sandwich", "wrap", "soup", "bowl", "lunch", "taco", "burger", "quesadilla"]):
-        slots.append("lunch")
-    if any(w in blob for w in ["snack", "dip", "hummus", "guacamole", "smoothie", "dessert", "cake", "cookie", "muffin", "starter", "side"]):
-        slots.append("snack")
-    if any(w in blob for w in ["dinner", "stew", "curry", "roast", "pasta", "chicken", "beef", "pork", "salmon", "fish", "seafood", "lamb", "chili", "stir"]):
-        slots.append("dinner")
-    if not slots:
-        slots.append("dinner")
-    return slots
-
-
-def summarize_steps(raw_instructions: str) -> list[dict[str, Any]]:
-    """Build concise, structured basic cooking steps."""
-    lines = [
-        re.sub(r"^\s*(?:step\s*)?\d+[\.\):\-]\s*", "", ln.strip(), flags=re.I)
-        for ln in re.split(r"[\r\n]+", raw_instructions or "")
-        if len(ln.strip()) > 12
-    ]
-    if len(lines) <= 1 and raw_instructions:
-        sentences = [
-            s.strip()
-            for s in re.split(r"(?<=[.!?])\s+", raw_instructions.strip())
-            if len(s.strip()) > 12
-        ]
-        lines = sentences
-
-    steps: list[dict[str, Any]] = []
-    # Group into up to 6 concise cooking steps for in-app step-by-step mode
-    if len(lines) > 6:
-        chunk_size = max(1, (len(lines) + 5) // 6)
-        grouped = [
-            " ".join(lines[i : i + chunk_size])
-            for i in range(0, len(lines), chunk_size)
-        ][:6]
-    else:
-        grouped = lines[:6]
-
-    for idx, text in enumerate(grouped, 1):
-        clean_text = clean_swap_language(text).strip()
-        if len(clean_text) > 280:
-            clean_text = clean_text[:277].rsplit(" ", 1)[0] + "..."
-        steps.append(
-            {
-                "stepNumber": idx,
-                "title": f"Step {idx}",
-                "instruction": clean_text,
-            }
-        )
-
-    if not steps:
-        steps.append(
-            {
-                "stepNumber": 1,
-                "title": "Prepare & Cook",
-                "instruction": "Prepare ingredients and cook according to the linked source recipe.",
-            }
-        )
-    return steps
-
-
-def fetch_themealdb_recipes(timeout: int = 12) -> list[dict[str, Any]]:
-    """Fetch open-licensed recipes from TheMealDB public API."""
-
-    def fetch_letter(ch: str) -> list[dict[str, Any]]:
-        url = f"https://www.themealdb.com/api/json/v1/1/search.php?f={ch}"
-        try:
-            req = urllib.request.Request(
-                url, headers={"User-Agent": "StewPotCatalogPipeline/1.0 (+https://stewpot.app)"}
-            )
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-            return data.get("meals") or []
-        except Exception:
-            return []
-
-    raw_meals: list[dict[str, Any]] = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
-        for batch in ex.map(fetch_letter, string.ascii_lowercase):
-            raw_meals.extend(batch)
-
-    recipes: list[dict[str, Any]] = []
-    seen_ids: set[str] = set()
-    now_iso = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-    for m in raw_meals:
-        mid = str(m.get("idMeal") or "").strip()
-        title = (m.get("strMeal") or "").strip()
-        if not mid or not title or mid in seen_ids:
-            continue
-        seen_ids.add(mid)
-
-        ingredients: list[dict[str, Any]] = []
-        for idx in range(1, 21):
-            ing_name = (m.get(f"strIngredient{idx}") or "").strip()
-            measure = (m.get(f"strMeasure{idx}") or "").strip()
-            if not ing_name:
-                continue
-            qty, unit = parse_measure(measure)
-            ingredients.append(
-                {
-                    "ingredientKey": slug_key(ing_name),
-                    "name": ing_name,
-                    "quantity": qty,
-                    "unit": unit,
-                    "note": "",
-                    "optional": False,
-                }
-            )
-        if not ingredients:
-            continue
-
-        category = (m.get("strCategory") or "").strip()
-        area = (m.get("strArea") or "").strip()
-        raw_tags = [
-            t.strip()
-            for t in (m.get("strTags") or "").split(",")
-            if t.strip()
-        ]
-        tags = []
-        for candidate in [area, category, *raw_tags]:
-            if candidate and candidate not in tags and "swap" not in candidate.lower():
-                tags.append(candidate)
-        tags = tags[:5]
-
-        source_url = (m.get("strSource") or "").strip()
-        if not source_url.startswith("http"):
-            source_url = f"https://www.themealdb.com/meal/{mid}"
-        image_url = (m.get("strMealThumb") or "").strip()
-
-        recipes.append(
-            {
-                "id": f"tmdb_{mid}",
-                "title": clean_swap_language(title),
-                "description": clean_swap_language(
-                    f"{area} {category} recipe." if area and category else f"{category or 'Home-cooked'} recipe."
-                ).strip(),
-                "mealSlots": infer_meal_slots(title, category, tags),
-                "servings": 4,
-                "prepMinutes": 15,
-                "cookMinutes": 30,
-                "ingredients": ingredients,
-                "requiredEquipmentIds": ["skillet", "knife_board"],
-                "steps": summarize_steps(m.get("strInstructions") or ""),
-                # App calculates accurate 42-nutrient totals from ingredients when zero
-                "nutritionPerServing": {
-                    "calories": 0,
-                    "proteinGrams": 0,
-                    "carbsGrams": 0,
-                    "fatGrams": 0,
-                },
-                "useCalculatedNutrition": True,
-                "sourceName": "TheMealDB",
-                "sourceUrl": source_url,
-                "imageUrl": image_url if image_url.startswith("http") else None,
-                "tags": tags,
-                "isUserCreated": False,
-                "createdAt": now_iso,
-            }
-        )
-    return recipes
-
-
-def normalize_recipe(r: dict[str, Any]) -> dict[str, Any]:
-    out = dict(r)
-    out["title"] = clean_swap_language(str(out.get("title") or "").strip())
-    out["description"] = clean_swap_language(str(out.get("description") or "").strip())
-    if not out.get("mealSlots"):
-        out["mealSlots"] = infer_meal_slots(
-            out["title"], "", [str(t) for t in out.get("tags") or []]
-        )
-    out["tags"] = [
-        t for t in (out.get("tags") or []) if isinstance(t, str) and "swap" not in t.lower()
-    ]
-    return out
+DEFAULT_SOURCES_PATH = PIPELINE_DIR / "sources.json"
 
 
 def recipe_fingerprint(r: dict[str, Any]) -> str:
-    canonical = json.dumps(r, sort_keys=True, separators=(",", ":"))
+    # Exclude volatile createdAt so unchanged recipes keep stable fingerprints
+    stable = {k: v for k, v in r.items() if k != "createdAt"}
+    canonical = json.dumps(stable, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
 
@@ -300,23 +66,80 @@ def sql_escape(val: str) -> str:
     return val.replace("'", "''")
 
 
-def write_d1_seed_sql(recipes: list[dict[str, Any]], out_path: Path) -> None:
+def normalize_curated_recipe(
+    r: dict[str, Any],
+    normalizer: StrictPantryNormalizer,
+) -> dict[str, Any]:
+    """Ensures bundled curated recipes also use 100% canonical Pantry keys & clean wording."""
+    out = dict(r)
+    out["title"] = clean_swap_language(str(out.get("title") or "").strip())
+    out["description"] = clean_swap_language(str(out.get("description") or "").strip())
+    if not out.get("mealSlots"):
+        out["mealSlots"] = infer_meal_slots(
+            out["title"], "", [str(t) for t in out.get("tags") or []]
+        )
+    out["tags"] = normalize_tags(
+        [str(t) for t in (out.get("tags") or [])],
+        title=out["title"],
+        total_minutes=int(out.get("prepMinutes") or 0) + int(out.get("cookMinutes") or 0),
+    )
+
+    # Align curated ingredient keys to canonical pantry keys while preserving curated entries
+    fixed_ings: list[dict[str, Any]] = []
+    seen_keys: set[str] = set()
+    for ing in out.get("ingredients") or []:
+        key = str(ing.get("ingredientKey") or "").strip()
+        if key not in normalizer.profiles:
+            matched = normalizer.match_key(str(ing.get("name") or key))
+            if matched:
+                key = matched
+        if key in normalizer.profiles and key not in seen_keys:
+            seen_keys.add(key)
+            fixed_ings.append(
+                {
+                    "ingredientKey": key,
+                    "name": str(ing.get("name") or normalizer.profiles[key]["name"]),
+                    "quantity": round(max(0.1, float(ing.get("quantity") or 1.0)), 2),
+                    "unit": str(ing.get("unit") or "unit")[:18],
+                    "note": clean_swap_language(str(ing.get("note") or "")),
+                    "optional": bool(ing.get("optional", False)),
+                }
+            )
+    if fixed_ings:
+        out["ingredients"] = fixed_ings
+    return out
+
+
+def _write_d1_delta_sql(
+    recipes_to_upsert: list[dict[str, Any]],
+    ids_to_delete: list[str],
+    out_path: Path,
+    *,
+    label: str,
+) -> None:
     lines = [
-        "-- Auto-generated Stew Pot shared catalog seed for Cloudflare D1",
-        f"-- Recipes: {len(recipes)}",
+        f"-- Auto-generated Stew Pot D1 incremental delta SQL ({label})",
+        f"-- Upserts: {len(recipes_to_upsert)} | Deletes: {len(ids_to_delete)}",
         "",
     ]
-    for r in recipes:
+    for rid in ids_to_delete:
+        esc = sql_escape(rid)
+        lines.append(f"DELETE FROM recipe_ingredients WHERE recipe_id = '{esc}';")
+        lines.append(f"DELETE FROM recipe_slots WHERE recipe_id = '{esc}';")
+        lines.append(f"DELETE FROM recipe_tags WHERE recipe_id = '{esc}';")
+        lines.append(f"DELETE FROM recipes WHERE id = '{esc}';")
+
+    for r in recipes_to_upsert:
         rid = sql_escape(str(r["id"]))
         title = sql_escape(str(r["title"]))
         desc = sql_escape(str(r.get("description") or ""))
         source_name = sql_escape(str(r.get("sourceName") or "Stew Pot"))
         source_url = sql_escape(str(r.get("sourceUrl") or ""))
         image_url = sql_escape(str(r.get("imageUrl") or ""))
-        tags_text = sql_escape(" ".join(r.get("tags") or []))
-        ing_text = sql_escape(
-            " ".join(i.get("name", "") for i in (r.get("ingredients") or []))
-        )
+        tags = [str(t) for t in (r.get("tags") or []) if str(t).strip()]
+        tags_text = sql_escape(" ".join(tags))
+        ings = r.get("ingredients") or []
+        ing_text = sql_escape(" ".join(str(i.get("name") or "") for i in ings))
         nut = r.get("nutritionPerServing") or {}
         calories = float(nut.get("calories") or 0)
         total_min = int(r.get("prepMinutes") or 0) + int(r.get("cookMinutes") or 0)
@@ -329,89 +152,279 @@ def write_d1_seed_sql(recipes: list[dict[str, Any]], out_path: Path) -> None:
             "(id, title, description, source_name, source_url, image_url, tags_text, ingredients_text, calories, total_minutes, payload_json, updated_at) "
             f"VALUES ('{rid}', '{title}', '{desc}', '{source_name}', '{source_url}', '{image_url}', '{tags_text}', '{ing_text}', {calories:.1f}, {total_min}, '{payload}', '{updated_at}');"
         )
+        lines.append(f"DELETE FROM recipe_ingredients WHERE recipe_id = '{rid}';")
+        for ing in ings:
+            ikey = sql_escape(str(ing.get("ingredientKey") or ""))
+            if not ikey:
+                continue
+            opt = 1 if ing.get("optional") else 0
+            lines.append(
+                "INSERT OR IGNORE INTO recipe_ingredients (recipe_id, ingredient_key, optional) "
+                f"VALUES ('{rid}', '{ikey}', {opt});"
+            )
+        lines.append(f"DELETE FROM recipe_slots WHERE recipe_id = '{rid}';")
+        for slot in (r.get("mealSlots") or ["dinner"]):
+            s_esc = sql_escape(str(slot).lower())
+            lines.append(
+                "INSERT OR IGNORE INTO recipe_slots (recipe_id, slot) "
+                f"VALUES ('{rid}', '{s_esc}');"
+            )
+        lines.append(f"DELETE FROM recipe_tags WHERE recipe_id = '{rid}';")
+        for tag in tags:
+            t_esc = sql_escape(tag)
+            lines.append(
+                "INSERT OR IGNORE INTO recipe_tags (recipe_id, tag) "
+                f"VALUES ('{rid}', '{t_esc}');"
+            )
+
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _load_gzip_json(path: Path | None, default: Any) -> Any:
+    if not path or not path.exists():
+        return default
+    try:
+        raw = path.read_bytes()
+        if path.suffix == ".gz":
+            raw = gzip.decompress(raw)
+        return json.loads(raw.decode("utf-8"))
+    except Exception:
+        return default
+
+
+def _write_gzip_json(path: Path, data: Any) -> bytes:
+    payload = json.dumps(data, separators=(",", ":")).encode("utf-8")
+    gz = gzip.compress(payload, compresslevel=9)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(gz)
+    return gz
+
+
+def _merge_missing_stats(
+    state: dict[str, Any],
+    tracker: UnmatchedIngredientTracker,
+) -> dict[str, Any]:
+    """Merges run-level missing-ingredient counts into cumulative state counts."""
+    cum_req: Counter[str] = Counter(state.get("cumulativeMissingRequired") or {})
+    cum_minor: Counter[str] = Counter(state.get("cumulativeDroppedMinor") or {})
+    cum_samples: dict[str, list[str]] = {
+        k: list(v) for k, v in (state.get("cumulativeMissingSamples") or {}).items()
+    }
+
+    cum_req.update(tracker.required_counts)
+    cum_minor.update(tracker.minor_counts)
+    for ing, titles in tracker.sample_recipes.items():
+        bucket = cum_samples.setdefault(ing, [])
+        for t in titles:
+            if t not in bucket and len(bucket) < 3:
+                bucket.append(t)
+
+    # Bound stored dictionaries to top 500 to keep crawl state compact
+    top_req = dict(cum_req.most_common(500))
+    top_minor = dict(cum_minor.most_common(300))
+    trimmed_samples = {k: cum_samples.get(k, []) for k in top_req}
+
+    state["cumulativeMissingRequired"] = top_req
+    state["cumulativeDroppedMinor"] = top_minor
+    state["cumulativeMissingSamples"] = trimmed_samples
+    state["cumulativeEvaluated"] = int(state.get("cumulativeEvaluated") or 0) + tracker.recipes_evaluated
+    state["cumulativeAccepted"] = int(state.get("cumulativeAccepted") or 0) + tracker.recipes_accepted
+    state["cumulativeRejected"] = int(state.get("cumulativeRejected") or 0) + tracker.recipes_rejected
+    state["cumulativeMinorDropped"] = int(state.get("cumulativeMinorDropped") or 0) + tracker.minor_lines_dropped
+
+    # Build a combined tracker view for reporting
+    combined = UnmatchedIngredientTracker(
+        required_counts=Counter(top_req),
+        minor_counts=Counter(top_minor),
+        recipes_evaluated=state["cumulativeEvaluated"],
+        recipes_accepted=state["cumulativeAccepted"],
+        recipes_rejected=state["cumulativeRejected"],
+        minor_lines_dropped=state["cumulativeMinorDropped"],
+    )
+    for k, v in trimmed_samples.items():
+        combined.sample_recipes[k] = v
+    return {
+        "runReport": tracker.build_report(top_n=80),
+        "cumulativeReport": combined.build_report(top_n=120),
+        "markdown": combined.build_markdown_summary(top_n=50),
+    }
+
+
 def build_catalog(
+    *,
     out_dir: Path,
     curated_path: Path,
-    include_themealdb: bool,
-    previous_base_path: Path | None,
+    sources_path: Path,
+    taxonomy_path: Path,
+    previous_store_path: Path | None,
+    previous_state_path: Path | None,
     base_url: str,
+    offline_curated_only: bool = False,
+    max_web_urls: int = 2500,
+    wikibooks_pages: int = 250,
+    shard_size: int = 2500,
+    d1_prod_max_recipes: int = 3500,
+    d1_staging_max_total: int = 1000,
 ) -> dict[str, Any]:
     out_dir.mkdir(parents=True, exist_ok=True)
+    shards_dir = out_dir / "shards"
     deltas_dir = out_dir / "deltas"
-    deltas_dir.mkdir(parents=True, exist_ok=True)
+    pipeline_dir = out_dir / "_pipeline"
+    for d in (shards_dir, deltas_dir, pipeline_dir):
+        d.mkdir(parents=True, exist_ok=True)
 
-    # 1. Load Stew Pot curated catalog
+    # Refresh taxonomy from Dart catalog if present in repo
+    if (REPO_ROOT / "lib" / "data" / "ingredient_catalog.dart").exists():
+        export_taxonomy(taxonomy_path)
+
+    normalizer = StrictPantryNormalizer(taxonomy_path)
+    tracker = UnmatchedIngredientTracker()
+
+    # Load resumable state & previous accumulated store
+    state: dict[str, Any] = _load_gzip_json(previous_state_path, {})
+    prev_store_json = _load_gzip_json(previous_store_path, {"recipes": []})
+    prev_recipes: list[dict[str, Any]] = list(prev_store_json.get("recipes") or [])
+    prev_fingerprints = {
+        str(r["id"]): recipe_fingerprint(r) for r in prev_recipes if r.get("id")
+    }
+
+    # 1. Load Stew Pot curated recipes (always tier-1 priority)
     curated_data = json.loads(curated_path.read_text(encoding="utf-8"))
-    curated_recipes = [normalize_recipe(r) for r in curated_data.get("recipes", [])]
+    curated_recipes = [
+        normalize_curated_recipe(r, normalizer)
+        for r in curated_data.get("recipes", [])
+    ]
 
-    # 2. Load open-licensed TheMealDB recipes
-    open_recipes = fetch_themealdb_recipes() if include_themealdb else []
+    # 2. Fetch open-licensed datasets & resumable web batch (unless offline test)
+    fresh_recipes: list[dict[str, Any]] = []
+    if not offline_curated_only:
+        sources_doc = json.loads(sources_path.read_text(encoding="utf-8"))
+        sources = sources_doc.get("sources") or []
 
-    # 3. Merge & deduplicate (curated recipes always take priority)
-    merged: list[dict[str, Any]] = []
-    seen_ids: set[str] = set()
-    seen_titles: set[str] = set()
+        # TheMealDB (only refresh weekly so daily runs stay fast)
+        today_str_check = dt.datetime.now(dt.timezone.utc).date().isoformat()
+        last_tmdb = state.get("lastThemealdbSync")
+        need_tmdb = True
+        if last_tmdb:
+            try:
+                need_tmdb = (
+                    dt.date.fromisoformat(today_str_check)
+                    - dt.date.fromisoformat(last_tmdb)
+                ).days >= 7
+            except Exception:
+                need_tmdb = True
+        if need_tmdb:
+            fresh_recipes.extend(fetch_themealdb_strict(normalizer, tracker))
+            state["lastThemealdbSync"] = today_str_check
 
-    for r in [*curated_recipes, *open_recipes]:
-        rid = str(r.get("id") or "").strip()
-        norm_title = re.sub(r"[^a-z0-9]+", " ", r["title"].lower()).strip()
-        if not rid or not norm_title or rid in seen_ids or norm_title in seen_titles:
-            continue
-        seen_ids.add(rid)
-        seen_titles.add(norm_title)
-        merged.append(r)
+        # Wikibooks Cookbook CC BY-SA 4.0 incremental batch
+        fresh_recipes.extend(
+            fetch_wikibooks_batch(
+                normalizer, tracker, state, max_pages=wikibooks_pages
+            )
+        )
+
+        # Resumable polite sitemap/RSS crawl across all 85+ sources + USDA MyPlate
+        fresh_recipes.extend(
+            crawl_web_sources_incremental(
+                sources,
+                state,
+                normalizer,
+                tracker,
+                max_urls=max_web_urls,
+            )
+        )
+
+    # 3. Re-validate previous store entries against current Pantry taxonomy
+    valid_prev: list[dict[str, Any]] = []
+    for r in prev_recipes:
+        ings = r.get("ingredients") or []
+        if ings and all(i.get("ingredientKey") in normalizer.profiles for i in ings):
+            valid_prev.append(r)
+
+    # 4. Aggressive multi-stage deduplication across full merged catalog
+    merged, dedup_stats = deduplicate_recipes(
+        [*curated_recipes, *valid_prev, *fresh_recipes]
+    )
+
+    # Hard safety invariant: 100% of ingredients on every recipe exist in Pantry taxonomy
+    for r in merged:
+        for ing in r.get("ingredients") or []:
+            assert (
+                ing.get("ingredientKey") in normalizer.profiles
+            ), f"Non-pantry ingredient key slipped through: {ing.get('ingredientKey')}"
+
+    # Stable deterministic ordering by quality + id for consistent sharding
+    merged.sort(key=lambda r: (-quality_score(r), str(r["id"])))
 
     today_str = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
     generated_at = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     version = f"catalog_{today_str}_{len(merged)}"
 
-    # 4. Write compressed base snapshot
-    base_payload = json.dumps(
+    # 5. Write immutable content-hashed shards (for Android optional Full Offline mode)
+    shards_meta: list[dict[str, Any]] = []
+    total_shard_bytes = 0
+    for idx in range(0, len(merged), shard_size):
+        chunk = merged[idx : idx + shard_size]
+        chunk_idx = idx // shard_size
+        chunk_payload = json.dumps(
+            {
+                "schemaVersion": 2,
+                "shardIndex": chunk_idx,
+                "count": len(chunk),
+                "recipes": chunk,
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
+        chunk_hash = hashlib.sha256(chunk_payload).hexdigest()
+        short_hash = chunk_hash[:10]
+        shard_id = f"chunk_{chunk_idx:03d}_{short_hash}"
+        shard_rel = f"shards/{shard_id}.json.gz"
+        gz_bytes = gzip.compress(chunk_payload, compresslevel=9)
+        (out_dir / shard_rel).write_bytes(gz_bytes)
+        total_shard_bytes += len(gz_bytes)
+        shards_meta.append(
+            {
+                "id": shard_id,
+                "index": chunk_idx,
+                "url": f"{base_url.rstrip('/')}/{shard_rel}",
+                "count": len(chunk),
+                "sizeBytes": len(gz_bytes),
+                "sha256": hashlib.sha256(gz_bytes).hexdigest(),
+            }
+        )
+
+    # 6. Write lightweight core snapshot (`catalog_base.json.gz`, capped at 1,000 top recipes)
+    #    for backwards compatibility with older app builds & fast lightweight warmup
+    core_subset = merged[: min(len(merged), 1000)]
+    base_gz = _write_gzip_json(
+        out_dir / "catalog_base.json.gz",
         {
             "version": version,
             "generatedAt": generated_at,
-            "count": len(merged),
-            "recipes": merged,
+            "count": len(core_subset),
+            "recipes": core_subset,
         },
-        separators=(",", ":"),
-    ).encode("utf-8")
-    base_gz_bytes = gzip.compress(base_payload, compresslevel=9)
-    base_file = out_dir / "catalog_base.json.gz"
-    base_file.write_bytes(base_gz_bytes)
-    base_sha256 = hashlib.sha256(base_gz_bytes).hexdigest()
+    )
+    base_sha256 = hashlib.sha256(base_gz).hexdigest()
 
-    # 5. Compute incremental delta against previous snapshot (if provided)
-    prev_fingerprints: dict[str, str] = {}
-    if previous_base_path and previous_base_path.exists():
-        raw_prev = previous_base_path.read_bytes()
-        if previous_base_path.suffix == ".gz":
-            raw_prev = gzip.decompress(raw_prev)
-        prev_json = json.loads(raw_prev.decode("utf-8"))
-        for pr in prev_json.get("recipes", []):
-            prev_fingerprints[str(pr["id"])] = recipe_fingerprint(pr)
-
+    # 7. Daily incremental delta against previous store
     delta_recipes = [
         r for r in merged if prev_fingerprints.get(str(r["id"])) != recipe_fingerprint(r)
     ]
-
     deltas_meta: list[dict[str, Any]] = []
     if prev_fingerprints and delta_recipes:
-        delta_id = f"delta_{today_str}"
+        delta_id = f"delta_{today_str}_{len(delta_recipes)}"
         delta_rel = f"deltas/{today_str}.json.gz"
-        delta_payload = json.dumps(
+        delta_gz = _write_gzip_json(
+            out_dir / delta_rel,
             {
                 "id": delta_id,
                 "generatedAt": generated_at,
                 "count": len(delta_recipes),
                 "recipes": delta_recipes,
             },
-            separators=(",", ":"),
-        ).encode("utf-8")
-        delta_gz = gzip.compress(delta_payload, compresslevel=9)
-        (out_dir / delta_rel).write_bytes(delta_gz)
+        )
         deltas_meta.append(
             {
                 "id": delta_id,
@@ -423,73 +436,157 @@ def build_catalog(
             }
         )
 
-    # 6. Write manifest.json
+    # 8. Quota-safe D1 incremental delta SQL (Prod <= 3,500 recipes/run; Staging capped at 1,000 total)
+    merged_by_id = {str(r["id"]): r for r in merged}
+    merged_fp = {rid: recipe_fingerprint(r) for rid, r in merged_by_id.items()}
+
+    # --- Prod D1 ---
+    prod_synced: dict[str, str] = dict(state.get("d1ProdSyncedHashes") or {})
+    prod_deletes = [rid for rid in prod_synced if rid not in merged_by_id][:500]
+    prod_pending_upserts = [
+        r for rid, r in merged_by_id.items() if prod_synced.get(rid) != merged_fp[rid]
+    ][:d1_prod_max_recipes]
+    _write_d1_delta_sql(
+        prod_pending_upserts,
+        prod_deletes,
+        out_dir / "d1_delta_prod.sql",
+        label="production",
+    )
+    for rid in prod_deletes:
+        prod_synced.pop(rid, None)
+    for r in prod_pending_upserts:
+        rid = str(r["id"])
+        prod_synced[rid] = merged_fp[rid]
+    state["d1ProdSyncedHashes"] = prod_synced
+
+    # --- Staging D1 (capped sample so prod gets almost all daily D1 write quota) ---
+    staging_target = merged[: min(len(merged), d1_staging_max_total)]
+    staging_by_id = {str(r["id"]): r for r in staging_target}
+    staging_synced: dict[str, str] = dict(state.get("d1StagingSyncedHashes") or {})
+    staging_deletes = [rid for rid in staging_synced if rid not in staging_by_id][:250]
+    staging_upserts = [
+        r
+        for rid, r in staging_by_id.items()
+        if staging_synced.get(rid) != merged_fp[rid]
+    ][:400]
+    _write_d1_delta_sql(
+        staging_upserts,
+        staging_deletes,
+        out_dir / "d1_delta_staging.sql",
+        label=f"staging sample cap={d1_staging_max_total}",
+    )
+    for rid in staging_deletes:
+        staging_synced.pop(rid, None)
+    for r in staging_upserts:
+        rid = str(r["id"])
+        staging_synced[rid] = merged_fp[rid]
+    state["d1StagingSyncedHashes"] = staging_synced
+
+    # 9. Missing ingredients report (JSON + Markdown)
+    missing_bundle = _merge_missing_stats(state, tracker)
+    (out_dir / "unmatched_ingredients_report.json").write_text(
+        json.dumps(
+            {
+                "generatedAt": generated_at,
+                "thisRun": missing_bundle["runReport"],
+                "cumulative": missing_bundle["cumulativeReport"],
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (out_dir / "unmatched_ingredients_report.md").write_text(
+        missing_bundle["markdown"], encoding="utf-8"
+    )
+
+    # 10. Persist pipeline state & accumulated store for next resumable run
+    _write_gzip_json(pipeline_dir / "crawl_state.json.gz", state)
+    _write_gzip_json(
+        pipeline_dir / "catalog_store.json.gz",
+        {"version": version, "count": len(merged), "recipes": merged},
+    )
+
+    # 11. Popular tags summary + Manifest v2
+    tag_counts: Counter[str] = Counter()
+    source_counts: Counter[str] = Counter()
+    for r in merged:
+        source_counts[str(r.get("sourceName") or "Other")] += 1
+        for t in r.get("tags") or []:
+            tag_counts[str(t)] += 1
+
     manifest = {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "version": version,
         "generatedAt": generated_at,
         "totalRecipes": len(merged),
+        "totalShardSizeBytes": total_shard_bytes,
+        "shardCount": len(shards_meta),
+        "shards": shards_meta,
         "base": {
             "url": f"{base_url.rstrip('/')}/catalog_base.json.gz",
-            "count": len(merged),
-            "sizeBytes": len(base_gz_bytes),
+            "count": len(core_subset),
+            "sizeBytes": len(base_gz),
             "sha256": base_sha256,
         },
         "deltas": deltas_meta,
+        "topTags": [
+            {"tag": tag, "count": cnt} for tag, cnt in tag_counts.most_common(40)
+        ],
+        "stats": {
+            "deduplication": dedup_stats.to_dict(),
+            "d1ProdSyncedTotal": len(prod_synced),
+            "d1ProdBatchUpserts": len(prod_pending_upserts),
+            "d1StagingSyncedTotal": len(staging_synced),
+            "activeSources": len(source_counts),
+            "pantryIngredientCount": len(normalizer.profiles),
+        },
     }
     (out_dir / "manifest.json").write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
-
-    # 7. Write Cloudflare D1 seed SQL
-    write_d1_seed_sql(merged, out_dir / "d1_seed.sql")
-
     return manifest
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build Stew Pot shared recipe catalog")
-    parser.add_argument(
-        "--out-dir",
-        type=Path,
-        default=REPO_ROOT / "dist" / "catalog",
-        help="Output directory for manifest, gzipped snapshot, deltas & D1 SQL",
-    )
-    parser.add_argument(
-        "--curated",
-        type=Path,
-        default=DEFAULT_CURATED_PATH,
-        help="Path to bundled curated recipes JSON",
-    )
-    parser.add_argument(
-        "--previous-base",
-        type=Path,
-        default=None,
-        help="Optional previous catalog_base.json.gz to generate an incremental delta",
-    )
-    parser.add_argument(
-        "--base-url",
-        default="https://catalog.stewpot.app",
-        help="Public CDN base URL for manifest links",
-    )
-    parser.add_argument(
-        "--offline-curated-only",
-        action="store_true",
-        help="Skip online TheMealDB fetch (for offline tests)",
-    )
+    parser = argparse.ArgumentParser(description="Build Stew Pot shared recipe catalog v2")
+    parser.add_argument("--out-dir", type=Path, default=REPO_ROOT / "dist" / "catalog")
+    parser.add_argument("--curated", type=Path, default=DEFAULT_CURATED_PATH)
+    parser.add_argument("--sources", type=Path, default=DEFAULT_SOURCES_PATH)
+    parser.add_argument("--taxonomy", type=Path, default=DEFAULT_TAXONOMY_PATH)
+    parser.add_argument("--previous-store", type=Path, default=None)
+    parser.add_argument("--previous-state", type=Path, default=None)
+    parser.add_argument("--previous-base", type=Path, default=None, help="Deprecated alias for --previous-store")
+    parser.add_argument("--base-url", default="https://stewpot-edge.smkcasey.workers.dev/catalog")
+    parser.add_argument("--offline-curated-only", action="store_true")
+    parser.add_argument("--max-web-urls", type=int, default=2500)
+    parser.add_argument("--wikibooks-pages", type=int, default=250)
+    parser.add_argument("--shard-size", type=int, default=2500)
+    parser.add_argument("--d1-prod-max-recipes", type=int, default=3500)
+    parser.add_argument("--d1-staging-max-total", type=int, default=1000)
     args = parser.parse_args()
 
+    prev_store = args.previous_store or args.previous_base
     manifest = build_catalog(
         out_dir=args.out_dir,
         curated_path=args.curated,
-        include_themealdb=not args.offline_curated_only,
-        previous_base_path=args.previous_base,
+        sources_path=args.sources,
+        taxonomy_path=args.taxonomy,
+        previous_store_path=prev_store,
+        previous_state_path=args.previous_state,
         base_url=args.base_url,
+        offline_curated_only=args.offline_curated_only,
+        max_web_urls=args.max_web_urls,
+        wikibooks_pages=args.wikibooks_pages,
+        shard_size=args.shard_size,
+        d1_prod_max_recipes=args.d1_prod_max_recipes,
+        d1_staging_max_total=args.d1_staging_max_total,
     )
     print(
-        f"Built shared catalog {manifest['version']}: "
-        f"{manifest['totalRecipes']} recipes "
-        f"({manifest['base']['sizeBytes'] / 1024:.1f} KB gzipped)"
+        f"Built catalog {manifest['version']}: {manifest['totalRecipes']} recipes "
+        f"across {manifest['shardCount']} shards ({manifest['totalShardSizeBytes'] / 1024:.1f} KB gzipped) | "
+        f"D1 prod batch: +{manifest['stats']['d1ProdBatchUpserts']} "
+        f"(total synced: {manifest['stats']['d1ProdSyncedTotal']})"
     )
     return 0
 

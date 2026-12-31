@@ -1,0 +1,5189 @@
+{
+  "count": 534,
+  "ingredients": [
+    {
+      "key": "apple",
+      "name": "Apple",
+      "category": "fruit",
+      "aliases": [
+        "apples",
+        "honeycrisp apple",
+        "gala apple"
+      ]
+    },
+    {
+      "key": "banana",
+      "name": "Banana",
+      "category": "fruit",
+      "aliases": [
+        "bananas",
+        "ripe banana"
+      ]
+    },
+    {
+      "key": "blueberries",
+      "name": "Blueberries",
+      "category": "fruit",
+      "aliases": [
+        "blueberry",
+        "frozen blueberries",
+        "berries"
+      ]
+    },
+    {
+      "key": "strawberries",
+      "name": "Strawberries",
+      "category": "fruit",
+      "aliases": [
+        "strawberry",
+        "sliced strawberries"
+      ]
+    },
+    {
+      "key": "raspberries",
+      "name": "Raspberries",
+      "category": "fruit",
+      "aliases": [
+        "raspberry"
+      ]
+    },
+    {
+      "key": "blackberries",
+      "name": "Blackberries",
+      "category": "fruit",
+      "aliases": [
+        "blackberry"
+      ]
+    },
+    {
+      "key": "avocado",
+      "name": "Avocado",
+      "category": "fruit",
+      "aliases": [
+        "avocados",
+        "hass avocado"
+      ]
+    },
+    {
+      "key": "lemon",
+      "name": "Lemon",
+      "category": "fruit",
+      "aliases": [
+        "lemon juice",
+        "lemons",
+        "lemon zest"
+      ]
+    },
+    {
+      "key": "lime",
+      "name": "Lime",
+      "category": "fruit",
+      "aliases": [
+        "lime juice",
+        "limes"
+      ]
+    },
+    {
+      "key": "orange",
+      "name": "Orange",
+      "category": "fruit",
+      "aliases": [
+        "oranges",
+        "navel orange",
+        "mandarin"
+      ]
+    },
+    {
+      "key": "mango",
+      "name": "Mango",
+      "category": "fruit",
+      "aliases": [
+        "mangoes",
+        "frozen mango"
+      ]
+    },
+    {
+      "key": "pineapple",
+      "name": "Pineapple",
+      "category": "fruit",
+      "aliases": [
+        "pineapple chunks"
+      ]
+    },
+    {
+      "key": "grapes",
+      "name": "Red Grapes",
+      "category": "fruit",
+      "aliases": [
+        "grape",
+        "green grapes"
+      ]
+    },
+    {
+      "key": "peach",
+      "name": "Peach",
+      "category": "fruit",
+      "aliases": [
+        "peaches",
+        "nectarine"
+      ]
+    },
+    {
+      "key": "pear",
+      "name": "Pear",
+      "category": "fruit",
+      "aliases": [
+        "pears",
+        "bartlett pear"
+      ]
+    },
+    {
+      "key": "spinach",
+      "name": "Baby Spinach",
+      "category": "vegetable",
+      "aliases": [
+        "spinach",
+        "fresh spinach"
+      ]
+    },
+    {
+      "key": "kale",
+      "name": "Kale",
+      "category": "vegetable",
+      "aliases": [
+        "lacinato kale",
+        "curly kale"
+      ]
+    },
+    {
+      "key": "broccoli",
+      "name": "Broccoli Florets",
+      "category": "vegetable",
+      "aliases": [
+        "broccoli",
+        "steamed broccoli"
+      ]
+    },
+    {
+      "key": "tomato",
+      "name": "Tomatoes",
+      "category": "vegetable",
+      "aliases": [
+        "tomato",
+        "cherry tomatoes",
+        "diced tomatoes",
+        "roma tomato"
+      ]
+    },
+    {
+      "key": "onion",
+      "name": "Yellow Onion",
+      "category": "vegetable",
+      "aliases": [
+        "onion",
+        "sweet onion",
+        "onions"
+      ]
+    },
+    {
+      "key": "red_onion",
+      "name": "Red Onion",
+      "category": "vegetable",
+      "aliases": [
+        "purple onion"
+      ]
+    },
+    {
+      "key": "garlic",
+      "name": "Garlic",
+      "category": "vegetable",
+      "aliases": [
+        "garlic clove",
+        "garlic cloves",
+        "minced garlic"
+      ]
+    },
+    {
+      "key": "bell_pepper",
+      "name": "Bell Pepper",
+      "category": "vegetable",
+      "aliases": [
+        "red bell pepper",
+        "bell peppers",
+        "sweet pepper"
+      ]
+    },
+    {
+      "key": "carrot",
+      "name": "Carrots",
+      "category": "vegetable",
+      "aliases": [
+        "carrot",
+        "baby carrots"
+      ]
+    },
+    {
+      "key": "sweet_potato",
+      "name": "Sweet Potato",
+      "category": "vegetable",
+      "aliases": [
+        "sweet potatoes",
+        "yam"
+      ]
+    },
+    {
+      "key": "russet_potato",
+      "name": "Russet Potato",
+      "category": "vegetable",
+      "aliases": [
+        "potato",
+        "potatoes",
+        "yukon gold potato"
+      ]
+    },
+    {
+      "key": "cucumber",
+      "name": "Cucumber",
+      "category": "vegetable",
+      "aliases": [
+        "english cucumber",
+        "cucumbers"
+      ]
+    },
+    {
+      "key": "mushroom",
+      "name": "Mushrooms",
+      "category": "vegetable",
+      "aliases": [
+        "cremini mushrooms",
+        "button mushrooms",
+        "mushroom"
+      ]
+    },
+    {
+      "key": "zucchini",
+      "name": "Zucchini",
+      "category": "vegetable",
+      "aliases": [
+        "courgette",
+        "summer squash"
+      ]
+    },
+    {
+      "key": "asparagus",
+      "name": "Asparagus",
+      "category": "vegetable",
+      "aliases": [
+        "asparagus spears"
+      ]
+    },
+    {
+      "key": "cauliflower",
+      "name": "Cauliflower",
+      "category": "vegetable",
+      "aliases": [
+        "cauliflower rice",
+        "cauliflower florets"
+      ]
+    },
+    {
+      "key": "green_beans",
+      "name": "Green Beans",
+      "category": "vegetable",
+      "aliases": [
+        "string beans",
+        "haricots verts"
+      ]
+    },
+    {
+      "key": "celery",
+      "name": "Celery",
+      "category": "vegetable",
+      "aliases": [
+        "celery stalk",
+        "celery stalks"
+      ]
+    },
+    {
+      "key": "corn",
+      "name": "Sweet Corn",
+      "category": "vegetable",
+      "aliases": [
+        "corn kernels",
+        "frozen corn"
+      ]
+    },
+    {
+      "key": "romaine_lettuce",
+      "name": "Romaine Lettuce",
+      "category": "vegetable",
+      "aliases": [
+        "lettuce",
+        "mixed greens",
+        "salad greens"
+      ]
+    },
+    {
+      "key": "jalapeno",
+      "name": "Jalape\u00f1o Pepper",
+      "category": "vegetable",
+      "aliases": [
+        "jalapeno",
+        "serrano pepper"
+      ]
+    },
+    {
+      "key": "chicken_breast",
+      "name": "Chicken Breast",
+      "category": "protein",
+      "aliases": [
+        "chicken",
+        "boneless chicken",
+        "chicken tenderloin"
+      ]
+    },
+    {
+      "key": "chicken_thigh",
+      "name": "Chicken Thigh",
+      "category": "protein",
+      "aliases": [
+        "chicken thighs",
+        "boneless thighs"
+      ]
+    },
+    {
+      "key": "salmon",
+      "name": "Salmon Fillet",
+      "category": "protein",
+      "aliases": [
+        "salmon",
+        "atlantic salmon",
+        "wild salmon"
+      ]
+    },
+    {
+      "key": "tuna",
+      "name": "Canned Tuna",
+      "category": "protein",
+      "aliases": [
+        "tuna",
+        "albacore tuna"
+      ]
+    },
+    {
+      "key": "shrimp",
+      "name": "Shrimp",
+      "category": "protein",
+      "aliases": [
+        "prawns",
+        "raw shrimp"
+      ]
+    },
+    {
+      "key": "cod",
+      "name": "Cod Fillet",
+      "category": "protein",
+      "aliases": [
+        "white fish",
+        "tilapia",
+        "halibut"
+      ]
+    },
+    {
+      "key": "ground_turkey",
+      "name": "Ground Turkey (93% Lean)",
+      "category": "protein",
+      "aliases": [
+        "ground turkey",
+        "lean turkey",
+        "turkey mince"
+      ]
+    },
+    {
+      "key": "ground_beef",
+      "name": "Lean Ground Beef (90%)",
+      "category": "protein",
+      "aliases": [
+        "ground beef",
+        "beef mince",
+        "chuck beef"
+      ]
+    },
+    {
+      "key": "sirloin_steak",
+      "name": "Top Sirloin Steak",
+      "category": "protein",
+      "aliases": [
+        "steak",
+        "beef sirloin",
+        "flank steak"
+      ]
+    },
+    {
+      "key": "pork_tenderloin",
+      "name": "Pork Tenderloin",
+      "category": "protein",
+      "aliases": [
+        "pork loin",
+        "pork chop"
+      ]
+    },
+    {
+      "key": "tofu",
+      "name": "Firm Tofu",
+      "category": "protein",
+      "aliases": [
+        "tofu",
+        "extra firm tofu"
+      ]
+    },
+    {
+      "key": "tempeh",
+      "name": "Tempeh",
+      "category": "protein",
+      "aliases": [
+        "soy tempeh"
+      ]
+    },
+    {
+      "key": "edamame",
+      "name": "Shelled Edamame",
+      "category": "protein",
+      "aliases": [
+        "edamame",
+        "soybeans"
+      ]
+    },
+    {
+      "key": "turkey_bacon",
+      "name": "Turkey Bacon",
+      "category": "protein",
+      "aliases": [
+        "bacon"
+      ]
+    },
+    {
+      "key": "egg_whites",
+      "name": "Egg Whites",
+      "category": "protein",
+      "aliases": [
+        "liquid egg whites",
+        "egg white"
+      ]
+    },
+    {
+      "key": "eggs",
+      "name": "Eggs",
+      "category": "dairy",
+      "aliases": [
+        "egg",
+        "large egg",
+        "large eggs"
+      ]
+    },
+    {
+      "key": "greek_yogurt",
+      "name": "Plain Greek Yogurt (0%)",
+      "category": "dairy",
+      "aliases": [
+        "greek yogurt",
+        "yogurt",
+        "plain greek yogurt",
+        "nonfat greek yogurt"
+      ]
+    },
+    {
+      "key": "cottage_cheese",
+      "name": "Cottage Cheese (2%)",
+      "category": "dairy",
+      "aliases": [
+        "low fat cottage cheese",
+        "cottage cheese"
+      ]
+    },
+    {
+      "key": "sour_cream",
+      "name": "Sour Cream",
+      "category": "dairy",
+      "aliases": [
+        "light sour cream"
+      ]
+    },
+    {
+      "key": "milk",
+      "name": "Milk (2%)",
+      "category": "dairy",
+      "aliases": [
+        "milk",
+        "whole milk",
+        "2% milk",
+        "skim milk",
+        "dairy milk"
+      ]
+    },
+    {
+      "key": "almond_milk",
+      "name": "Almond Milk (Unsweetened)",
+      "category": "dairy",
+      "aliases": [
+        "almond milk",
+        "unsweetened almond milk",
+        "soy milk"
+      ]
+    },
+    {
+      "key": "oat_milk",
+      "name": "Oat Milk",
+      "category": "dairy",
+      "aliases": [
+        "unsweetened oat milk"
+      ]
+    },
+    {
+      "key": "cheddar",
+      "name": "Cheddar Cheese",
+      "category": "dairy",
+      "aliases": [
+        "cheddar",
+        "shredded cheddar",
+        "cheese"
+      ]
+    },
+    {
+      "key": "mozzarella",
+      "name": "Part-Skim Mozzarella",
+      "category": "dairy",
+      "aliases": [
+        "mozzarella cheese",
+        "fresh mozzarella"
+      ]
+    },
+    {
+      "key": "feta",
+      "name": "Feta Cheese",
+      "category": "dairy",
+      "aliases": [
+        "feta",
+        "crumbled feta"
+      ]
+    },
+    {
+      "key": "parmesan",
+      "name": "Parmesan Cheese",
+      "category": "dairy",
+      "aliases": [
+        "parmesan",
+        "parmigiano"
+      ]
+    },
+    {
+      "key": "cream_cheese",
+      "name": "Cream Cheese",
+      "category": "dairy",
+      "aliases": [
+        "neufchatel"
+      ]
+    },
+    {
+      "key": "ricotta",
+      "name": "Part-Skim Ricotta",
+      "category": "dairy",
+      "aliases": [
+        "ricotta cheese"
+      ]
+    },
+    {
+      "key": "oats",
+      "name": "Rolled Oats",
+      "category": "dryGoods",
+      "aliases": [
+        "oatmeal",
+        "old fashioned oats",
+        "quick oats"
+      ]
+    },
+    {
+      "key": "rice",
+      "name": "Jasmine Rice (Dry)",
+      "category": "dryGoods",
+      "aliases": [
+        "jasmine rice",
+        "white rice",
+        "cooked rice",
+        "rice"
+      ]
+    },
+    {
+      "key": "brown_rice",
+      "name": "Brown Rice (Dry)",
+      "category": "dryGoods",
+      "aliases": [
+        "whole grain rice"
+      ]
+    },
+    {
+      "key": "quinoa",
+      "name": "Quinoa (Dry)",
+      "category": "dryGoods",
+      "aliases": [
+        "quinoa",
+        "cooked quinoa",
+        "tri-color quinoa"
+      ]
+    },
+    {
+      "key": "pasta",
+      "name": "Whole Wheat Pasta",
+      "category": "dryGoods",
+      "aliases": [
+        "pasta",
+        "penne",
+        "spaghetti",
+        "macaroni"
+      ]
+    },
+    {
+      "key": "whole_wheat_bread",
+      "name": "Whole Grain Bread",
+      "category": "dryGoods",
+      "aliases": [
+        "bread",
+        "toast"
+      ]
+    },
+    {
+      "key": "sourdough_bread",
+      "name": "Sourdough Bread",
+      "category": "dryGoods",
+      "aliases": [
+        "sourdough"
+      ]
+    },
+    {
+      "key": "tortilla",
+      "name": "Whole Wheat Tortilla",
+      "category": "dryGoods",
+      "aliases": [
+        "tortillas",
+        "wrap",
+        "flour tortilla",
+        "corn tortilla"
+      ]
+    },
+    {
+      "key": "all_purpose_flour",
+      "name": "All-Purpose Flour",
+      "category": "dryGoods",
+      "aliases": [
+        "flour",
+        "wheat flour"
+      ]
+    },
+    {
+      "key": "almond_flour",
+      "name": "Almond Flour",
+      "category": "dryGoods",
+      "aliases": [
+        "almond meal"
+      ]
+    },
+    {
+      "key": "chickpeas",
+      "name": "Chickpeas (Cooked)",
+      "category": "dryGoods",
+      "aliases": [
+        "chickpeas",
+        "garbanzo beans",
+        "canned chickpeas"
+      ]
+    },
+    {
+      "key": "black_beans",
+      "name": "Black Beans (Cooked)",
+      "category": "dryGoods",
+      "aliases": [
+        "black beans",
+        "canned black beans",
+        "beans"
+      ]
+    },
+    {
+      "key": "kidney_beans",
+      "name": "Red Kidney Beans",
+      "category": "dryGoods",
+      "aliases": [
+        "kidney beans",
+        "red beans"
+      ]
+    },
+    {
+      "key": "lentils",
+      "name": "Red Lentils (Dry)",
+      "category": "dryGoods",
+      "aliases": [
+        "lentil",
+        "green lentils",
+        "brown lentils",
+        "red lentils"
+      ]
+    },
+    {
+      "key": "chia_seeds",
+      "name": "Chia Seeds",
+      "category": "dryGoods",
+      "aliases": [
+        "chia"
+      ]
+    },
+    {
+      "key": "flax_seeds",
+      "name": "Ground Flaxseed",
+      "category": "dryGoods",
+      "aliases": [
+        "flax seeds",
+        "flaxseed"
+      ]
+    },
+    {
+      "key": "almonds",
+      "name": "Almonds",
+      "category": "dryGoods",
+      "aliases": [
+        "sliced almonds",
+        "raw almonds"
+      ]
+    },
+    {
+      "key": "walnuts",
+      "name": "Walnuts",
+      "category": "dryGoods",
+      "aliases": [
+        "walnut halves",
+        "chopped walnuts"
+      ]
+    },
+    {
+      "key": "pumpkin_seeds",
+      "name": "Pumpkin Seeds (Pepitas)",
+      "category": "dryGoods",
+      "aliases": [
+        "pepitas"
+      ]
+    },
+    {
+      "key": "protein_powder",
+      "name": "Whey / Plant Protein Powder",
+      "category": "dryGoods",
+      "aliases": [
+        "whey protein",
+        "protein powder"
+      ]
+    },
+    {
+      "key": "dark_chocolate",
+      "name": "Dark Chocolate (70%)",
+      "category": "dryGoods",
+      "aliases": [
+        "chocolate chips",
+        "cocoa nibs"
+      ]
+    },
+    {
+      "key": "cocoa_powder",
+      "name": "Unsweetened Cocoa Powder",
+      "category": "dryGoods",
+      "aliases": [
+        "cocoa",
+        "cacao powder"
+      ]
+    },
+    {
+      "key": "kosher_salt",
+      "name": "Kosher Salt",
+      "category": "spice",
+      "aliases": [
+        "salt",
+        "sea salt",
+        "table salt"
+      ]
+    },
+    {
+      "key": "black_pepper",
+      "name": "Black Pepper",
+      "category": "spice",
+      "aliases": [
+        "peppercorns",
+        "cracked black pepper"
+      ]
+    },
+    {
+      "key": "garlic_powder",
+      "name": "Garlic Powder",
+      "category": "spice",
+      "aliases": [
+        "granulated garlic"
+      ]
+    },
+    {
+      "key": "onion_powder",
+      "name": "Onion Powder",
+      "category": "spice",
+      "aliases": [
+        "granulated onion"
+      ]
+    },
+    {
+      "key": "cumin",
+      "name": "Ground Cumin",
+      "category": "spice",
+      "aliases": [
+        "cumin",
+        "cumin seeds"
+      ]
+    },
+    {
+      "key": "smoked_paprika",
+      "name": "Smoked Paprika",
+      "category": "spice",
+      "aliases": [
+        "paprika",
+        "sweet paprika"
+      ]
+    },
+    {
+      "key": "chili_powder",
+      "name": "Chili Powder",
+      "category": "spice",
+      "aliases": [
+        "ancho chili powder"
+      ]
+    },
+    {
+      "key": "cayenne_pepper",
+      "name": "Cayenne Pepper",
+      "category": "spice",
+      "aliases": [
+        "cayenne"
+      ]
+    },
+    {
+      "key": "cinnamon",
+      "name": "Ground Cinnamon",
+      "category": "spice",
+      "aliases": [
+        "cinnamon",
+        "ceylon cinnamon"
+      ]
+    },
+    {
+      "key": "turmeric",
+      "name": "Ground Turmeric",
+      "category": "spice",
+      "aliases": [
+        "turmeric"
+      ]
+    },
+    {
+      "key": "oregano",
+      "name": "Dried Oregano",
+      "category": "spice",
+      "aliases": [
+        "oregano"
+      ]
+    },
+    {
+      "key": "basil_dried",
+      "name": "Dried Basil",
+      "category": "spice",
+      "aliases": [
+        "basil",
+        "fresh basil"
+      ]
+    },
+    {
+      "key": "thyme",
+      "name": "Dried Thyme",
+      "category": "spice",
+      "aliases": [
+        "fresh thyme"
+      ]
+    },
+    {
+      "key": "italian_seasoning",
+      "name": "Italian Seasoning",
+      "category": "spice",
+      "aliases": [
+        "herbs de provence"
+      ]
+    },
+    {
+      "key": "curry_powder",
+      "name": "Curry Powder",
+      "category": "spice",
+      "aliases": [
+        "garam masala",
+        "madras curry"
+      ]
+    },
+    {
+      "key": "red_pepper_flakes",
+      "name": "Crushed Red Pepper",
+      "category": "spice",
+      "aliases": [
+        "chili flakes",
+        "red pepper flakes"
+      ]
+    },
+    {
+      "key": "olive_oil",
+      "name": "Extra Virgin Olive Oil",
+      "category": "condiment",
+      "aliases": [
+        "olive oil",
+        "evoo"
+      ]
+    },
+    {
+      "key": "avocado_oil",
+      "name": "Avocado Oil",
+      "category": "condiment",
+      "aliases": [
+        "cooking oil",
+        "vegetable oil",
+        "canola oil"
+      ]
+    },
+    {
+      "key": "coconut_oil",
+      "name": "Coconut Oil",
+      "category": "condiment",
+      "aliases": [
+        "virgin coconut oil"
+      ]
+    },
+    {
+      "key": "butter",
+      "name": "Unsalted Butter",
+      "category": "condiment",
+      "aliases": [
+        "butter",
+        "salted butter",
+        "ghee"
+      ]
+    },
+    {
+      "key": "peanut_butter",
+      "name": "Peanut Butter",
+      "category": "condiment",
+      "aliases": [
+        "natural peanut butter",
+        "creamy peanut butter"
+      ]
+    },
+    {
+      "key": "almond_butter",
+      "name": "Almond Butter",
+      "category": "condiment",
+      "aliases": [
+        "creamy almond butter"
+      ]
+    },
+    {
+      "key": "tahini",
+      "name": "Tahini (Sesame Paste)",
+      "category": "condiment",
+      "aliases": [
+        "sesame paste"
+      ]
+    },
+    {
+      "key": "honey",
+      "name": "Honey",
+      "category": "condiment",
+      "aliases": [
+        "raw honey"
+      ]
+    },
+    {
+      "key": "maple_syrup",
+      "name": "Maple Syrup",
+      "category": "condiment",
+      "aliases": [
+        "pure maple syrup"
+      ]
+    },
+    {
+      "key": "soy_sauce",
+      "name": "Soy Sauce (Low Sodium)",
+      "category": "condiment",
+      "aliases": [
+        "soy sauce",
+        "tamari",
+        "coconut aminos"
+      ]
+    },
+    {
+      "key": "balsamic_vinegar",
+      "name": "Balsamic Vinegar",
+      "category": "condiment",
+      "aliases": [
+        "vinegar",
+        "red wine vinegar"
+      ]
+    },
+    {
+      "key": "apple_cider_vinegar",
+      "name": "Apple Cider Vinegar",
+      "category": "condiment",
+      "aliases": [
+        "acv"
+      ]
+    },
+    {
+      "key": "dijon_mustard",
+      "name": "Dijon Mustard",
+      "category": "condiment",
+      "aliases": [
+        "mustard",
+        "yellow mustard"
+      ]
+    },
+    {
+      "key": "salsa",
+      "name": "Chunky Salsa",
+      "category": "condiment",
+      "aliases": [
+        "pico de gallo",
+        "tomato salsa"
+      ]
+    },
+    {
+      "key": "hot_sauce",
+      "name": "Sriracha / Hot Sauce",
+      "category": "condiment",
+      "aliases": [
+        "sriracha",
+        "tabasco",
+        "chili sauce"
+      ]
+    },
+    {
+      "key": "chicken_broth",
+      "name": "Chicken Broth",
+      "category": "liquid",
+      "aliases": [
+        "chicken stock",
+        "bone broth"
+      ]
+    },
+    {
+      "key": "vegetable_broth",
+      "name": "Vegetable Broth",
+      "category": "liquid",
+      "aliases": [
+        "veggie broth",
+        "vegetable stock"
+      ]
+    },
+    {
+      "key": "beef_broth",
+      "name": "Beef Broth",
+      "category": "liquid",
+      "aliases": [
+        "beef stock"
+      ]
+    },
+    {
+      "key": "coconut_milk",
+      "name": "Coconut Milk (Canned)",
+      "category": "liquid",
+      "aliases": [
+        "light coconut milk"
+      ]
+    },
+    {
+      "key": "crushed_tomatoes",
+      "name": "Crushed Tomatoes (Canned)",
+      "category": "liquid",
+      "aliases": [
+        "tomato sauce",
+        "canned tomatoes"
+      ]
+    },
+    {
+      "key": "tomato_paste",
+      "name": "Tomato Paste",
+      "category": "liquid",
+      "aliases": [
+        "concentrated tomato paste"
+      ]
+    },
+    {
+      "key": "marinara_sauce",
+      "name": "Marinara Sauce",
+      "category": "liquid",
+      "aliases": [
+        "pasta sauce",
+        "spaghetti sauce"
+      ]
+    },
+    {
+      "key": "cherries",
+      "name": "Cherries",
+      "category": "fruit",
+      "aliases": [
+        "cherry",
+        "sweet cherries",
+        "tart cherries",
+        "pitted cherries"
+      ]
+    },
+    {
+      "key": "watermelon",
+      "name": "Watermelon",
+      "category": "fruit",
+      "aliases": [
+        "watermelon cubes"
+      ]
+    },
+    {
+      "key": "cantaloupe",
+      "name": "Cantaloupe",
+      "category": "fruit",
+      "aliases": [
+        "melon",
+        "rockmelon",
+        "honeydew"
+      ]
+    },
+    {
+      "key": "plum",
+      "name": "Plum",
+      "category": "fruit",
+      "aliases": [
+        "plums"
+      ]
+    },
+    {
+      "key": "apricot",
+      "name": "Apricot",
+      "category": "fruit",
+      "aliases": [
+        "apricots",
+        "dried apricots"
+      ]
+    },
+    {
+      "key": "fig",
+      "name": "Fig",
+      "category": "fruit",
+      "aliases": [
+        "figs",
+        "fresh figs",
+        "dried figs"
+      ]
+    },
+    {
+      "key": "pomegranate",
+      "name": "Pomegranate",
+      "category": "fruit",
+      "aliases": [
+        "pomegranate seeds",
+        "pomegranate arils"
+      ]
+    },
+    {
+      "key": "grapefruit",
+      "name": "Grapefruit",
+      "category": "fruit",
+      "aliases": [
+        "pink grapefruit",
+        "ruby grapefruit"
+      ]
+    },
+    {
+      "key": "kiwi",
+      "name": "Kiwi",
+      "category": "fruit",
+      "aliases": [
+        "kiwis",
+        "kiwifruit"
+      ]
+    },
+    {
+      "key": "dates",
+      "name": "Medjool Dates",
+      "category": "fruit",
+      "aliases": [
+        "date",
+        "pitted dates",
+        "medjool date"
+      ]
+    },
+    {
+      "key": "raisins",
+      "name": "Raisins",
+      "category": "fruit",
+      "aliases": [
+        "golden raisins",
+        "sultanas",
+        "currants"
+      ]
+    },
+    {
+      "key": "dried_cranberries",
+      "name": "Dried Cranberries",
+      "category": "fruit",
+      "aliases": [
+        "cranberries",
+        "craisins",
+        "fresh cranberries"
+      ]
+    },
+    {
+      "key": "shredded_coconut",
+      "name": "Shredded Coconut",
+      "category": "fruit",
+      "aliases": [
+        "coconut flakes",
+        "desiccated coconut",
+        "unsweetened coconut"
+      ]
+    },
+    {
+      "key": "clementine",
+      "name": "Clementine / Mandarin",
+      "category": "fruit",
+      "aliases": [
+        "mandarin",
+        "tangerine",
+        "satsuma",
+        "clementines"
+      ]
+    },
+    {
+      "key": "nectarine",
+      "name": "Nectarine",
+      "category": "fruit",
+      "aliases": [
+        "nectarines"
+      ]
+    },
+    {
+      "key": "plantain",
+      "name": "Plantain",
+      "category": "fruit",
+      "aliases": [
+        "plantains",
+        "sweet plantain"
+      ]
+    },
+    {
+      "key": "rhubarb",
+      "name": "Rhubarb",
+      "category": "fruit",
+      "aliases": [
+        "rhubarb stalks"
+      ]
+    },
+    {
+      "key": "papaya",
+      "name": "Papaya",
+      "category": "fruit",
+      "aliases": [
+        "green papaya"
+      ]
+    },
+    {
+      "key": "lemon_juice",
+      "name": "Lemon Juice",
+      "category": "fruit",
+      "aliases": [
+        "fresh lemon juice",
+        "lemon zest"
+      ]
+    },
+    {
+      "key": "lime_juice",
+      "name": "Lime Juice",
+      "category": "fruit",
+      "aliases": [
+        "fresh lime juice",
+        "lime zest"
+      ]
+    },
+    {
+      "key": "green_onion",
+      "name": "Green Onion / Scallion",
+      "category": "vegetable",
+      "aliases": [
+        "scallion",
+        "scallions",
+        "green onions",
+        "spring onion",
+        "spring onions"
+      ]
+    },
+    {
+      "key": "shallot",
+      "name": "Shallot",
+      "category": "vegetable",
+      "aliases": [
+        "shallots"
+      ]
+    },
+    {
+      "key": "leek",
+      "name": "Leek",
+      "category": "vegetable",
+      "aliases": [
+        "leeks"
+      ]
+    },
+    {
+      "key": "eggplant",
+      "name": "Eggplant / Aubergine",
+      "category": "vegetable",
+      "aliases": [
+        "aubergine",
+        "eggplants",
+        "aubergines",
+        "japanese eggplant"
+      ]
+    },
+    {
+      "key": "cabbage",
+      "name": "Green Cabbage",
+      "category": "vegetable",
+      "aliases": [
+        "savoy cabbage",
+        "napa cabbage",
+        "coleslaw mix",
+        "shredded cabbage"
+      ]
+    },
+    {
+      "key": "red_cabbage",
+      "name": "Red Cabbage",
+      "category": "vegetable",
+      "aliases": [
+        "purple cabbage"
+      ]
+    },
+    {
+      "key": "bok_choy",
+      "name": "Bok Choy",
+      "category": "vegetable",
+      "aliases": [
+        "pak choi",
+        "baby bok choy"
+      ]
+    },
+    {
+      "key": "brussels_sprouts",
+      "name": "Brussels Sprouts",
+      "category": "vegetable",
+      "aliases": [
+        "brussel sprouts"
+      ]
+    },
+    {
+      "key": "peas",
+      "name": "Green Peas",
+      "category": "vegetable",
+      "aliases": [
+        "sweet peas",
+        "frozen peas",
+        "garden peas",
+        "english peas"
+      ]
+    },
+    {
+      "key": "snap_peas",
+      "name": "Sugar Snap Peas",
+      "category": "vegetable",
+      "aliases": [
+        "snow peas",
+        "mangetout",
+        "sugar snap peas"
+      ]
+    },
+    {
+      "key": "radish",
+      "name": "Radish",
+      "category": "vegetable",
+      "aliases": [
+        "radishes",
+        "daikon"
+      ]
+    },
+    {
+      "key": "beet",
+      "name": "Beetroot / Beet",
+      "category": "vegetable",
+      "aliases": [
+        "beets",
+        "beetroot",
+        "golden beets"
+      ]
+    },
+    {
+      "key": "butternut_squash",
+      "name": "Butternut Squash",
+      "category": "vegetable",
+      "aliases": [
+        "acorn squash",
+        "winter squash",
+        "kabocha squash",
+        "delicata squash"
+      ]
+    },
+    {
+      "key": "pumpkin_puree",
+      "name": "Pumpkin Puree",
+      "category": "vegetable",
+      "aliases": [
+        "pumpkin",
+        "canned pumpkin"
+      ]
+    },
+    {
+      "key": "artichoke",
+      "name": "Artichoke Hearts",
+      "category": "vegetable",
+      "aliases": [
+        "artichokes",
+        "artichoke heart"
+      ]
+    },
+    {
+      "key": "fennel",
+      "name": "Fennel Bulb",
+      "category": "vegetable",
+      "aliases": [
+        "fennel bulbs"
+      ]
+    },
+    {
+      "key": "arugula",
+      "name": "Arugula / Rocket",
+      "category": "vegetable",
+      "aliases": [
+        "rocket",
+        "baby arugula",
+        "wild rocket",
+        "mixed greens",
+        "spring mix",
+        "watercress"
+      ]
+    },
+    {
+      "key": "cilantro",
+      "name": "Fresh Cilantro / Coriander",
+      "category": "vegetable",
+      "aliases": [
+        "coriander",
+        "coriander leaves",
+        "fresh coriander",
+        "cilantro leaves"
+      ]
+    },
+    {
+      "key": "parsley",
+      "name": "Fresh Parsley",
+      "category": "vegetable",
+      "aliases": [
+        "flat-leaf parsley",
+        "italian parsley",
+        "curly parsley"
+      ]
+    },
+    {
+      "key": "fresh_basil",
+      "name": "Fresh Basil",
+      "category": "vegetable",
+      "aliases": [
+        "basil",
+        "basil leaves",
+        "sweet basil",
+        "thai basil"
+      ]
+    },
+    {
+      "key": "fresh_mint",
+      "name": "Fresh Mint",
+      "category": "vegetable",
+      "aliases": [
+        "mint",
+        "mint leaves",
+        "spearmint"
+      ]
+    },
+    {
+      "key": "fresh_dill",
+      "name": "Fresh Dill",
+      "category": "vegetable",
+      "aliases": [
+        "dill",
+        "dill weed",
+        "dill fronds"
+      ]
+    },
+    {
+      "key": "chives",
+      "name": "Fresh Chives",
+      "category": "vegetable",
+      "aliases": [
+        "chive"
+      ]
+    },
+    {
+      "key": "fresh_rosemary",
+      "name": "Fresh Rosemary",
+      "category": "vegetable",
+      "aliases": [
+        "rosemary",
+        "rosemary sprigs"
+      ]
+    },
+    {
+      "key": "fresh_sage",
+      "name": "Fresh Sage",
+      "category": "vegetable",
+      "aliases": [
+        "sage",
+        "sage leaves"
+      ]
+    },
+    {
+      "key": "ginger",
+      "name": "Fresh Ginger Root",
+      "category": "vegetable",
+      "aliases": [
+        "ginger root",
+        "fresh ginger",
+        "minced ginger",
+        "grated ginger"
+      ]
+    },
+    {
+      "key": "lemongrass",
+      "name": "Lemongrass",
+      "category": "vegetable",
+      "aliases": [
+        "lemon grass",
+        "lemongrass paste"
+      ]
+    },
+    {
+      "key": "cherry_tomatoes",
+      "name": "Cherry Tomatoes",
+      "category": "vegetable",
+      "aliases": [
+        "grape tomatoes",
+        "cherry tomato",
+        "plum tomatoes",
+        "roma tomatoes"
+      ]
+    },
+    {
+      "key": "sun_dried_tomatoes",
+      "name": "Sun-Dried Tomatoes",
+      "category": "vegetable",
+      "aliases": [
+        "sundried tomatoes",
+        "sun dried tomato"
+      ]
+    },
+    {
+      "key": "yukon_potato",
+      "name": "Yukon Gold / Baby Potatoes",
+      "category": "vegetable",
+      "aliases": [
+        "baby potatoes",
+        "new potatoes",
+        "fingerling potatoes",
+        "red potatoes",
+        "yukon gold potatoes"
+      ]
+    },
+    {
+      "key": "parsnip",
+      "name": "Parsnip",
+      "category": "vegetable",
+      "aliases": [
+        "parsnips",
+        "turnip",
+        "turnips",
+        "rutabaga",
+        "swede"
+      ]
+    },
+    {
+      "key": "poblano_pepper",
+      "name": "Poblano / Chili Pepper",
+      "category": "vegetable",
+      "aliases": [
+        "serrano pepper",
+        "habanero",
+        "red chili",
+        "green chili",
+        "chilli",
+        "chilies",
+        "chillies",
+        "chipotle pepper"
+      ]
+    },
+    {
+      "key": "okra",
+      "name": "Okra",
+      "category": "vegetable",
+      "aliases": [
+        "ladyfingers"
+      ]
+    },
+    {
+      "key": "bean_sprouts",
+      "name": "Bean Sprouts",
+      "category": "vegetable",
+      "aliases": [
+        "mung bean sprouts",
+        "bamboo shoots",
+        "water chestnuts"
+      ]
+    },
+    {
+      "key": "bacon",
+      "name": "Bacon",
+      "category": "protein",
+      "aliases": [
+        "streaky bacon",
+        "smoked bacon",
+        "pancetta",
+        "lardons"
+      ]
+    },
+    {
+      "key": "prosciutto",
+      "name": "Prosciutto / Ham",
+      "category": "protein",
+      "aliases": [
+        "ham",
+        "deli ham",
+        "serrano ham",
+        "diced ham"
+      ]
+    },
+    {
+      "key": "pork_chop",
+      "name": "Pork Chop",
+      "category": "protein",
+      "aliases": [
+        "pork chops",
+        "pork loin",
+        "pork shoulder",
+        "pork butt",
+        "pork belly"
+      ]
+    },
+    {
+      "key": "ground_pork",
+      "name": "Ground Pork",
+      "category": "protein",
+      "aliases": [
+        "pork mince",
+        "minced pork"
+      ]
+    },
+    {
+      "key": "italian_sausage",
+      "name": "Italian Sausage",
+      "category": "protein",
+      "aliases": [
+        "sausage",
+        "sausages",
+        "pork sausage",
+        "chicken sausage",
+        "andouille sausage",
+        "kielbasa"
+      ]
+    },
+    {
+      "key": "chorizo",
+      "name": "Chorizo",
+      "category": "protein",
+      "aliases": [
+        "spanish chorizo",
+        "mexican chorizo"
+      ]
+    },
+    {
+      "key": "beef_chuck",
+      "name": "Beef Chuck / Stew Meat",
+      "category": "protein",
+      "aliases": [
+        "stew beef",
+        "beef stew meat",
+        "beef brisket",
+        "short ribs",
+        "flank steak",
+        "skirt steak",
+        "ribeye"
+      ]
+    },
+    {
+      "key": "lamb",
+      "name": "Lamb / Ground Lamb",
+      "category": "protein",
+      "aliases": [
+        "ground lamb",
+        "lamb chops",
+        "lamb shoulder",
+        "leg of lamb",
+        "lamb mince"
+      ]
+    },
+    {
+      "key": "turkey_breast",
+      "name": "Turkey Breast",
+      "category": "protein",
+      "aliases": [
+        "deli turkey",
+        "roast turkey",
+        "sliced turkey"
+      ]
+    },
+    {
+      "key": "chicken_drumsticks",
+      "name": "Chicken Drumsticks / Wings",
+      "category": "protein",
+      "aliases": [
+        "chicken wings",
+        "chicken legs",
+        "whole chicken",
+        "rotisserie chicken",
+        "shredded chicken"
+      ]
+    },
+    {
+      "key": "duck_breast",
+      "name": "Duck Breast",
+      "category": "protein",
+      "aliases": [
+        "duck",
+        "duck legs"
+      ]
+    },
+    {
+      "key": "tilapia",
+      "name": "Tilapia / White Fish",
+      "category": "protein",
+      "aliases": [
+        "white fish",
+        "haddock",
+        "pollock",
+        "sea bass",
+        "snapper",
+        "flounder",
+        "sole"
+      ]
+    },
+    {
+      "key": "halibut",
+      "name": "Halibut / Mahi-Mahi",
+      "category": "protein",
+      "aliases": [
+        "mahi mahi",
+        "mahi-mahi",
+        "swordfish",
+        "trout",
+        "mackerel"
+      ]
+    },
+    {
+      "key": "smoked_salmon",
+      "name": "Smoked Salmon",
+      "category": "protein",
+      "aliases": [
+        "lox"
+      ]
+    },
+    {
+      "key": "sardines",
+      "name": "Sardines",
+      "category": "protein",
+      "aliases": [
+        "canned sardines"
+      ]
+    },
+    {
+      "key": "anchovies",
+      "name": "Anchovies",
+      "category": "protein",
+      "aliases": [
+        "anchovy",
+        "anchovy fillets",
+        "anchovy paste"
+      ]
+    },
+    {
+      "key": "crab",
+      "name": "Crab Meat",
+      "category": "protein",
+      "aliases": [
+        "lump crab",
+        "lobster",
+        "crawfish"
+      ]
+    },
+    {
+      "key": "scallops",
+      "name": "Scallops",
+      "category": "protein",
+      "aliases": [
+        "sea scallops",
+        "bay scallops"
+      ]
+    },
+    {
+      "key": "mussels",
+      "name": "Mussels / Clams",
+      "category": "protein",
+      "aliases": [
+        "clams",
+        "oysters",
+        "canned clams"
+      ]
+    },
+    {
+      "key": "calamari",
+      "name": "Squid / Calamari",
+      "category": "protein",
+      "aliases": [
+        "squid",
+        "octopus"
+      ]
+    },
+    {
+      "key": "seitan",
+      "name": "Seitan",
+      "category": "protein",
+      "aliases": [
+        "wheat gluten",
+        "plant-based meat",
+        "veggie crumbles"
+      ]
+    },
+    {
+      "key": "pepperoni",
+      "name": "Pepperoni / Salami",
+      "category": "protein",
+      "aliases": [
+        "salami",
+        "genoa salami"
+      ]
+    },
+    {
+      "key": "egg_yolks",
+      "name": "Egg Yolks",
+      "category": "protein",
+      "aliases": [
+        "egg yolk"
+      ]
+    },
+    {
+      "key": "prawn",
+      "name": "King Prawns",
+      "category": "protein",
+      "aliases": [
+        "prawns",
+        "tiger prawns",
+        "jumbo shrimp"
+      ]
+    },
+    {
+      "key": "heavy_cream",
+      "name": "Heavy Cream / Double Cream",
+      "category": "dairy",
+      "aliases": [
+        "double cream",
+        "whipping cream",
+        "heavy whipping cream",
+        "single cream",
+        "light cream"
+      ]
+    },
+    {
+      "key": "half_and_half",
+      "name": "Half-and-Half",
+      "category": "dairy",
+      "aliases": [
+        "half and half",
+        "coffee cream"
+      ]
+    },
+    {
+      "key": "buttermilk",
+      "name": "Buttermilk",
+      "category": "dairy",
+      "aliases": [
+        "cultured buttermilk"
+      ]
+    },
+    {
+      "key": "goat_cheese",
+      "name": "Goat Cheese / Chevre",
+      "category": "dairy",
+      "aliases": [
+        "chevre",
+        "goats cheese"
+      ]
+    },
+    {
+      "key": "gruyere",
+      "name": "Gruy\u00e8re / Swiss Cheese",
+      "category": "dairy",
+      "aliases": [
+        "gruyere",
+        "swiss cheese",
+        "emmental",
+        "fontina",
+        "gouda"
+      ]
+    },
+    {
+      "key": "monterey_jack",
+      "name": "Monterey Jack / Pepper Jack",
+      "category": "dairy",
+      "aliases": [
+        "pepper jack",
+        "colby jack",
+        "provolone",
+        "havarti",
+        "mexican cheese blend"
+      ]
+    },
+    {
+      "key": "brie",
+      "name": "Brie / Camembert",
+      "category": "dairy",
+      "aliases": [
+        "camembert"
+      ]
+    },
+    {
+      "key": "blue_cheese",
+      "name": "Blue Cheese / Gorgonzola",
+      "category": "dairy",
+      "aliases": [
+        "gorgonzola",
+        "roquefort",
+        "stilton"
+      ]
+    },
+    {
+      "key": "queso_fresco",
+      "name": "Queso Fresco / Cotija",
+      "category": "dairy",
+      "aliases": [
+        "cotija",
+        "cotija cheese",
+        "paneer"
+      ]
+    },
+    {
+      "key": "halloumi",
+      "name": "Halloumi Cheese",
+      "category": "dairy",
+      "aliases": [
+        "halloumi"
+      ]
+    },
+    {
+      "key": "mascarpone",
+      "name": "Mascarpone",
+      "category": "dairy",
+      "aliases": [
+        "mascarpone cheese"
+      ]
+    },
+    {
+      "key": "creme_fraiche",
+      "name": "Cr\u00e8me Fra\u00eeche",
+      "category": "dairy",
+      "aliases": [
+        "creme fraiche"
+      ]
+    },
+    {
+      "key": "ghee",
+      "name": "Ghee (Clarified Butter)",
+      "category": "dairy",
+      "aliases": [
+        "clarified butter"
+      ]
+    },
+    {
+      "key": "condensed_milk",
+      "name": "Sweetened Condensed Milk",
+      "category": "dairy",
+      "aliases": [
+        "sweetened condensed milk"
+      ]
+    },
+    {
+      "key": "evaporated_milk",
+      "name": "Evaporated Milk",
+      "category": "dairy",
+      "aliases": [
+        "canned milk"
+      ]
+    },
+    {
+      "key": "pecorino",
+      "name": "Pecorino Romano",
+      "category": "dairy",
+      "aliases": [
+        "pecorino romano",
+        "asiago",
+        "manchego"
+      ]
+    },
+    {
+      "key": "kefir",
+      "name": "Kefir / Plain Yogurt",
+      "category": "dairy",
+      "aliases": [
+        "plain yogurt",
+        "natural yogurt",
+        "skyr",
+        "labneh"
+      ]
+    },
+    {
+      "key": "soy_milk",
+      "name": "Soy Milk",
+      "category": "dairy",
+      "aliases": [
+        "soymilk",
+        "cashew milk",
+        "coconut milk beverage"
+      ]
+    },
+    {
+      "key": "bread_flour",
+      "name": "Bread Flour",
+      "category": "dryGoods",
+      "aliases": [
+        "strong bread flour",
+        "00 flour",
+        "tipo 00 flour"
+      ]
+    },
+    {
+      "key": "whole_wheat_flour",
+      "name": "Whole Wheat Flour",
+      "category": "dryGoods",
+      "aliases": [
+        "wholemeal flour",
+        "spelt flour",
+        "rye flour",
+        "cake flour",
+        "self-raising flour"
+      ]
+    },
+    {
+      "key": "cornstarch",
+      "name": "Cornstarch / Cornflour",
+      "category": "dryGoods",
+      "aliases": [
+        "cornflour",
+        "corn starch",
+        "arrowroot",
+        "tapioca starch",
+        "potato starch"
+      ]
+    },
+    {
+      "key": "cornmeal",
+      "name": "Cornmeal / Polenta",
+      "category": "dryGoods",
+      "aliases": [
+        "polenta",
+        "grits",
+        "masa harina"
+      ]
+    },
+    {
+      "key": "baking_powder",
+      "name": "Baking Powder",
+      "category": "dryGoods",
+      "aliases": [
+        "double-acting baking powder"
+      ]
+    },
+    {
+      "key": "baking_soda",
+      "name": "Baking Soda / Bicarbonate",
+      "category": "dryGoods",
+      "aliases": [
+        "bicarbonate of soda",
+        "bicarb",
+        "sodium bicarbonate"
+      ]
+    },
+    {
+      "key": "yeast",
+      "name": "Active Dry / Instant Yeast",
+      "category": "dryGoods",
+      "aliases": [
+        "instant yeast",
+        "active dry yeast",
+        "dry yeast",
+        "fast-action yeast"
+      ]
+    },
+    {
+      "key": "sugar",
+      "name": "Granulated Sugar",
+      "category": "dryGoods",
+      "aliases": [
+        "white sugar",
+        "caster sugar",
+        "cane sugar",
+        "granulated white sugar",
+        "superfine sugar"
+      ]
+    },
+    {
+      "key": "brown_sugar",
+      "name": "Brown Sugar",
+      "category": "dryGoods",
+      "aliases": [
+        "light brown sugar",
+        "dark brown sugar",
+        "muscovado sugar",
+        "demerara sugar",
+        "coconut sugar"
+      ]
+    },
+    {
+      "key": "powdered_sugar",
+      "name": "Powdered / Icing Sugar",
+      "category": "dryGoods",
+      "aliases": [
+        "icing sugar",
+        "confectioners sugar",
+        "confectioners' sugar"
+      ]
+    },
+    {
+      "key": "vanilla_extract",
+      "name": "Vanilla Extract",
+      "category": "dryGoods",
+      "aliases": [
+        "pure vanilla extract",
+        "vanilla bean paste",
+        "vanilla",
+        "almond extract"
+      ]
+    },
+    {
+      "key": "panko",
+      "name": "Panko / Breadcrumbs",
+      "category": "dryGoods",
+      "aliases": [
+        "breadcrumbs",
+        "bread crumbs",
+        "panko breadcrumbs",
+        "italian breadcrumbs"
+      ]
+    },
+    {
+      "key": "arborio_rice",
+      "name": "Arborio / Risotto Rice",
+      "category": "dryGoods",
+      "aliases": [
+        "risotto rice",
+        "sushi rice",
+        "basmati rice",
+        "jasmine rice",
+        "wild rice"
+      ]
+    },
+    {
+      "key": "couscous",
+      "name": "Couscous",
+      "category": "dryGoods",
+      "aliases": [
+        "pearl couscous",
+        "israeli couscous"
+      ]
+    },
+    {
+      "key": "farro",
+      "name": "Farro / Barley",
+      "category": "dryGoods",
+      "aliases": [
+        "barley",
+        "pearl barley",
+        "bulgur",
+        "bulgur wheat",
+        "freekeh",
+        "millet"
+      ]
+    },
+    {
+      "key": "rice_noodles",
+      "name": "Rice Noodles",
+      "category": "dryGoods",
+      "aliases": [
+        "pad thai noodles",
+        "vermicelli",
+        "glass noodles"
+      ]
+    },
+    {
+      "key": "ramen_noodles",
+      "name": "Ramen / Udon / Egg Noodles",
+      "category": "dryGoods",
+      "aliases": [
+        "udon",
+        "udon noodles",
+        "soba noodles",
+        "egg noodles",
+        "lo mein noodles",
+        "noodles"
+      ]
+    },
+    {
+      "key": "orzo",
+      "name": "Orzo",
+      "category": "dryGoods",
+      "aliases": [
+        "orzo pasta",
+        "lasagna noodles",
+        "spaghetti",
+        "penne",
+        "rigatoni",
+        "fettuccine",
+        "macaroni",
+        "fusilli",
+        "linguine"
+      ]
+    },
+    {
+      "key": "gnocchi",
+      "name": "Potato Gnocchi",
+      "category": "dryGoods",
+      "aliases": [
+        "gnocchi"
+      ]
+    },
+    {
+      "key": "white_beans",
+      "name": "White / Cannellini Beans",
+      "category": "dryGoods",
+      "aliases": [
+        "cannellini beans",
+        "great northern beans",
+        "navy beans",
+        "butter beans",
+        "lima beans"
+      ]
+    },
+    {
+      "key": "pinto_beans",
+      "name": "Pinto Beans",
+      "category": "dryGoods",
+      "aliases": [
+        "refried beans",
+        "borlotti beans",
+        "split peas"
+      ]
+    },
+    {
+      "key": "pecans",
+      "name": "Pecans",
+      "category": "dryGoods",
+      "aliases": [
+        "pecan halves",
+        "chopped pecans"
+      ]
+    },
+    {
+      "key": "cashews",
+      "name": "Cashews",
+      "category": "dryGoods",
+      "aliases": [
+        "raw cashews",
+        "roasted cashews"
+      ]
+    },
+    {
+      "key": "pistachios",
+      "name": "Pistachios",
+      "category": "dryGoods",
+      "aliases": [
+        "shelled pistachios",
+        "hazelnuts",
+        "macadamia nuts"
+      ]
+    },
+    {
+      "key": "pine_nuts",
+      "name": "Pine Nuts",
+      "category": "dryGoods",
+      "aliases": [
+        "pignoli",
+        "pine nut"
+      ]
+    },
+    {
+      "key": "peanuts",
+      "name": "Peanuts",
+      "category": "dryGoods",
+      "aliases": [
+        "roasted peanuts",
+        "crushed peanuts"
+      ]
+    },
+    {
+      "key": "sesame_seeds",
+      "name": "Sesame Seeds",
+      "category": "dryGoods",
+      "aliases": [
+        "toasted sesame seeds",
+        "black sesame seeds"
+      ]
+    },
+    {
+      "key": "sunflower_seeds",
+      "name": "Sunflower / Hemp Seeds",
+      "category": "dryGoods",
+      "aliases": [
+        "hemp seeds",
+        "hemp hearts",
+        "poppy seeds"
+      ]
+    },
+    {
+      "key": "baguette",
+      "name": "Baguette / Ciabatta",
+      "category": "dryGoods",
+      "aliases": [
+        "ciabatta",
+        "crusty bread",
+        "french bread",
+        "brioche",
+        "white bread",
+        "sandwich bread",
+        "croutons"
+      ]
+    },
+    {
+      "key": "pita_bread",
+      "name": "Pita / Naan / Flatbread",
+      "category": "dryGoods",
+      "aliases": [
+        "naan",
+        "flatbread",
+        "pita",
+        "pitta",
+        "english muffin",
+        "bagel"
+      ]
+    },
+    {
+      "key": "pizza_dough",
+      "name": "Pizza / Pie Dough",
+      "category": "dryGoods",
+      "aliases": [
+        "puff pastry",
+        "pie crust",
+        "phyllo dough",
+        "filo pastry",
+        "wonton wrappers"
+      ]
+    },
+    {
+      "key": "tortilla_chips",
+      "name": "Tortilla Chips / Crackers",
+      "category": "dryGoods",
+      "aliases": [
+        "crackers",
+        "taco shells",
+        "corn tortillas",
+        "flour tortillas"
+      ]
+    },
+    {
+      "key": "granola",
+      "name": "Granola",
+      "category": "dryGoods",
+      "aliases": [
+        "muesli"
+      ]
+    },
+    {
+      "key": "chocolate_chips",
+      "name": "Chocolate Chips",
+      "category": "dryGoods",
+      "aliases": [
+        "semi-sweet chocolate chips",
+        "milk chocolate",
+        "white chocolate",
+        "baking chocolate"
+      ]
+    },
+    {
+      "key": "coconut_flour",
+      "name": "Coconut Flour",
+      "category": "dryGoods",
+      "aliases": [
+        "chickpea flour",
+        "besan",
+        "oat flour",
+        "rice flour"
+      ]
+    },
+    {
+      "key": "nori",
+      "name": "Nori / Seaweed Sheets",
+      "category": "dryGoods",
+      "aliases": [
+        "seaweed",
+        "kombu",
+        "wakame"
+      ]
+    },
+    {
+      "key": "gelatin",
+      "name": "Gelatin / Agar",
+      "category": "dryGoods",
+      "aliases": [
+        "agar",
+        "pectin"
+      ]
+    },
+    {
+      "key": "nutritional_yeast",
+      "name": "Nutritional Yeast",
+      "category": "dryGoods",
+      "aliases": [
+        "nooch"
+      ]
+    },
+    {
+      "key": "bay_leaf",
+      "name": "Bay Leaves",
+      "category": "spice",
+      "aliases": [
+        "bay leaf"
+      ]
+    },
+    {
+      "key": "nutmeg",
+      "name": "Nutmeg",
+      "category": "spice",
+      "aliases": [
+        "ground nutmeg",
+        "mace"
+      ]
+    },
+    {
+      "key": "ground_ginger",
+      "name": "Ground Ginger",
+      "category": "spice",
+      "aliases": [
+        "ginger powder",
+        "dried ginger"
+      ]
+    },
+    {
+      "key": "cloves",
+      "name": "Cloves",
+      "category": "spice",
+      "aliases": [
+        "ground cloves",
+        "whole cloves"
+      ]
+    },
+    {
+      "key": "allspice",
+      "name": "Allspice",
+      "category": "spice",
+      "aliases": [
+        "ground allspice",
+        "pumpkin pie spice",
+        "mixed spice"
+      ]
+    },
+    {
+      "key": "cardamom",
+      "name": "Cardamom",
+      "category": "spice",
+      "aliases": [
+        "ground cardamom",
+        "cardamom pods"
+      ]
+    },
+    {
+      "key": "ground_coriander",
+      "name": "Ground Coriander",
+      "category": "spice",
+      "aliases": [
+        "coriander seed",
+        "coriander seeds",
+        "coriander powder"
+      ]
+    },
+    {
+      "key": "fennel_seed",
+      "name": "Fennel Seeds",
+      "category": "spice",
+      "aliases": [
+        "fennel seeds",
+        "caraway seeds",
+        "anise seed",
+        "celery seed"
+      ]
+    },
+    {
+      "key": "mustard_seed",
+      "name": "Mustard Seed / Powder",
+      "category": "spice",
+      "aliases": [
+        "mustard seeds",
+        "dry mustard",
+        "mustard powder"
+      ]
+    },
+    {
+      "key": "star_anise",
+      "name": "Star Anise",
+      "category": "spice",
+      "aliases": [
+        "chinese five spice",
+        "five spice",
+        "five-spice powder"
+      ]
+    },
+    {
+      "key": "saffron",
+      "name": "Saffron Threads",
+      "category": "spice",
+      "aliases": [
+        "saffron"
+      ]
+    },
+    {
+      "key": "sumac",
+      "name": "Sumac",
+      "category": "spice",
+      "aliases": [
+        "ground sumac"
+      ]
+    },
+    {
+      "key": "zaatar",
+      "name": "Za'atar",
+      "category": "spice",
+      "aliases": [
+        "za'atar",
+        "zaatar seasoning",
+        "dukkah",
+        "ras el hanout"
+      ]
+    },
+    {
+      "key": "garam_masala",
+      "name": "Garam Masala",
+      "category": "spice",
+      "aliases": [
+        "tandoori masala",
+        "chaat masala"
+      ]
+    },
+    {
+      "key": "cajun_seasoning",
+      "name": "Cajun / Creole Seasoning",
+      "category": "spice",
+      "aliases": [
+        "creole seasoning",
+        "old bay",
+        "blackening seasoning"
+      ]
+    },
+    {
+      "key": "taco_seasoning",
+      "name": "Taco / Fajita Seasoning",
+      "category": "spice",
+      "aliases": [
+        "fajita seasoning",
+        "ranch seasoning",
+        "everything bagel seasoning"
+      ]
+    },
+    {
+      "key": "herbes_de_provence",
+      "name": "Herbes de Provence",
+      "category": "spice",
+      "aliases": [
+        "herbs de provence",
+        "marjoram",
+        "tarragon",
+        "savory"
+      ]
+    },
+    {
+      "key": "white_pepper",
+      "name": "White Pepper",
+      "category": "spice",
+      "aliases": [
+        "ground white pepper",
+        "peppercorns"
+      ]
+    },
+    {
+      "key": "chipotle_powder",
+      "name": "Chipotle / Ancho Chili Powder",
+      "category": "spice",
+      "aliases": [
+        "ancho chili powder",
+        "guajillo",
+        "aleppo pepper",
+        "gochugaru"
+      ]
+    },
+    {
+      "key": "dried_rosemary",
+      "name": "Dried Rosemary",
+      "category": "spice",
+      "aliases": [
+        "dried sage",
+        "poultry seasoning"
+      ]
+    },
+    {
+      "key": "dried_parsley",
+      "name": "Dried Parsley",
+      "category": "spice",
+      "aliases": [
+        "dried dill",
+        "dried mint",
+        "dried chives"
+      ]
+    },
+    {
+      "key": "fenugreek",
+      "name": "Fenugreek",
+      "category": "spice",
+      "aliases": [
+        "fenugreek seeds",
+        "kasuri methi",
+        "fenugreek leaves"
+      ]
+    },
+    {
+      "key": "matcha",
+      "name": "Matcha Powder",
+      "category": "spice",
+      "aliases": [
+        "matcha green tea"
+      ]
+    },
+    {
+      "key": "sea_salt",
+      "name": "Flaky Sea Salt",
+      "category": "spice",
+      "aliases": [
+        "maldon salt",
+        "fleur de sel",
+        "pink himalayan salt",
+        "table salt",
+        "fine sea salt"
+      ]
+    },
+    {
+      "key": "sesame_oil",
+      "name": "Toasted Sesame Oil",
+      "category": "condiment",
+      "aliases": [
+        "dark sesame oil"
+      ]
+    },
+    {
+      "key": "vegetable_oil",
+      "name": "Vegetable / Canola Oil",
+      "category": "condiment",
+      "aliases": [
+        "canola oil",
+        "rapeseed oil",
+        "sunflower oil",
+        "neutral oil",
+        "grapeseed oil",
+        "peanut oil",
+        "cooking spray"
+      ]
+    },
+    {
+      "key": "red_wine_vinegar",
+      "name": "Red Wine Vinegar",
+      "category": "condiment",
+      "aliases": [
+        "sherry vinegar",
+        "champagne vinegar"
+      ]
+    },
+    {
+      "key": "white_wine_vinegar",
+      "name": "White Wine Vinegar",
+      "category": "condiment",
+      "aliases": [
+        "white vinegar",
+        "distilled white vinegar",
+        "malt vinegar",
+        "vinegar"
+      ]
+    },
+    {
+      "key": "rice_vinegar",
+      "name": "Rice Vinegar",
+      "category": "condiment",
+      "aliases": [
+        "rice wine vinegar",
+        "seasoned rice vinegar",
+        "black vinegar"
+      ]
+    },
+    {
+      "key": "worcestershire_sauce",
+      "name": "Worcestershire Sauce",
+      "category": "condiment",
+      "aliases": [
+        "worcestershire"
+      ]
+    },
+    {
+      "key": "fish_sauce",
+      "name": "Fish Sauce",
+      "category": "condiment",
+      "aliases": [
+        "nam pla"
+      ]
+    },
+    {
+      "key": "oyster_sauce",
+      "name": "Oyster Sauce",
+      "category": "condiment",
+      "aliases": [
+        "vegetarian oyster sauce"
+      ]
+    },
+    {
+      "key": "hoisin_sauce",
+      "name": "Hoisin Sauce",
+      "category": "condiment",
+      "aliases": [
+        "teriyaki sauce",
+        "sweet chili sauce"
+      ]
+    },
+    {
+      "key": "gochujang",
+      "name": "Gochujang",
+      "category": "condiment",
+      "aliases": [
+        "korean chili paste"
+      ]
+    },
+    {
+      "key": "miso_paste",
+      "name": "Miso Paste",
+      "category": "condiment",
+      "aliases": [
+        "white miso",
+        "red miso",
+        "miso"
+      ]
+    },
+    {
+      "key": "chili_crisp",
+      "name": "Chili Crisp / Chili Oil",
+      "category": "condiment",
+      "aliases": [
+        "chili oil",
+        "sambal oelek",
+        "harissa",
+        "harissa paste"
+      ]
+    },
+    {
+      "key": "sriracha",
+      "name": "Sriracha",
+      "category": "condiment",
+      "aliases": [
+        "sriracha sauce",
+        "chili garlic sauce"
+      ]
+    },
+    {
+      "key": "curry_paste",
+      "name": "Thai Curry Paste",
+      "category": "condiment",
+      "aliases": [
+        "red curry paste",
+        "green curry paste",
+        "yellow curry paste",
+        "massaman curry paste"
+      ]
+    },
+    {
+      "key": "pesto",
+      "name": "Basil Pesto",
+      "category": "condiment",
+      "aliases": [
+        "green pesto",
+        "red pesto"
+      ]
+    },
+    {
+      "key": "mayonnaise",
+      "name": "Mayonnaise",
+      "category": "condiment",
+      "aliases": [
+        "mayo",
+        "kewpie mayo",
+        "aioli"
+      ]
+    },
+    {
+      "key": "ketchup",
+      "name": "Ketchup",
+      "category": "condiment",
+      "aliases": [
+        "tomato ketchup"
+      ]
+    },
+    {
+      "key": "yellow_mustard",
+      "name": "Yellow / Whole Grain Mustard",
+      "category": "condiment",
+      "aliases": [
+        "whole grain mustard",
+        "wholegrain mustard",
+        "spicy brown mustard",
+        "honey mustard",
+        "mustard"
+      ]
+    },
+    {
+      "key": "bbq_sauce",
+      "name": "BBQ Sauce",
+      "category": "condiment",
+      "aliases": [
+        "barbecue sauce",
+        "buffalo sauce",
+        "enchilada sauce"
+      ]
+    },
+    {
+      "key": "capers",
+      "name": "Capers",
+      "category": "condiment",
+      "aliases": [
+        "caper"
+      ]
+    },
+    {
+      "key": "olives",
+      "name": "Olives (Kalamata / Green)",
+      "category": "condiment",
+      "aliases": [
+        "kalamata olives",
+        "black olives",
+        "green olives",
+        "castelvetrano olives"
+      ]
+    },
+    {
+      "key": "pickles",
+      "name": "Dill Pickles / Cornichons",
+      "category": "condiment",
+      "aliases": [
+        "cornichons",
+        "gherkins",
+        "relish",
+        "pickled jalapenos",
+        "kimchi",
+        "sauerkraut"
+      ]
+    },
+    {
+      "key": "jam",
+      "name": "Fruit Jam / Preserves",
+      "category": "condiment",
+      "aliases": [
+        "strawberry jam",
+        "apricot jam",
+        "marmalade",
+        "jelly",
+        "preserves",
+        "chutney"
+      ]
+    },
+    {
+      "key": "molasses",
+      "name": "Molasses / Treacle",
+      "category": "condiment",
+      "aliases": [
+        "black treacle",
+        "golden syrup",
+        "agave",
+        "agave nectar",
+        "corn syrup",
+        "pomegranate molasses"
+      ]
+    },
+    {
+      "key": "tamarind_paste",
+      "name": "Tamarind Paste",
+      "category": "condiment",
+      "aliases": [
+        "tamarind concentrate"
+      ]
+    },
+    {
+      "key": "hummus",
+      "name": "Hummus",
+      "category": "condiment",
+      "aliases": [
+        "roasted red pepper hummus",
+        "guacamole",
+        "tzatziki"
+      ]
+    },
+    {
+      "key": "tamari",
+      "name": "Tamari / Coconut Aminos",
+      "category": "condiment",
+      "aliases": [
+        "coconut aminos",
+        "liquid aminos",
+        "dark soy sauce",
+        "light soy sauce"
+      ]
+    },
+    {
+      "key": "ranch_dressing",
+      "name": "Salad Dressing / Vinaigrette",
+      "category": "condiment",
+      "aliases": [
+        "caesar dressing",
+        "italian dressing",
+        "vinaigrette",
+        "balsamic glaze"
+      ]
+    },
+    {
+      "key": "bone_broth",
+      "name": "Bone Broth",
+      "category": "liquid",
+      "aliases": [
+        "chicken bone broth",
+        "beef bone broth",
+        "turkey stock"
+      ]
+    },
+    {
+      "key": "fish_stock",
+      "name": "Fish Stock / Dashi",
+      "category": "liquid",
+      "aliases": [
+        "dashi",
+        "clam juice",
+        "seafood stock",
+        "seafood broth"
+      ]
+    },
+    {
+      "key": "coconut_cream",
+      "name": "Coconut Cream",
+      "category": "liquid",
+      "aliases": [
+        "cream of coconut"
+      ]
+    },
+    {
+      "key": "white_wine",
+      "name": "Dry White Wine",
+      "category": "liquid",
+      "aliases": [
+        "white cooking wine",
+        "pinot grigio",
+        "sauvignon blanc",
+        "chardonnay",
+        "vermouth"
+      ]
+    },
+    {
+      "key": "red_wine",
+      "name": "Dry Red Wine",
+      "category": "liquid",
+      "aliases": [
+        "red cooking wine",
+        "cabernet",
+        "merlot",
+        "pinot noir"
+      ]
+    },
+    {
+      "key": "mirin",
+      "name": "Mirin",
+      "category": "liquid",
+      "aliases": [
+        "sweet rice wine"
+      ]
+    },
+    {
+      "key": "shaoxing_wine",
+      "name": "Shaoxing Wine / Sake",
+      "category": "liquid",
+      "aliases": [
+        "sake",
+        "rice wine",
+        "chinese cooking wine",
+        "dry sherry",
+        "sherry",
+        "marsala",
+        "brandy",
+        "bourbon",
+        "rum"
+      ]
+    },
+    {
+      "key": "orange_juice",
+      "name": "Orange Juice",
+      "category": "liquid",
+      "aliases": [
+        "fresh orange juice",
+        "apple juice",
+        "apple cider",
+        "pineapple juice",
+        "cranberry juice",
+        "pomegranate juice"
+      ]
+    },
+    {
+      "key": "tomato_sauce",
+      "name": "Tomato Sauce / Passata",
+      "category": "liquid",
+      "aliases": [
+        "passata",
+        "tomato puree",
+        "diced tomatoes",
+        "fire-roasted tomatoes",
+        "san marzano tomatoes",
+        "stewed tomatoes"
+      ]
+    },
+    {
+      "key": "coffee",
+      "name": "Brewed Coffee / Espresso",
+      "category": "liquid",
+      "aliases": [
+        "espresso",
+        "espresso powder",
+        "instant coffee",
+        "cold brew"
+      ]
+    },
+    {
+      "key": "beer",
+      "name": "Beer / Ale / Stout",
+      "category": "liquid",
+      "aliases": [
+        "lager",
+        "stout",
+        "ale",
+        "hard cider"
+      ]
+    },
+    {
+      "key": "water",
+      "name": "Water",
+      "category": "liquid",
+      "aliases": [
+        "warm water",
+        "cold water",
+        "boiling water",
+        "ice water",
+        "sparkling water",
+        "club soda"
+      ]
+    },
+    {
+      "key": "bouillon",
+      "name": "Bouillon Cube / Stock Paste",
+      "category": "liquid",
+      "aliases": [
+        "chicken bouillon",
+        "beef bouillon",
+        "vegetable bouillon",
+        "stock cube",
+        "better than bouillon"
+      ]
+    },
+    {
+      "key": "coconut_water",
+      "name": "Coconut Water",
+      "category": "liquid",
+      "aliases": [
+        "coconut water"
+      ]
+    },
+    {
+      "key": "persimmon",
+      "name": "Persimmon",
+      "category": "fruit",
+      "aliases": [
+        "fuyu persimmon",
+        "hachiya persimmon",
+        "persimmons"
+      ]
+    },
+    {
+      "key": "guava",
+      "name": "Guava",
+      "category": "fruit",
+      "aliases": [
+        "guavas",
+        "pink guava"
+      ]
+    },
+    {
+      "key": "lychee",
+      "name": "Lychee",
+      "category": "fruit",
+      "aliases": [
+        "lychees",
+        "rambutan"
+      ]
+    },
+    {
+      "key": "passion_fruit",
+      "name": "Passion Fruit",
+      "category": "fruit",
+      "aliases": [
+        "passionfruit",
+        "passion fruit pulp"
+      ]
+    },
+    {
+      "key": "dragon_fruit",
+      "name": "Dragon Fruit",
+      "category": "fruit",
+      "aliases": [
+        "pitaya",
+        "dragonfruit"
+      ]
+    },
+    {
+      "key": "kumquat",
+      "name": "Kumquat",
+      "category": "fruit",
+      "aliases": [
+        "kumquats"
+      ]
+    },
+    {
+      "key": "blood_orange",
+      "name": "Blood Orange",
+      "category": "fruit",
+      "aliases": [
+        "blood oranges",
+        "cara cara orange"
+      ]
+    },
+    {
+      "key": "meyer_lemon",
+      "name": "Meyer Lemon",
+      "category": "fruit",
+      "aliases": [
+        "meyer lemons",
+        "preserved lemon",
+        "preserved lemons"
+      ]
+    },
+    {
+      "key": "key_lime",
+      "name": "Key Lime",
+      "category": "fruit",
+      "aliases": [
+        "key limes",
+        "key lime juice"
+      ]
+    },
+    {
+      "key": "honeydew_melon",
+      "name": "Honeydew Melon",
+      "category": "fruit",
+      "aliases": [
+        "honeydew"
+      ]
+    },
+    {
+      "key": "prunes",
+      "name": "Prunes (Dried Plums)",
+      "category": "fruit",
+      "aliases": [
+        "dried plums",
+        "pitted prunes"
+      ]
+    },
+    {
+      "key": "dried_mango",
+      "name": "Dried Mango",
+      "category": "fruit",
+      "aliases": [
+        "dried pineapple",
+        "dried papaya"
+      ]
+    },
+    {
+      "key": "dried_apricots",
+      "name": "Dried Apricots",
+      "category": "fruit",
+      "aliases": [
+        "dried apricot"
+      ]
+    },
+    {
+      "key": "dried_figs",
+      "name": "Dried Figs",
+      "category": "fruit",
+      "aliases": [
+        "mission figs"
+      ]
+    },
+    {
+      "key": "candied_ginger",
+      "name": "Candied / Crystallized Ginger",
+      "category": "fruit",
+      "aliases": [
+        "crystallized ginger",
+        "stem ginger"
+      ]
+    },
+    {
+      "key": "applesauce",
+      "name": "Unsweetened Applesauce",
+      "category": "fruit",
+      "aliases": [
+        "apple sauce"
+      ]
+    },
+    {
+      "key": "canned_pineapple",
+      "name": "Canned Pineapple",
+      "category": "fruit",
+      "aliases": [
+        "pineapple chunks",
+        "crushed pineapple",
+        "pineapple tidbits"
+      ]
+    },
+    {
+      "key": "canned_peaches",
+      "name": "Canned Peaches",
+      "category": "fruit",
+      "aliases": [
+        "peach slices"
+      ]
+    },
+    {
+      "key": "frozen_mixed_berries",
+      "name": "Mixed Berries",
+      "category": "fruit",
+      "aliases": [
+        "mixed berries",
+        "berry blend",
+        "triple berry"
+      ]
+    },
+    {
+      "key": "quince",
+      "name": "Quince / Starfruit",
+      "category": "fruit",
+      "aliases": [
+        "starfruit",
+        "carambola"
+      ]
+    },
+    {
+      "key": "iceberg_lettuce",
+      "name": "Iceberg Lettuce",
+      "category": "vegetable",
+      "aliases": [
+        "crisphead lettuce",
+        "shredded lettuce"
+      ]
+    },
+    {
+      "key": "butter_lettuce",
+      "name": "Butter / Bibb Lettuce",
+      "category": "vegetable",
+      "aliases": [
+        "bibb lettuce",
+        "boston lettuce",
+        "little gem",
+        "little gem lettuce",
+        "green leaf lettuce",
+        "red leaf lettuce"
+      ]
+    },
+    {
+      "key": "radicchio",
+      "name": "Radicchio / Endive",
+      "category": "vegetable",
+      "aliases": [
+        "endive",
+        "belgian endive",
+        "chicory",
+        "frisee",
+        "escarole"
+      ]
+    },
+    {
+      "key": "swiss_chard",
+      "name": "Swiss Chard",
+      "category": "vegetable",
+      "aliases": [
+        "rainbow chard",
+        "chard"
+      ]
+    },
+    {
+      "key": "collard_greens",
+      "name": "Collard / Mustard Greens",
+      "category": "vegetable",
+      "aliases": [
+        "collards",
+        "mustard greens",
+        "turnip greens",
+        "dandelion greens"
+      ]
+    },
+    {
+      "key": "broccolini",
+      "name": "Broccolini",
+      "category": "vegetable",
+      "aliases": [
+        "baby broccoli",
+        "broccoli rabe",
+        "rapini",
+        "romanesco"
+      ]
+    },
+    {
+      "key": "napa_cabbage",
+      "name": "Napa / Savoy Cabbage",
+      "category": "vegetable",
+      "aliases": [
+        "chinese cabbage",
+        "wombok"
+      ]
+    },
+    {
+      "key": "kohlrabi",
+      "name": "Kohlrabi / Jicama",
+      "category": "vegetable",
+      "aliases": [
+        "jicama",
+        "celeriac",
+        "celery root"
+      ]
+    },
+    {
+      "key": "turnip",
+      "name": "Turnip / Rutabaga",
+      "category": "vegetable",
+      "aliases": [
+        "rutabaga",
+        "swede",
+        "daikon radish"
+      ]
+    },
+    {
+      "key": "taro",
+      "name": "Taro / Yuca Root",
+      "category": "vegetable",
+      "aliases": [
+        "yuca",
+        "cassava",
+        "yucca",
+        "sunchoke",
+        "jerusalem artichoke"
+      ]
+    },
+    {
+      "key": "acorn_squash",
+      "name": "Acorn / Kabocha Squash",
+      "category": "vegetable",
+      "aliases": [
+        "kabocha",
+        "delicata",
+        "hubbard squash"
+      ]
+    },
+    {
+      "key": "spaghetti_squash",
+      "name": "Spaghetti Squash",
+      "category": "vegetable",
+      "aliases": [
+        "spaghetti squash strands"
+      ]
+    },
+    {
+      "key": "yellow_squash",
+      "name": "Yellow Summer Squash",
+      "category": "vegetable",
+      "aliases": [
+        "summer squash",
+        "crookneck squash",
+        "pattypan squash"
+      ]
+    },
+    {
+      "key": "tomatillo",
+      "name": "Tomatillos",
+      "category": "vegetable",
+      "aliases": [
+        "tomatillos",
+        "husk tomatoes"
+      ]
+    },
+    {
+      "key": "roma_tomato",
+      "name": "Roma / Plum Tomatoes",
+      "category": "vegetable",
+      "aliases": [
+        "plum tomato",
+        "heirloom tomato",
+        "beefsteak tomato",
+        "vine tomato"
+      ]
+    },
+    {
+      "key": "shiitake_mushroom",
+      "name": "Shiitake Mushrooms",
+      "category": "vegetable",
+      "aliases": [
+        "shiitake",
+        "dried shiitake",
+        "oyster mushroom",
+        "king oyster mushroom",
+        "enoki",
+        "maitake"
+      ]
+    },
+    {
+      "key": "portobello_mushroom",
+      "name": "Portobello / Cremini Mushrooms",
+      "category": "vegetable",
+      "aliases": [
+        "portobello",
+        "portabella",
+        "cremini",
+        "crimini",
+        "baby bella",
+        "chestnut mushrooms",
+        "button mushrooms"
+      ]
+    },
+    {
+      "key": "dried_porcini",
+      "name": "Dried Porcini Mushrooms",
+      "category": "vegetable",
+      "aliases": [
+        "porcini",
+        "chanterelle",
+        "morel"
+      ]
+    },
+    {
+      "key": "serrano_pepper",
+      "name": "Serrano / Thai Chili",
+      "category": "vegetable",
+      "aliases": [
+        "thai chili",
+        "bird's eye chili",
+        "fresno pepper",
+        "habanero",
+        "scotch bonnet"
+      ]
+    },
+    {
+      "key": "anaheim_pepper",
+      "name": "Anaheim / Hatch Chile",
+      "category": "vegetable",
+      "aliases": [
+        "hatch chile",
+        "green chiles",
+        "canned green chiles",
+        "shishito pepper",
+        "cubanelle pepper"
+      ]
+    },
+    {
+      "key": "roasted_red_pepper",
+      "name": "Roasted Red Peppers",
+      "category": "vegetable",
+      "aliases": [
+        "jarred roasted red peppers",
+        "piquillo pepper",
+        "pimento"
+      ]
+    },
+    {
+      "key": "hearts_of_palm",
+      "name": "Hearts of Palm",
+      "category": "vegetable",
+      "aliases": [
+        "heart of palm"
+      ]
+    },
+    {
+      "key": "bamboo_shoots",
+      "name": "Bamboo Shoots",
+      "category": "vegetable",
+      "aliases": [
+        "canned bamboo shoots"
+      ]
+    },
+    {
+      "key": "water_chestnuts",
+      "name": "Water Chestnuts",
+      "category": "vegetable",
+      "aliases": [
+        "sliced water chestnuts",
+        "lotus root"
+      ]
+    },
+    {
+      "key": "fresh_thyme",
+      "name": "Fresh Thyme",
+      "category": "vegetable",
+      "aliases": [
+        "thyme sprigs",
+        "lemon thyme"
+      ]
+    },
+    {
+      "key": "fresh_oregano",
+      "name": "Fresh Oregano",
+      "category": "vegetable",
+      "aliases": [
+        "oregano leaves",
+        "mexican oregano",
+        "fresh marjoram"
+      ]
+    },
+    {
+      "key": "fresh_tarragon",
+      "name": "Fresh Tarragon",
+      "category": "vegetable",
+      "aliases": [
+        "tarragon leaves",
+        "chervil"
+      ]
+    },
+    {
+      "key": "thai_basil",
+      "name": "Thai Basil / Holy Basil",
+      "category": "vegetable",
+      "aliases": [
+        "holy basil",
+        "shiso",
+        "perilla"
+      ]
+    },
+    {
+      "key": "curry_leaves",
+      "name": "Curry Leaves / Kaffir Lime",
+      "category": "vegetable",
+      "aliases": [
+        "kaffir lime leaves",
+        "makrut lime leaves",
+        "pandan"
+      ]
+    },
+    {
+      "key": "galangal",
+      "name": "Galangal",
+      "category": "vegetable",
+      "aliases": [
+        "galangal root",
+        "fresh turmeric"
+      ]
+    },
+    {
+      "key": "horseradish",
+      "name": "Fresh / Prepared Horseradish",
+      "category": "vegetable",
+      "aliases": [
+        "prepared horseradish",
+        "wasabi"
+      ]
+    },
+    {
+      "key": "pearl_onion",
+      "name": "Pearl / Sweet Onions",
+      "category": "vegetable",
+      "aliases": [
+        "sweet onion",
+        "vidalia onion",
+        "yellow onion",
+        "white onion",
+        "cipollini"
+      ]
+    },
+    {
+      "key": "garlic_scapes",
+      "name": "Garlic Scapes / Chive Blossoms",
+      "category": "vegetable",
+      "aliases": [
+        "garlic chives",
+        "chinese chives",
+        "ramps"
+      ]
+    },
+    {
+      "key": "pickled_red_onion",
+      "name": "Pickled Red Onions",
+      "category": "vegetable",
+      "aliases": [
+        "pickled onions",
+        "pepperoncini",
+        "banana peppers"
+      ]
+    },
+    {
+      "key": "roasted_garlic",
+      "name": "Roasted Garlic",
+      "category": "vegetable",
+      "aliases": [
+        "black garlic",
+        "garlic confit"
+      ]
+    },
+    {
+      "key": "microgreens",
+      "name": "Microgreens / Sprouts",
+      "category": "vegetable",
+      "aliases": [
+        "alfalfa sprouts",
+        "broccoli sprouts",
+        "pea shoots"
+      ]
+    },
+    {
+      "key": "sea_beans",
+      "name": "Seaweed Salad / Sea Beans",
+      "category": "vegetable",
+      "aliases": [
+        "seaweed salad"
+      ]
+    },
+    {
+      "key": "corn_kernels",
+      "name": "Canned / Frozen Corn",
+      "category": "vegetable",
+      "aliases": [
+        "sweet corn",
+        "hominy",
+        "baby corn"
+      ]
+    },
+    {
+      "key": "chicken_tenders",
+      "name": "Chicken Tenderloins",
+      "category": "protein",
+      "aliases": [
+        "chicken tenders",
+        "chicken cutlets"
+      ]
+    },
+    {
+      "key": "ground_chicken",
+      "name": "Ground Chicken",
+      "category": "protein",
+      "aliases": [
+        "chicken mince",
+        "minced chicken"
+      ]
+    },
+    {
+      "key": "ribeye_steak",
+      "name": "Ribeye / NY Strip Steak",
+      "category": "protein",
+      "aliases": [
+        "ny strip",
+        "strip steak",
+        "porterhouse",
+        "t-bone",
+        "prime rib"
+      ]
+    },
+    {
+      "key": "flank_steak",
+      "name": "Flank / Skirt Steak",
+      "category": "protein",
+      "aliases": [
+        "skirt steak",
+        "hanger steak",
+        "bavette",
+        "flat iron steak"
+      ]
+    },
+    {
+      "key": "beef_brisket",
+      "name": "Beef Brisket / Short Ribs",
+      "category": "protein",
+      "aliases": [
+        "short ribs",
+        "beef ribs",
+        "oxtail",
+        "pot roast"
+      ]
+    },
+    {
+      "key": "beef_tenderloin",
+      "name": "Beef Tenderloin / Filet",
+      "category": "protein",
+      "aliases": [
+        "filet mignon",
+        "chateaubriand",
+        "roast beef"
+      ]
+    },
+    {
+      "key": "corned_beef",
+      "name": "Corned Beef / Pastrami",
+      "category": "protein",
+      "aliases": [
+        "pastrami"
+      ]
+    },
+    {
+      "key": "pork_shoulder",
+      "name": "Pork Shoulder / Butt",
+      "category": "protein",
+      "aliases": [
+        "pork butt",
+        "boston butt",
+        "pulled pork",
+        "carnitas"
+      ]
+    },
+    {
+      "key": "pork_belly",
+      "name": "Pork Belly / Ribs",
+      "category": "protein",
+      "aliases": [
+        "pork ribs",
+        "baby back ribs",
+        "spare ribs"
+      ]
+    },
+    {
+      "key": "canadian_bacon",
+      "name": "Canadian Bacon",
+      "category": "protein",
+      "aliases": [
+        "back bacon"
+      ]
+    },
+    {
+      "key": "bratwurst",
+      "name": "Bratwurst / Kielbasa",
+      "category": "protein",
+      "aliases": [
+        "kielbasa",
+        "smoked sausage",
+        "polish sausage"
+      ]
+    },
+    {
+      "key": "andouille_sausage",
+      "name": "Andouille / Cajun Sausage",
+      "category": "protein",
+      "aliases": [
+        "cajun sausage"
+      ]
+    },
+    {
+      "key": "breakfast_sausage",
+      "name": "Breakfast Sausage",
+      "category": "protein",
+      "aliases": [
+        "pork breakfast sausage",
+        "turkey sausage"
+      ]
+    },
+    {
+      "key": "bison",
+      "name": "Ground Bison / Venison",
+      "category": "protein",
+      "aliases": [
+        "venison",
+        "elk",
+        "game meat"
+      ]
+    },
+    {
+      "key": "ground_veal",
+      "name": "Veal / Ground Veal",
+      "category": "protein",
+      "aliases": [
+        "veal cutlets",
+        "veal chop"
+      ]
+    },
+    {
+      "key": "trout",
+      "name": "Rainbow Trout",
+      "category": "protein",
+      "aliases": [
+        "arctic char",
+        "smoked trout"
+      ]
+    },
+    {
+      "key": "mackerel",
+      "name": "Mackerel",
+      "category": "protein",
+      "aliases": [
+        "smoked mackerel",
+        "herring"
+      ]
+    },
+    {
+      "key": "sea_bass",
+      "name": "Sea Bass / Branzino",
+      "category": "protein",
+      "aliases": [
+        "branzino",
+        "striped bass",
+        "chilean sea bass",
+        "barramundi"
+      ]
+    },
+    {
+      "key": "red_snapper",
+      "name": "Red Snapper / Grouper",
+      "category": "protein",
+      "aliases": [
+        "snapper",
+        "grouper",
+        "rockfish"
+      ]
+    },
+    {
+      "key": "catfish",
+      "name": "Catfish / Pollock",
+      "category": "protein",
+      "aliases": [
+        "pollock",
+        "haddock",
+        "whiting",
+        "basa"
+      ]
+    },
+    {
+      "key": "flounder",
+      "name": "Flounder / Sole",
+      "category": "protein",
+      "aliases": [
+        "dover sole",
+        "plaice"
+      ]
+    },
+    {
+      "key": "swordfish",
+      "name": "Swordfish / Ahi Tuna",
+      "category": "protein",
+      "aliases": [
+        "ahi tuna",
+        "tuna steak",
+        "yellowfin tuna"
+      ]
+    },
+    {
+      "key": "canned_salmon",
+      "name": "Canned Salmon",
+      "category": "protein",
+      "aliases": [
+        "pink salmon"
+      ]
+    },
+    {
+      "key": "lobster",
+      "name": "Lobster Tail / Meat",
+      "category": "protein",
+      "aliases": [
+        "lobster tail",
+        "langoustine"
+      ]
+    },
+    {
+      "key": "clams",
+      "name": "Clams / Littlenecks",
+      "category": "protein",
+      "aliases": [
+        "manila clams",
+        "razor clams"
+      ]
+    },
+    {
+      "key": "oysters",
+      "name": "Oysters",
+      "category": "protein",
+      "aliases": [
+        "smoked oysters"
+      ]
+    },
+    {
+      "key": "crawfish",
+      "name": "Crawfish / Crayfish",
+      "category": "protein",
+      "aliases": [
+        "crayfish",
+        "crawfish tails"
+      ]
+    },
+    {
+      "key": "octopus",
+      "name": "Octopus",
+      "category": "protein",
+      "aliases": [
+        "baby octopus"
+      ]
+    },
+    {
+      "key": "cornish_hen",
+      "name": "Cornish Hen / Quail",
+      "category": "protein",
+      "aliases": [
+        "quail",
+        "pheasant"
+      ]
+    },
+    {
+      "key": "tvp",
+      "name": "Textured Vegetable Protein (TVP)",
+      "category": "protein",
+      "aliases": [
+        "soy curls",
+        "textured soy protein",
+        "plant-based ground"
+      ]
+    },
+    {
+      "key": "collagen_peptides",
+      "name": "Collagen Peptides",
+      "category": "protein",
+      "aliases": [
+        "collagen powder",
+        "bone broth protein"
+      ]
+    },
+    {
+      "key": "deli_roast_beef",
+      "name": "Deli Roast Beef / Turkey",
+      "category": "protein",
+      "aliases": [
+        "sliced roast beef",
+        "deli meat"
+      ]
+    },
+    {
+      "key": "whole_milk",
+      "name": "Whole Milk",
+      "category": "dairy",
+      "aliases": [
+        "full-fat milk",
+        "2% milk",
+        "skim milk",
+        "lactose-free milk"
+      ]
+    },
+    {
+      "key": "goat_milk",
+      "name": "Goat Milk",
+      "category": "dairy",
+      "aliases": [
+        "sheep milk"
+      ]
+    },
+    {
+      "key": "burrata",
+      "name": "Burrata",
+      "category": "dairy",
+      "aliases": [
+        "fresh mozzarella",
+        "bocconcini",
+        "stracciatella"
+      ]
+    },
+    {
+      "key": "provolone",
+      "name": "Provolone Cheese",
+      "category": "dairy",
+      "aliases": [
+        "smoked provolone"
+      ]
+    },
+    {
+      "key": "swiss_cheese",
+      "name": "Swiss / Emmental Cheese",
+      "category": "dairy",
+      "aliases": [
+        "emmental",
+        "jarlsberg"
+      ]
+    },
+    {
+      "key": "gouda",
+      "name": "Gouda Cheese",
+      "category": "dairy",
+      "aliases": [
+        "smoked gouda",
+        "edam"
+      ]
+    },
+    {
+      "key": "fontina",
+      "name": "Fontina / Havarti",
+      "category": "dairy",
+      "aliases": [
+        "havarti",
+        "muenster",
+        "taleggio"
+      ]
+    },
+    {
+      "key": "colby_jack",
+      "name": "Colby Jack Cheese",
+      "category": "dairy",
+      "aliases": [
+        "colby",
+        "mild cheddar",
+        "sharp cheddar",
+        "white cheddar"
+      ]
+    },
+    {
+      "key": "pepper_jack",
+      "name": "Pepper Jack Cheese",
+      "category": "dairy",
+      "aliases": [
+        "jalapeno jack"
+      ]
+    },
+    {
+      "key": "american_cheese",
+      "name": "American Cheese",
+      "category": "dairy",
+      "aliases": [
+        "cheese slices",
+        "velveeta"
+      ]
+    },
+    {
+      "key": "manchego",
+      "name": "Manchego / Asiago",
+      "category": "dairy",
+      "aliases": [
+        "asiago",
+        "comte",
+        "parmigiano reggiano",
+        "grana padano"
+      ]
+    },
+    {
+      "key": "paneer",
+      "name": "Paneer",
+      "category": "dairy",
+      "aliases": [
+        "indian cottage cheese"
+      ]
+    },
+    {
+      "key": "labneh",
+      "name": "Labneh / Skyr",
+      "category": "dairy",
+      "aliases": [
+        "skyr",
+        "quark",
+        "fromage blanc"
+      ]
+    },
+    {
+      "key": "whipped_cream",
+      "name": "Whipped Cream / Cool Whip",
+      "category": "dairy",
+      "aliases": [
+        "clotted cream",
+        "chantilly cream"
+      ]
+    },
+    {
+      "key": "vegan_butter",
+      "name": "Plant-Based / Vegan Butter",
+      "category": "dairy",
+      "aliases": [
+        "dairy-free butter",
+        "margarine"
+      ]
+    },
+    {
+      "key": "vegan_cheese",
+      "name": "Plant-Based / Vegan Cheese",
+      "category": "dairy",
+      "aliases": [
+        "dairy-free cheese",
+        "vegan cheddar",
+        "vegan mozzarella"
+      ]
+    },
+    {
+      "key": "cashew_cream",
+      "name": "Cashew Cream",
+      "category": "dairy",
+      "aliases": [
+        "oat creamer",
+        "coconut yogurt",
+        "almond yogurt"
+      ]
+    },
+    {
+      "key": "ricotta_salata",
+      "name": "Ricotta Salata",
+      "category": "dairy",
+      "aliases": [
+        "aged ricotta"
+      ]
+    },
+    {
+      "key": "neufchatel",
+      "name": "Neufch\u00e2tel / Boursin",
+      "category": "dairy",
+      "aliases": [
+        "boursin",
+        "garlic herb cheese"
+      ]
+    },
+    {
+      "key": "oaxaca_cheese",
+      "name": "Oaxaca / Chihuahua Cheese",
+      "category": "dairy",
+      "aliases": [
+        "queso oaxaca",
+        "chihuahua cheese",
+        "asadero"
+      ]
+    },
+    {
+      "key": "cake_flour",
+      "name": "Cake / Pastry Flour",
+      "category": "dryGoods",
+      "aliases": [
+        "pastry flour",
+        "self-rising flour",
+        "self-raising flour"
+      ]
+    },
+    {
+      "key": "rye_flour",
+      "name": "Rye / Spelt Flour",
+      "category": "dryGoods",
+      "aliases": [
+        "spelt flour",
+        "buckwheat flour",
+        "einkorn flour"
+      ]
+    },
+    {
+      "key": "rice_flour",
+      "name": "Rice / Oat / Chickpea Flour",
+      "category": "dryGoods",
+      "aliases": [
+        "glutinous rice flour",
+        "oat flour",
+        "chickpea flour",
+        "besan",
+        "gluten-free flour"
+      ]
+    },
+    {
+      "key": "semolina_flour",
+      "name": "Semolina Flour",
+      "category": "dryGoods",
+      "aliases": [
+        "durum flour"
+      ]
+    },
+    {
+      "key": "tapioca_starch",
+      "name": "Tapioca / Arrowroot / Potato Starch",
+      "category": "dryGoods",
+      "aliases": [
+        "arrowroot",
+        "arrowroot powder",
+        "potato starch",
+        "tapioca flour"
+      ]
+    },
+    {
+      "key": "cream_of_tartar",
+      "name": "Cream of Tartar",
+      "category": "dryGoods",
+      "aliases": [
+        "xanthan gum"
+      ]
+    },
+    {
+      "key": "turbinado_sugar",
+      "name": "Turbinado / Raw Sugar",
+      "category": "dryGoods",
+      "aliases": [
+        "raw sugar",
+        "demerara",
+        "pearl sugar",
+        "coconut sugar",
+        "palm sugar"
+      ]
+    },
+    {
+      "key": "spaghetti",
+      "name": "Spaghetti / Linguine",
+      "category": "dryGoods",
+      "aliases": [
+        "linguine",
+        "fettuccine",
+        "bucatini",
+        "angel hair",
+        "tagliatelle",
+        "pappardelle"
+      ]
+    },
+    {
+      "key": "penne",
+      "name": "Penne / Rigatoni / Ziti",
+      "category": "dryGoods",
+      "aliases": [
+        "rigatoni",
+        "ziti",
+        "macaroni",
+        "elbow macaroni",
+        "fusilli",
+        "farfalle",
+        "rotini",
+        "shells",
+        "orecchiette"
+      ]
+    },
+    {
+      "key": "lasagna_sheets",
+      "name": "Lasagna Noodles",
+      "category": "dryGoods",
+      "aliases": [
+        "lasagne sheets",
+        "no-boil lasagna"
+      ]
+    },
+    {
+      "key": "ravioli",
+      "name": "Ravioli / Tortellini",
+      "category": "dryGoods",
+      "aliases": [
+        "tortellini",
+        "cheese ravioli",
+        "stuffed pasta"
+      ]
+    },
+    {
+      "key": "soba_noodles",
+      "name": "Soba (Buckwheat) Noodles",
+      "category": "dryGoods",
+      "aliases": [
+        "buckwheat noodles"
+      ]
+    },
+    {
+      "key": "udon_noodles",
+      "name": "Udon Noodles",
+      "category": "dryGoods",
+      "aliases": [
+        "fresh udon"
+      ]
+    },
+    {
+      "key": "egg_noodles",
+      "name": "Egg Noodles",
+      "category": "dryGoods",
+      "aliases": [
+        "wide egg noodles",
+        "lo mein",
+        "chow mein noodles"
+      ]
+    },
+    {
+      "key": "jasmine_rice",
+      "name": "Jasmine / Basmati Rice",
+      "category": "dryGoods",
+      "aliases": [
+        "basmati",
+        "long-grain rice",
+        "white rice"
+      ]
+    },
+    {
+      "key": "sushi_rice",
+      "name": "Sushi / Short-Grain Rice",
+      "category": "dryGoods",
+      "aliases": [
+        "calrose rice",
+        "sticky rice",
+        "glutinous rice"
+      ]
+    },
+    {
+      "key": "wild_rice",
+      "name": "Wild / Black Rice",
+      "category": "dryGoods",
+      "aliases": [
+        "black rice",
+        "forbidden rice"
+      ]
+    },
+    {
+      "key": "bulgur_wheat",
+      "name": "Bulgur Wheat",
+      "category": "dryGoods",
+      "aliases": [
+        "bulgur",
+        "cracked wheat"
+      ]
+    },
+    {
+      "key": "barley",
+      "name": "Pearl Barley",
+      "category": "dryGoods",
+      "aliases": [
+        "hulled barley",
+        "freekeh",
+        "millet",
+        "wheat berries"
+      ]
+    },
+    {
+      "key": "buckwheat_groats",
+      "name": "Buckwheat / Kasha",
+      "category": "dryGoods",
+      "aliases": [
+        "kasha",
+        "amaranth",
+        "teff"
+      ]
+    },
+    {
+      "key": "steel_cut_oats",
+      "name": "Steel-Cut Oats",
+      "category": "dryGoods",
+      "aliases": [
+        "irish oats",
+        "quick oats",
+        "instant oats"
+      ]
+    },
+    {
+      "key": "red_lentils",
+      "name": "Red / Yellow Lentils",
+      "category": "dryGoods",
+      "aliases": [
+        "split red lentils",
+        "dal",
+        "masoor dal",
+        "moong dal"
+      ]
+    },
+    {
+      "key": "black_lentils",
+      "name": "French / Beluga Lentils",
+      "category": "dryGoods",
+      "aliases": [
+        "french green lentils",
+        "puy lentils",
+        "beluga lentils"
+      ]
+    },
+    {
+      "key": "split_peas",
+      "name": "Split Peas",
+      "category": "dryGoods",
+      "aliases": [
+        "yellow split peas",
+        "green split peas"
+      ]
+    },
+    {
+      "key": "navy_beans",
+      "name": "Navy / Great Northern Beans",
+      "category": "dryGoods",
+      "aliases": [
+        "great northern",
+        "haricot beans",
+        "butter beans",
+        "lima beans",
+        "fava beans"
+      ]
+    },
+    {
+      "key": "refried_beans",
+      "name": "Refried Beans",
+      "category": "dryGoods",
+      "aliases": [
+        "canned refried beans"
+      ]
+    },
+    {
+      "key": "hazelnuts",
+      "name": "Hazelnuts / Filberts",
+      "category": "dryGoods",
+      "aliases": [
+        "filberts",
+        "blanched hazelnuts"
+      ]
+    },
+    {
+      "key": "macadamia_nuts",
+      "name": "Macadamia / Brazil Nuts",
+      "category": "dryGoods",
+      "aliases": [
+        "brazil nuts",
+        "chestnuts",
+        "marcona almonds"
+      ]
+    },
+    {
+      "key": "hemp_hearts",
+      "name": "Hemp Hearts",
+      "category": "dryGoods",
+      "aliases": [
+        "shelled hemp seeds"
+      ]
+    },
+    {
+      "key": "poppy_seeds",
+      "name": "Poppy Seeds",
+      "category": "dryGoods",
+      "aliases": [
+        "poppy seed"
+      ]
+    },
+    {
+      "key": "brioche",
+      "name": "Brioche / Challah",
+      "category": "dryGoods",
+      "aliases": [
+        "challah",
+        "burger buns",
+        "brioche buns",
+        "hot dog buns",
+        "dinner rolls"
+      ]
+    },
+    {
+      "key": "english_muffin",
+      "name": "English Muffin / Bagel",
+      "category": "dryGoods",
+      "aliases": [
+        "bagel",
+        "bagels",
+        "croissant",
+        "croissants"
+      ]
+    },
+    {
+      "key": "naan",
+      "name": "Naan / Roti",
+      "category": "dryGoods",
+      "aliases": [
+        "garlic naan",
+        "roti",
+        "chapati",
+        "lavash"
+      ]
+    },
+    {
+      "key": "corn_tortilla",
+      "name": "Corn Tortillas",
+      "category": "dryGoods",
+      "aliases": [
+        "corn tortillas",
+        "tostada shells",
+        "taco shells"
+      ]
+    },
+    {
+      "key": "puff_pastry",
+      "name": "Puff Pastry / Pie Crust",
+      "category": "dryGoods",
+      "aliases": [
+        "pie crust",
+        "shortcrust pastry",
+        "phyllo",
+        "filo"
+      ]
+    },
+    {
+      "key": "wonton_wrappers",
+      "name": "Wonton / Dumpling Wrappers",
+      "category": "dryGoods",
+      "aliases": [
+        "dumpling wrappers",
+        "gyoza wrappers",
+        "egg roll wrappers",
+        "rice paper"
+      ]
+    },
+    {
+      "key": "croutons",
+      "name": "Croutons",
+      "category": "dryGoods",
+      "aliases": [
+        "garlic croutons",
+        "seasoned croutons"
+      ]
+    },
+    {
+      "key": "graham_crackers",
+      "name": "Graham Crackers / Biscuits",
+      "category": "dryGoods",
+      "aliases": [
+        "digestive biscuits",
+        "ladyfingers",
+        "vanilla wafers",
+        "pretzels"
+      ]
+    },
+    {
+      "key": "white_chocolate",
+      "name": "White / Milk Chocolate",
+      "category": "dryGoods",
+      "aliases": [
+        "milk chocolate",
+        "white chocolate chips",
+        "butterscotch chips"
+      ]
+    },
+    {
+      "key": "cacao_nibs",
+      "name": "Cacao Nibs",
+      "category": "dryGoods",
+      "aliases": [
+        "cocoa nibs"
+      ]
+    },
+    {
+      "key": "wakame",
+      "name": "Dried Wakame / Kombu",
+      "category": "dryGoods",
+      "aliases": [
+        "kombu",
+        "kelp",
+        "dulse"
+      ]
+    },
+    {
+      "key": "instant_espresso",
+      "name": "Instant Espresso Powder",
+      "category": "dryGoods",
+      "aliases": [
+        "espresso powder",
+        "instant coffee granules"
+      ]
+    },
+    {
+      "key": "celery_salt",
+      "name": "Celery / Garlic Salt",
+      "category": "spice",
+      "aliases": [
+        "garlic salt",
+        "onion salt",
+        "seasoned salt",
+        "smoked salt"
+      ]
+    },
+    {
+      "key": "sichuan_peppercorns",
+      "name": "Sichuan / Pink Peppercorns",
+      "category": "spice",
+      "aliases": [
+        "pink peppercorns",
+        "green peppercorns",
+        "tellicherry peppercorns"
+      ]
+    },
+    {
+      "key": "sweet_paprika",
+      "name": "Sweet / Hot Paprika",
+      "category": "spice",
+      "aliases": [
+        "paprika",
+        "hungarian paprika",
+        "hot paprika"
+      ]
+    },
+    {
+      "key": "gochugaru",
+      "name": "Gochugaru / Aleppo Pepper",
+      "category": "spice",
+      "aliases": [
+        "aleppo pepper",
+        "korean chili flakes",
+        "urfa biber"
+      ]
+    },
+    {
+      "key": "caraway_seeds",
+      "name": "Caraway / Anise Seeds",
+      "category": "spice",
+      "aliases": [
+        "anise seeds",
+        "celery seeds",
+        "nigella seeds",
+        "ajwain"
+      ]
+    },
+    {
+      "key": "dried_thyme",
+      "name": "Dried Thyme",
+      "category": "spice",
+      "aliases": [
+        "ground thyme"
+      ]
+    },
+    {
+      "key": "dried_sage",
+      "name": "Dried Sage / Poultry Seasoning",
+      "category": "spice",
+      "aliases": [
+        "rubbed sage",
+        "poultry seasoning"
+      ]
+    },
+    {
+      "key": "dried_dill",
+      "name": "Dried Dill / Tarragon",
+      "category": "spice",
+      "aliases": [
+        "dried tarragon",
+        "dried mint",
+        "dried chives",
+        "dried marjoram"
+      ]
+    },
+    {
+      "key": "pumpkin_pie_spice",
+      "name": "Pumpkin Pie / Apple Pie Spice",
+      "category": "spice",
+      "aliases": [
+        "apple pie spice",
+        "chai spice",
+        "mixed spice"
+      ]
+    },
+    {
+      "key": "chinese_five_spice",
+      "name": "Chinese Five-Spice",
+      "category": "spice",
+      "aliases": [
+        "five spice powder"
+      ]
+    },
+    {
+      "key": "old_bay",
+      "name": "Old Bay / Seafood Seasoning",
+      "category": "spice",
+      "aliases": [
+        "seafood seasoning",
+        "lemon pepper"
+      ]
+    },
+    {
+      "key": "everything_bagel",
+      "name": "Everything Bagel Seasoning",
+      "category": "spice",
+      "aliases": [
+        "everything seasoning",
+        "furikake",
+        "shichimi togarashi"
+      ]
+    },
+    {
+      "key": "ras_el_hanout",
+      "name": "Ras el Hanout / Baharat",
+      "category": "spice",
+      "aliases": [
+        "baharat",
+        "berbere",
+        "shawarma seasoning",
+        "harissa spice"
+      ]
+    },
+    {
+      "key": "ranch_seasoning",
+      "name": "Ranch / Dry Onion Soup Mix",
+      "category": "spice",
+      "aliases": [
+        "onion soup mix",
+        "italian dressing mix"
+      ]
+    },
+    {
+      "key": "msg",
+      "name": "MSG / Umami Seasoning",
+      "category": "spice",
+      "aliases": [
+        "mushroom seasoning",
+        "umami powder",
+        "dashi powder"
+      ]
+    },
+    {
+      "key": "ancho_chili",
+      "name": "Dried Ancho / Guajillo Chiles",
+      "category": "spice",
+      "aliases": [
+        "guajillo",
+        "pasilla",
+        "chile de arbol",
+        "dried red chiles"
+      ]
+    },
+    {
+      "key": "cinnamon_stick",
+      "name": "Cinnamon Sticks",
+      "category": "spice",
+      "aliases": [
+        "cassia bark",
+        "ceylon cinnamon"
+      ]
+    },
+    {
+      "key": "vanilla_bean",
+      "name": "Vanilla Bean Pod",
+      "category": "spice",
+      "aliases": [
+        "vanilla pod",
+        "vanilla beans"
+      ]
+    },
+    {
+      "key": "asafoetida",
+      "name": "Asafoetida / Amchur",
+      "category": "spice",
+      "aliases": [
+        "hing",
+        "amchur",
+        "mango powder",
+        "chaat masala"
+      ]
+    },
+    {
+      "key": "lavender",
+      "name": "Culinary Lavender / Hibiscus",
+      "category": "spice",
+      "aliases": [
+        "dried hibiscus",
+        "dried rose petals"
+      ]
+    },
+    {
+      "key": "grapeseed_oil",
+      "name": "Grapeseed / Sunflower Oil",
+      "category": "condiment",
+      "aliases": [
+        "sunflower oil",
+        "safflower oil",
+        "corn oil"
+      ]
+    },
+    {
+      "key": "peanut_oil",
+      "name": "Peanut Oil",
+      "category": "condiment",
+      "aliases": [
+        "groundnut oil"
+      ]
+    },
+    {
+      "key": "walnut_oil",
+      "name": "Walnut / Truffle Oil",
+      "category": "condiment",
+      "aliases": [
+        "truffle oil",
+        "hazelnut oil",
+        "flaxseed oil"
+      ]
+    },
+    {
+      "key": "duck_fat",
+      "name": "Duck Fat / Lard",
+      "category": "condiment",
+      "aliases": [
+        "lard",
+        "beef tallow",
+        "schmaltz",
+        "shortening"
+      ]
+    },
+    {
+      "key": "sherry_vinegar",
+      "name": "Sherry / Champagne Vinegar",
+      "category": "condiment",
+      "aliases": [
+        "champagne vinegar",
+        "tarragon vinegar"
+      ]
+    },
+    {
+      "key": "balsamic_glaze",
+      "name": "Balsamic Glaze / Reduction",
+      "category": "condiment",
+      "aliases": [
+        "balsamic reduction"
+      ]
+    },
+    {
+      "key": "teriyaki_sauce",
+      "name": "Teriyaki Sauce",
+      "category": "condiment",
+      "aliases": [
+        "teriyaki glaze",
+        "ponzu",
+        "ponzu sauce"
+      ]
+    },
+    {
+      "key": "sweet_chili_sauce",
+      "name": "Thai Sweet Chili Sauce",
+      "category": "condiment",
+      "aliases": [
+        "sweet chilli sauce",
+        "plum sauce",
+        "duck sauce"
+      ]
+    },
+    {
+      "key": "enchilada_sauce",
+      "name": "Enchilada / Mole Sauce",
+      "category": "condiment",
+      "aliases": [
+        "red enchilada sauce",
+        "green enchilada sauce",
+        "mole sauce",
+        "taco sauce"
+      ]
+    },
+    {
+      "key": "buffalo_sauce",
+      "name": "Buffalo Wing Sauce",
+      "category": "condiment",
+      "aliases": [
+        "wing sauce",
+        "peri peri sauce"
+      ]
+    },
+    {
+      "key": "black_bean_sauce",
+      "name": "Black Bean / Doubanjiang Paste",
+      "category": "condiment",
+      "aliases": [
+        "doubanjiang",
+        "fermented black beans",
+        "black bean garlic sauce"
+      ]
+    },
+    {
+      "key": "chimichurri",
+      "name": "Chimichurri / Zhoug",
+      "category": "condiment",
+      "aliases": [
+        "zhoug",
+        "salsa verde",
+        "gremolata"
+      ]
+    },
+    {
+      "key": "harissa_paste",
+      "name": "Harissa Paste",
+      "category": "condiment",
+      "aliases": [
+        "rose harissa",
+        "ajvar"
+      ]
+    },
+    {
+      "key": "sambal_oelek",
+      "name": "Sambal Oelek",
+      "category": "condiment",
+      "aliases": [
+        "chili paste",
+        "garlic chili paste"
+      ]
+    },
+    {
+      "key": "red_curry_paste",
+      "name": "Red / Green Thai Curry Paste",
+      "category": "condiment",
+      "aliases": [
+        "green curry paste",
+        "panang curry paste",
+        "tikka masala paste"
+      ]
+    },
+    {
+      "key": "mango_chutney",
+      "name": "Mango / Tomato Chutney",
+      "category": "condiment",
+      "aliases": [
+        "chutney",
+        "cranberry sauce",
+        "apple butter",
+        "fig jam"
+      ]
+    },
+    {
+      "key": "cashew_butter",
+      "name": "Cashew / Sunflower Seed Butter",
+      "category": "condiment",
+      "aliases": [
+        "sunflower seed butter",
+        "sunbutter",
+        "hazelnut spread",
+        "nutella",
+        "cookie butter"
+      ]
+    },
+    {
+      "key": "agave_nectar",
+      "name": "Agave Nectar / Corn Syrup",
+      "category": "condiment",
+      "aliases": [
+        "light corn syrup",
+        "dark corn syrup",
+        "golden syrup",
+        "date syrup"
+      ]
+    },
+    {
+      "key": "pomegranate_molasses",
+      "name": "Pomegranate Molasses",
+      "category": "condiment",
+      "aliases": [
+        "pomegranate syrup"
+      ]
+    },
+    {
+      "key": "kimchi",
+      "name": "Kimchi",
+      "category": "condiment",
+      "aliases": [
+        "napa kimchi"
+      ]
+    },
+    {
+      "key": "sauerkraut",
+      "name": "Sauerkraut",
+      "category": "condiment",
+      "aliases": [
+        "fermented cabbage"
+      ]
+    },
+    {
+      "key": "caesar_dressing",
+      "name": "Caesar / Ranch / Italian Dressing",
+      "category": "condiment",
+      "aliases": [
+        "blue cheese dressing",
+        "thousand island",
+        "honey mustard dressing",
+        "sesame ginger dressing"
+      ]
+    },
+    {
+      "key": "fish_paste",
+      "name": "Anchovy / Shrimp Paste",
+      "category": "condiment",
+      "aliases": [
+        "shrimp paste",
+        "belacan"
+      ]
+    },
+    {
+      "key": "liquid_smoke",
+      "name": "Liquid Smoke / Maggi Seasoning",
+      "category": "condiment",
+      "aliases": [
+        "maggi",
+        "kitchen bouquet"
+      ]
+    },
+    {
+      "key": "mushroom_broth",
+      "name": "Mushroom Broth / Stock",
+      "category": "liquid",
+      "aliases": [
+        "mushroom stock",
+        "kombu dashi"
+      ]
+    },
+    {
+      "key": "clam_juice",
+      "name": "Clam Juice",
+      "category": "liquid",
+      "aliases": [
+        "bottled clam juice"
+      ]
+    },
+    {
+      "key": "tomato_juice",
+      "name": "Tomato / V8 Juice",
+      "category": "liquid",
+      "aliases": [
+        "vegetable juice",
+        "bloody mary mix"
+      ]
+    },
+    {
+      "key": "apple_cider",
+      "name": "Apple Cider / Apple Juice",
+      "category": "liquid",
+      "aliases": [
+        "apple juice",
+        "spiced cider"
+      ]
+    },
+    {
+      "key": "pineapple_juice",
+      "name": "Pineapple / Mango Juice",
+      "category": "liquid",
+      "aliases": [
+        "mango juice",
+        "guava nectar",
+        "passion fruit juice"
+      ]
+    },
+    {
+      "key": "cranberry_juice",
+      "name": "Cranberry / Pomegranate Juice",
+      "category": "liquid",
+      "aliases": [
+        "pomegranate juice",
+        "tart cherry juice",
+        "grapefruit juice"
+      ]
+    },
+    {
+      "key": "dry_sherry",
+      "name": "Dry Sherry / Marsala / Vermouth",
+      "category": "liquid",
+      "aliases": [
+        "marsala",
+        "marsala wine",
+        "dry vermouth",
+        "port wine",
+        "madeira"
+      ]
+    },
+    {
+      "key": "brandy",
+      "name": "Brandy / Bourbon / Dark Rum",
+      "category": "liquid",
+      "aliases": [
+        "cognac",
+        "bourbon",
+        "whiskey",
+        "dark rum",
+        "grand marnier",
+        "vodka",
+        "tequila"
+      ]
+    },
+    {
+      "key": "stout_beer",
+      "name": "Stout / Dark Beer / Hard Cider",
+      "category": "liquid",
+      "aliases": [
+        "guinness",
+        "dark beer",
+        "hard cider"
+      ]
+    },
+    {
+      "key": "black_tea",
+      "name": "Brewed Black / Green Tea",
+      "category": "liquid",
+      "aliases": [
+        "green tea",
+        "chai tea",
+        "earl grey",
+        "chamomile tea"
+      ]
+    },
+    {
+      "key": "rose_water",
+      "name": "Rose Water / Orange Blossom Water",
+      "category": "liquid",
+      "aliases": [
+        "orange blossom water",
+        "almond extract",
+        "peppermint extract",
+        "lemon extract"
+      ]
+    },
+    {
+      "key": "pickle_brine",
+      "name": "Pickle / Olive Brine",
+      "category": "liquid",
+      "aliases": [
+        "olive brine",
+        "caper brine"
+      ]
+    },
+    {
+      "key": "rice_milk",
+      "name": "Rice / Hemp Milk",
+      "category": "liquid",
+      "aliases": [
+        "hemp milk",
+        "macadamia milk"
+      ]
+    },
+    {
+      "key": "condensed_soup",
+      "name": "Cream of Mushroom / Chicken Soup",
+      "category": "liquid",
+      "aliases": [
+        "cream of mushroom soup",
+        "cream of chicken soup",
+        "cream of celery soup"
+      ]
+    }
+  ]
+}

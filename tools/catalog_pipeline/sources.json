@@ -1,0 +1,1300 @@
+{
+  "count": 87,
+  "sources": [
+    {
+      "id": "open_usda_myplate",
+      "name": "USDA MyPlate Kitchen",
+      "siteUrl": "https://www.myplate.gov/myplate-kitchen/recipes",
+      "sitemapUrls": [
+        "https://www.myplate.gov/sitemap.xml"
+      ],
+      "feedUrl": "https://www.myplate.gov/sitemap.xml",
+      "sourceType": "usda_myplate",
+      "category": "Open Datasets",
+      "license": "Public Domain (US Federal)",
+      "requirePathContains": [
+        "/recipes/"
+      ]
+    },
+    {
+      "id": "open_wikibooks",
+      "name": "Wikibooks Cookbook",
+      "siteUrl": "https://en.wikibooks.org/wiki/Cookbook:Table_of_Contents",
+      "sitemapUrls": [],
+      "feedUrl": "https://en.wikibooks.org/w/api.php",
+      "sourceType": "wikibooks",
+      "category": "Open Datasets",
+      "license": "CC BY-SA 4.0"
+    },
+    {
+      "id": "db_themealdb",
+      "name": "TheMealDB Open Database",
+      "siteUrl": "https://www.themealdb.com",
+      "feedUrl": "https://www.themealdb.com/api/json/v1/1/search.php?f=a",
+      "sitemapUrls": [],
+      "sourceType": "themealdb",
+      "category": "Databases & Major",
+      "license": "Open API"
+    },
+    {
+      "id": "feed_nyt_food",
+      "name": "NYT Food & Dining",
+      "siteUrl": "https://cooking.nytimes.com",
+      "feedUrl": "https://rss.nytimes.com/services/xml/rss/nyt/DiningandWine.xml",
+      "sitemapUrls": [
+        "https://cooking.nytimes.com/sitemap_index.xml",
+        "https://cooking.nytimes.com/sitemap.xml",
+        "https://cooking.nytimes.com/wprm_recipe-sitemap.xml",
+        "https://cooking.nytimes.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Databases & Major",
+      "license": "Factual Index (Link to Source)",
+      "requirePathContains": [
+        "/recipe"
+      ]
+    },
+    {
+      "id": "sitemap_nyt_cooking",
+      "name": "NYT Cooking Recipes",
+      "siteUrl": "https://cooking.nytimes.com",
+      "feedUrl": "https://cooking.nytimes.com/sitemap.xml",
+      "sitemapUrls": [
+        "https://cooking.nytimes.com/sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Databases & Major",
+      "license": "Factual Index (Link to Source)",
+      "requirePathContains": [
+        "/recipe"
+      ]
+    },
+    {
+      "id": "sitemap_bbc_good_food",
+      "name": "BBC Good Food Catalogue",
+      "siteUrl": "https://www.bbcgoodfood.com/recipes",
+      "feedUrl": "https://www.bbcgoodfood.com/sitemap.xml",
+      "sitemapUrls": [
+        "https://www.bbcgoodfood.com/sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Databases & Major",
+      "license": "Factual Index (Link to Source)",
+      "requirePathContains": [
+        "/recipe"
+      ]
+    },
+    {
+      "id": "sitemap_serious_eats",
+      "name": "Serious Eats Recipes",
+      "siteUrl": "https://www.seriouseats.com",
+      "feedUrl": "https://www.seriouseats.com/sitemap.xml",
+      "sitemapUrls": [
+        "https://www.seriouseats.com/sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Databases & Major",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "sitemap_simply_recipes",
+      "name": "Simply Recipes",
+      "siteUrl": "https://www.simplyrecipes.com",
+      "feedUrl": "https://www.simplyrecipes.com/sitemap.xml",
+      "sitemapUrls": [
+        "https://www.simplyrecipes.com/sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Databases & Major",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "sitemap_allrecipes",
+      "name": "Allrecipes Database",
+      "siteUrl": "https://www.allrecipes.com",
+      "feedUrl": "https://www.allrecipes.com/sitemap.xml",
+      "sitemapUrls": [
+        "https://www.allrecipes.com/sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Databases & Major",
+      "license": "Factual Index (Link to Source)",
+      "requirePathContains": [
+        "/recipe"
+      ]
+    },
+    {
+      "id": "sitemap_eatingwell",
+      "name": "EatingWell Recipes",
+      "siteUrl": "https://www.eatingwell.com",
+      "feedUrl": "https://www.eatingwell.com/sitemap.xml",
+      "sitemapUrls": [
+        "https://www.eatingwell.com/sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Databases & Major",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_bon_appetit",
+      "name": "Bon App\u00e9tit Recipes",
+      "siteUrl": "https://www.bonappetit.com/recipes",
+      "feedUrl": "https://www.bonappetit.com/feed/recipes-rss-feed/rss",
+      "sitemapUrls": [
+        "https://www.bonappetit.com/sitemap_index.xml",
+        "https://www.bonappetit.com/sitemap.xml",
+        "https://www.bonappetit.com/wprm_recipe-sitemap.xml",
+        "https://www.bonappetit.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Databases & Major",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_epicurious",
+      "name": "Epicurious",
+      "siteUrl": "https://www.epicurious.com",
+      "feedUrl": "https://www.epicurious.com/feed/recipes-rss-feed/rss",
+      "sitemapUrls": [
+        "https://www.epicurious.com/sitemap_index.xml",
+        "https://www.epicurious.com/sitemap.xml",
+        "https://www.epicurious.com/wprm_recipe-sitemap.xml",
+        "https://www.epicurious.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Databases & Major",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_food52",
+      "name": "Food52 Recipes",
+      "siteUrl": "https://food52.com/recipes",
+      "feedUrl": "https://food52.com/blog.rss",
+      "sitemapUrls": [
+        "https://food52.com/sitemap_index.xml",
+        "https://food52.com/sitemap.xml",
+        "https://food52.com/wprm_recipe-sitemap.xml",
+        "https://food52.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Databases & Major",
+      "license": "Factual Index (Link to Source)",
+      "requirePathContains": [
+        "/recipe"
+      ]
+    },
+    {
+      "id": "feed_budget_bytes",
+      "name": "Budget Bytes",
+      "siteUrl": "https://www.budgetbytes.com",
+      "feedUrl": "https://www.budgetbytes.com/feed/",
+      "sitemapUrls": [
+        "https://www.budgetbytes.com/sitemap_index.xml",
+        "https://www.budgetbytes.com/sitemap.xml",
+        "https://www.budgetbytes.com/wprm_recipe-sitemap.xml",
+        "https://www.budgetbytes.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_recipetin_eats",
+      "name": "RecipeTin Eats",
+      "siteUrl": "https://www.recipetineats.com",
+      "feedUrl": "https://www.recipetineats.com/feed/",
+      "sitemapUrls": [
+        "https://www.recipetineats.com/sitemap_index.xml",
+        "https://www.recipetineats.com/sitemap.xml",
+        "https://www.recipetineats.com/wprm_recipe-sitemap.xml",
+        "https://www.recipetineats.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_smitten_kitchen",
+      "name": "Smitten Kitchen",
+      "siteUrl": "https://smittenkitchen.com",
+      "feedUrl": "https://smittenkitchen.com/feed/",
+      "sitemapUrls": [
+        "https://smittenkitchen.com/sitemap_index.xml",
+        "https://smittenkitchen.com/sitemap.xml",
+        "https://smittenkitchen.com/wprm_recipe-sitemap.xml",
+        "https://smittenkitchen.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_once_upon_a_chef",
+      "name": "Once Upon a Chef",
+      "siteUrl": "https://www.onceuponachef.com",
+      "feedUrl": "https://www.onceuponachef.com/feed/",
+      "sitemapUrls": [
+        "https://www.onceuponachef.com/sitemap_index.xml",
+        "https://www.onceuponachef.com/sitemap.xml",
+        "https://www.onceuponachef.com/wprm_recipe-sitemap.xml",
+        "https://www.onceuponachef.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_pinch_of_yum",
+      "name": "Pinch of Yum",
+      "siteUrl": "https://pinchofyum.com",
+      "feedUrl": "https://pinchofyum.com/feed/",
+      "sitemapUrls": [
+        "https://pinchofyum.com/sitemap_index.xml",
+        "https://pinchofyum.com/sitemap.xml",
+        "https://pinchofyum.com/wprm_recipe-sitemap.xml",
+        "https://pinchofyum.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_natashas_kitchen",
+      "name": "Natasha's Kitchen",
+      "siteUrl": "https://natashaskitchen.com",
+      "feedUrl": "https://natashaskitchen.com/feed/",
+      "sitemapUrls": [
+        "https://natashaskitchen.com/sitemap_index.xml",
+        "https://natashaskitchen.com/sitemap.xml",
+        "https://natashaskitchen.com/wprm_recipe-sitemap.xml",
+        "https://natashaskitchen.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_spend_with_pennies",
+      "name": "Spend With Pennies",
+      "siteUrl": "https://www.spendwithpennies.com",
+      "feedUrl": "https://www.spendwithpennies.com/feed/",
+      "sitemapUrls": [
+        "https://www.spendwithpennies.com/sitemap_index.xml",
+        "https://www.spendwithpennies.com/sitemap.xml",
+        "https://www.spendwithpennies.com/wprm_recipe-sitemap.xml",
+        "https://www.spendwithpennies.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_damn_delicious",
+      "name": "Damn Delicious",
+      "siteUrl": "https://damndelicious.net",
+      "feedUrl": "https://damndelicious.net/feed/",
+      "sitemapUrls": [
+        "https://damndelicious.net/sitemap_index.xml",
+        "https://damndelicious.net/sitemap.xml",
+        "https://damndelicious.net/wprm_recipe-sitemap.xml",
+        "https://damndelicious.net/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_gimme_some_oven",
+      "name": "Gimme Some Oven",
+      "siteUrl": "https://www.gimmesomeoven.com",
+      "feedUrl": "https://www.gimmesomeoven.com/feed/",
+      "sitemapUrls": [
+        "https://www.gimmesomeoven.com/sitemap_index.xml",
+        "https://www.gimmesomeoven.com/sitemap.xml",
+        "https://www.gimmesomeoven.com/wprm_recipe-sitemap.xml",
+        "https://www.gimmesomeoven.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_half_baked_harvest",
+      "name": "Half Baked Harvest",
+      "siteUrl": "https://www.halfbakedharvest.com",
+      "feedUrl": "https://www.halfbakedharvest.com/feed/",
+      "sitemapUrls": [
+        "https://www.halfbakedharvest.com/sitemap_index.xml",
+        "https://www.halfbakedharvest.com/sitemap.xml",
+        "https://www.halfbakedharvest.com/wprm_recipe-sitemap.xml",
+        "https://www.halfbakedharvest.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_the_recipe_critic",
+      "name": "The Recipe Critic",
+      "siteUrl": "https://therecipecritic.com",
+      "feedUrl": "https://therecipecritic.com/feed/",
+      "sitemapUrls": [
+        "https://therecipecritic.com/sitemap_index.xml",
+        "https://therecipecritic.com/sitemap.xml",
+        "https://therecipecritic.com/wprm_recipe-sitemap.xml",
+        "https://therecipecritic.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_tastes_better",
+      "name": "Tastes Better From Scratch",
+      "siteUrl": "https://tastesbetterfromscratch.com",
+      "feedUrl": "https://tastesbetterfromscratch.com/feed/",
+      "sitemapUrls": [
+        "https://tastesbetterfromscratch.com/sitemap_index.xml",
+        "https://tastesbetterfromscratch.com/sitemap.xml",
+        "https://tastesbetterfromscratch.com/wprm_recipe-sitemap.xml",
+        "https://tastesbetterfromscratch.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_cafe_delites",
+      "name": "Cafe Delites",
+      "siteUrl": "https://cafedelites.com",
+      "feedUrl": "https://cafedelites.com/feed/",
+      "sitemapUrls": [
+        "https://cafedelites.com/sitemap_index.xml",
+        "https://cafedelites.com/sitemap.xml",
+        "https://cafedelites.com/wprm_recipe-sitemap.xml",
+        "https://cafedelites.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_carlsbad_cravings",
+      "name": "Carlsbad Cravings",
+      "siteUrl": "https://carlsbadcravings.com",
+      "feedUrl": "https://carlsbadcravings.com/feed/",
+      "sitemapUrls": [
+        "https://carlsbadcravings.com/sitemap_index.xml",
+        "https://carlsbadcravings.com/sitemap.xml",
+        "https://carlsbadcravings.com/wprm_recipe-sitemap.xml",
+        "https://carlsbadcravings.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_closet_cooking",
+      "name": "Closet Cooking",
+      "siteUrl": "https://www.closetcooking.com",
+      "feedUrl": "https://www.closetcooking.com/feed/",
+      "sitemapUrls": [
+        "https://www.closetcooking.com/sitemap_index.xml",
+        "https://www.closetcooking.com/sitemap.xml",
+        "https://www.closetcooking.com/wprm_recipe-sitemap.xml",
+        "https://www.closetcooking.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_two_peas",
+      "name": "Two Peas & Their Pod",
+      "siteUrl": "https://www.twopeasandtheirpod.com",
+      "feedUrl": "https://www.twopeasandtheirpod.com/feed/",
+      "sitemapUrls": [
+        "https://www.twopeasandtheirpod.com/sitemap_index.xml",
+        "https://www.twopeasandtheirpod.com/sitemap.xml",
+        "https://www.twopeasandtheirpod.com/wprm_recipe-sitemap.xml",
+        "https://www.twopeasandtheirpod.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_inspired_taste",
+      "name": "Inspired Taste",
+      "siteUrl": "https://www.inspiredtaste.net",
+      "feedUrl": "https://www.inspiredtaste.net/feed/",
+      "sitemapUrls": [
+        "https://www.inspiredtaste.net/sitemap_index.xml",
+        "https://www.inspiredtaste.net/sitemap.xml",
+        "https://www.inspiredtaste.net/wprm_recipe-sitemap.xml",
+        "https://www.inspiredtaste.net/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_alexandra_cooks",
+      "name": "Alexandra's Kitchen",
+      "siteUrl": "https://alexandracooks.com",
+      "feedUrl": "https://alexandracooks.com/feed/",
+      "sitemapUrls": [
+        "https://alexandracooks.com/sitemap_index.xml",
+        "https://alexandracooks.com/sitemap.xml",
+        "https://alexandracooks.com/wprm_recipe-sitemap.xml",
+        "https://alexandracooks.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_whats_gaby_cooking",
+      "name": "What's Gaby Cooking",
+      "siteUrl": "https://whatsgabycooking.com",
+      "feedUrl": "https://whatsgabycooking.com/feed/",
+      "sitemapUrls": [
+        "https://whatsgabycooking.com/sitemap_index.xml",
+        "https://whatsgabycooking.com/sitemap.xml",
+        "https://whatsgabycooking.com/wprm_recipe-sitemap.xml",
+        "https://whatsgabycooking.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_foodie_crush",
+      "name": "FoodieCrush",
+      "siteUrl": "https://www.foodiecrush.com",
+      "feedUrl": "https://www.foodiecrush.com/feed/",
+      "sitemapUrls": [
+        "https://www.foodiecrush.com/sitemap_index.xml",
+        "https://www.foodiecrush.com/sitemap.xml",
+        "https://www.foodiecrush.com/wprm_recipe-sitemap.xml",
+        "https://www.foodiecrush.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_modern_proper",
+      "name": "The Modern Proper",
+      "siteUrl": "https://themodernproper.com",
+      "feedUrl": "https://themodernproper.com/feed/",
+      "sitemapUrls": [
+        "https://themodernproper.com/sitemap_index.xml",
+        "https://themodernproper.com/sitemap.xml",
+        "https://themodernproper.com/wprm_recipe-sitemap.xml",
+        "https://themodernproper.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_well_plated",
+      "name": "Well Plated",
+      "siteUrl": "https://www.wellplated.com",
+      "feedUrl": "https://www.wellplated.com/feed/",
+      "sitemapUrls": [
+        "https://www.wellplated.com/sitemap_index.xml",
+        "https://www.wellplated.com/sitemap.xml",
+        "https://www.wellplated.com/wprm_recipe-sitemap.xml",
+        "https://www.wellplated.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Everyday",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_skinnytaste",
+      "name": "Skinnytaste",
+      "siteUrl": "https://www.skinnytaste.com",
+      "feedUrl": "https://www.skinnytaste.com/feed/",
+      "sitemapUrls": [
+        "https://www.skinnytaste.com/sitemap_index.xml",
+        "https://www.skinnytaste.com/sitemap.xml",
+        "https://www.skinnytaste.com/wprm_recipe-sitemap.xml",
+        "https://www.skinnytaste.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Healthy & Macro",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_downshiftology",
+      "name": "Downshiftology",
+      "siteUrl": "https://downshiftology.com",
+      "feedUrl": "https://downshiftology.com/feed/",
+      "sitemapUrls": [
+        "https://downshiftology.com/sitemap_index.xml",
+        "https://downshiftology.com/sitemap.xml",
+        "https://downshiftology.com/wprm_recipe-sitemap.xml",
+        "https://downshiftology.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Healthy & Macro",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_ambitious_kitchen",
+      "name": "Ambitious Kitchen",
+      "siteUrl": "https://www.ambitiouskitchen.com",
+      "feedUrl": "https://www.ambitiouskitchen.com/feed/",
+      "sitemapUrls": [
+        "https://www.ambitiouskitchen.com/sitemap_index.xml",
+        "https://www.ambitiouskitchen.com/sitemap.xml",
+        "https://www.ambitiouskitchen.com/wprm_recipe-sitemap.xml",
+        "https://www.ambitiouskitchen.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Healthy & Macro",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_eating_bird_food",
+      "name": "Eating Bird Food",
+      "siteUrl": "https://www.eatingbirdfood.com",
+      "feedUrl": "https://www.eatingbirdfood.com/feed/",
+      "sitemapUrls": [
+        "https://www.eatingbirdfood.com/sitemap_index.xml",
+        "https://www.eatingbirdfood.com/sitemap.xml",
+        "https://www.eatingbirdfood.com/wprm_recipe-sitemap.xml",
+        "https://www.eatingbirdfood.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Healthy & Macro",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_fit_foodie_finds",
+      "name": "Fit Foodie Finds",
+      "siteUrl": "https://fitfoodiefinds.com",
+      "feedUrl": "https://fitfoodiefinds.com/feed/",
+      "sitemapUrls": [
+        "https://fitfoodiefinds.com/sitemap_index.xml",
+        "https://fitfoodiefinds.com/sitemap.xml",
+        "https://fitfoodiefinds.com/wprm_recipe-sitemap.xml",
+        "https://fitfoodiefinds.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Healthy & Macro",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_healthy_fitness_meals",
+      "name": "Healthy Fitness Meals",
+      "siteUrl": "https://healthyfitnessmeals.com",
+      "feedUrl": "https://healthyfitnessmeals.com/feed/",
+      "sitemapUrls": [
+        "https://healthyfitnessmeals.com/sitemap_index.xml",
+        "https://healthyfitnessmeals.com/sitemap.xml",
+        "https://healthyfitnessmeals.com/wprm_recipe-sitemap.xml",
+        "https://healthyfitnessmeals.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Healthy & Macro",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_clean_and_delicious",
+      "name": "Clean & Delicious",
+      "siteUrl": "https://cleananddelicious.com",
+      "feedUrl": "https://cleananddelicious.com/feed/",
+      "sitemapUrls": [
+        "https://cleananddelicious.com/sitemap_index.xml",
+        "https://cleananddelicious.com/sitemap.xml",
+        "https://cleananddelicious.com/wprm_recipe-sitemap.xml",
+        "https://cleananddelicious.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Healthy & Macro",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_defined_dish",
+      "name": "The Defined Dish",
+      "siteUrl": "https://thedefineddish.com",
+      "feedUrl": "https://thedefineddish.com/feed/",
+      "sitemapUrls": [
+        "https://thedefineddish.com/sitemap_index.xml",
+        "https://thedefineddish.com/sitemap.xml",
+        "https://thedefineddish.com/wprm_recipe-sitemap.xml",
+        "https://thedefineddish.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Healthy & Macro",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_lexis_clean_kitchen",
+      "name": "Lexi's Clean Kitchen",
+      "siteUrl": "https://lexiscleankitchen.com",
+      "feedUrl": "https://lexiscleankitchen.com/feed/",
+      "sitemapUrls": [
+        "https://lexiscleankitchen.com/sitemap_index.xml",
+        "https://lexiscleankitchen.com/sitemap.xml",
+        "https://lexiscleankitchen.com/wprm_recipe-sitemap.xml",
+        "https://lexiscleankitchen.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Healthy & Macro",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_nom_nom_paleo",
+      "name": "Nom Nom Paleo",
+      "siteUrl": "https://nomnompaleo.com",
+      "feedUrl": "https://nomnompaleo.com/feed/",
+      "sitemapUrls": [
+        "https://nomnompaleo.com/sitemap_index.xml",
+        "https://nomnompaleo.com/sitemap.xml",
+        "https://nomnompaleo.com/wprm_recipe-sitemap.xml",
+        "https://nomnompaleo.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Healthy & Macro",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_paleomg",
+      "name": "PaleOMG",
+      "siteUrl": "https://paleomg.com",
+      "feedUrl": "https://paleomg.com/feed/",
+      "sitemapUrls": [
+        "https://paleomg.com/sitemap_index.xml",
+        "https://paleomg.com/sitemap.xml",
+        "https://paleomg.com/wprm_recipe-sitemap.xml",
+        "https://paleomg.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Healthy & Macro",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_recipe_runner",
+      "name": "Recipe Runner",
+      "siteUrl": "https://reciperunner.com",
+      "feedUrl": "https://reciperunner.com/feed/",
+      "sitemapUrls": [
+        "https://reciperunner.com/sitemap_index.xml",
+        "https://reciperunner.com/sitemap.xml",
+        "https://reciperunner.com/wprm_recipe-sitemap.xml",
+        "https://reciperunner.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Healthy & Macro",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_gimme_delicious",
+      "name": "Gimme Delicious",
+      "siteUrl": "https://gimmedelicious.com",
+      "feedUrl": "https://gimmedelicious.com/feed/",
+      "sitemapUrls": [
+        "https://gimmedelicious.com/sitemap_index.xml",
+        "https://gimmedelicious.com/sitemap.xml",
+        "https://gimmedelicious.com/wprm_recipe-sitemap.xml",
+        "https://gimmedelicious.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Healthy & Macro",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_kalyns_kitchen",
+      "name": "Kalyn's Kitchen",
+      "siteUrl": "https://kalynskitchen.com",
+      "feedUrl": "https://kalynskitchen.com/feed/",
+      "sitemapUrls": [
+        "https://kalynskitchen.com/sitemap_index.xml",
+        "https://kalynskitchen.com/sitemap.xml",
+        "https://kalynskitchen.com/wprm_recipe-sitemap.xml",
+        "https://kalynskitchen.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Healthy & Macro",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_iowa_girl_eats",
+      "name": "Iowa Girl Eats",
+      "siteUrl": "https://iowagirleats.com",
+      "feedUrl": "https://iowagirleats.com/feed/",
+      "sitemapUrls": [
+        "https://iowagirleats.com/sitemap_index.xml",
+        "https://iowagirleats.com/sitemap.xml",
+        "https://iowagirleats.com/wprm_recipe-sitemap.xml",
+        "https://iowagirleats.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Healthy & Macro",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_cookie_and_kate",
+      "name": "Cookie and Kate",
+      "siteUrl": "https://cookieandkate.com",
+      "feedUrl": "https://cookieandkate.com/feed/",
+      "sitemapUrls": [
+        "https://cookieandkate.com/sitemap_index.xml",
+        "https://cookieandkate.com/sitemap.xml",
+        "https://cookieandkate.com/wprm_recipe-sitemap.xml",
+        "https://cookieandkate.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Plant-Based",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_minimalist_baker",
+      "name": "Minimalist Baker",
+      "siteUrl": "https://minimalistbaker.com",
+      "feedUrl": "https://minimalistbaker.com/feed/",
+      "sitemapUrls": [
+        "https://minimalistbaker.com/sitemap_index.xml",
+        "https://minimalistbaker.com/sitemap.xml",
+        "https://minimalistbaker.com/wprm_recipe-sitemap.xml",
+        "https://minimalistbaker.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Plant-Based",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_love_and_lemons",
+      "name": "Love and Lemons",
+      "siteUrl": "https://www.loveandlemons.com",
+      "feedUrl": "https://www.loveandlemons.com/feed/",
+      "sitemapUrls": [
+        "https://www.loveandlemons.com/sitemap_index.xml",
+        "https://www.loveandlemons.com/sitemap.xml",
+        "https://www.loveandlemons.com/wprm_recipe-sitemap.xml",
+        "https://www.loveandlemons.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Plant-Based",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_rainbow_plant_life",
+      "name": "Rainbow Plant Life",
+      "siteUrl": "https://rainbowplantlife.com",
+      "feedUrl": "https://rainbowplantlife.com/feed/",
+      "sitemapUrls": [
+        "https://rainbowplantlife.com/sitemap_index.xml",
+        "https://rainbowplantlife.com/sitemap.xml",
+        "https://rainbowplantlife.com/wprm_recipe-sitemap.xml",
+        "https://rainbowplantlife.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Plant-Based",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_pick_up_limes",
+      "name": "Pick Up Limes",
+      "siteUrl": "https://www.pickuplimes.com",
+      "feedUrl": "https://www.pickuplimes.com/sitemap.xml",
+      "sitemapUrls": [
+        "https://www.pickuplimes.com/sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Plant-Based",
+      "license": "Factual Index (Link to Source)",
+      "requirePathContains": [
+        "/recipe"
+      ]
+    },
+    {
+      "id": "feed_vegan_richa",
+      "name": "Vegan Richa",
+      "siteUrl": "https://www.veganricha.com",
+      "feedUrl": "https://www.veganricha.com/feed/",
+      "sitemapUrls": [
+        "https://www.veganricha.com/sitemap_index.xml",
+        "https://www.veganricha.com/sitemap.xml",
+        "https://www.veganricha.com/wprm_recipe-sitemap.xml",
+        "https://www.veganricha.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Plant-Based",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_oh_she_glows",
+      "name": "Oh She Glows",
+      "siteUrl": "https://ohsheglows.com",
+      "feedUrl": "https://ohsheglows.com/feed/",
+      "sitemapUrls": [
+        "https://ohsheglows.com/sitemap_index.xml",
+        "https://ohsheglows.com/sitemap.xml",
+        "https://ohsheglows.com/wprm_recipe-sitemap.xml",
+        "https://ohsheglows.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Plant-Based",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_nora_cooks",
+      "name": "Nora Cooks",
+      "siteUrl": "https://www.noracooks.com",
+      "feedUrl": "https://www.noracooks.com/feed/",
+      "sitemapUrls": [
+        "https://www.noracooks.com/sitemap_index.xml",
+        "https://www.noracooks.com/sitemap.xml",
+        "https://www.noracooks.com/wprm_recipe-sitemap.xml",
+        "https://www.noracooks.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Plant-Based",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_a_couple_cooks",
+      "name": "A Couple Cooks",
+      "siteUrl": "https://www.acouplecooks.com",
+      "feedUrl": "https://www.acouplecooks.com/feed/",
+      "sitemapUrls": [
+        "https://www.acouplecooks.com/sitemap_index.xml",
+        "https://www.acouplecooks.com/sitemap.xml",
+        "https://www.acouplecooks.com/wprm_recipe-sitemap.xml",
+        "https://www.acouplecooks.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Plant-Based",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_detoxinista",
+      "name": "Detoxinista",
+      "siteUrl": "https://detoxinista.com",
+      "feedUrl": "https://detoxinista.com/feed/",
+      "sitemapUrls": [
+        "https://detoxinista.com/sitemap_index.xml",
+        "https://detoxinista.com/sitemap.xml",
+        "https://detoxinista.com/wprm_recipe-sitemap.xml",
+        "https://detoxinista.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Plant-Based",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_making_thyme",
+      "name": "Making Thyme for Health",
+      "siteUrl": "https://www.makingthymeforhealth.com",
+      "feedUrl": "https://www.makingthymeforhealth.com/feed/",
+      "sitemapUrls": [
+        "https://www.makingthymeforhealth.com/sitemap_index.xml",
+        "https://www.makingthymeforhealth.com/sitemap.xml",
+        "https://www.makingthymeforhealth.com/wprm_recipe-sitemap.xml",
+        "https://www.makingthymeforhealth.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Plant-Based",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_connoisseurus_veg",
+      "name": "Connoisseurus Veg",
+      "siteUrl": "https://www.connoisseurusveg.com",
+      "feedUrl": "https://www.connoisseurusveg.com/feed/",
+      "sitemapUrls": [
+        "https://www.connoisseurusveg.com/sitemap_index.xml",
+        "https://www.connoisseurusveg.com/sitemap.xml",
+        "https://www.connoisseurusveg.com/wprm_recipe-sitemap.xml",
+        "https://www.connoisseurusveg.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Plant-Based",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_woks_of_life",
+      "name": "The Woks of Life",
+      "siteUrl": "https://thewoksoflife.com",
+      "feedUrl": "https://thewoksoflife.com/feed/",
+      "sitemapUrls": [
+        "https://thewoksoflife.com/sitemap_index.xml",
+        "https://thewoksoflife.com/sitemap.xml",
+        "https://thewoksoflife.com/wprm_recipe-sitemap.xml",
+        "https://thewoksoflife.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Global",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_just_one_cookbook",
+      "name": "Just One Cookbook",
+      "siteUrl": "https://www.justonecookbook.com",
+      "feedUrl": "https://www.justonecookbook.com/feed/",
+      "sitemapUrls": [
+        "https://www.justonecookbook.com/sitemap_index.xml",
+        "https://www.justonecookbook.com/sitemap.xml",
+        "https://www.justonecookbook.com/wprm_recipe-sitemap.xml",
+        "https://www.justonecookbook.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Global",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_maangchi",
+      "name": "Maangchi",
+      "siteUrl": "https://www.maangchi.com",
+      "feedUrl": "https://www.maangchi.com/feed/",
+      "sitemapUrls": [
+        "https://www.maangchi.com/sitemap_index.xml",
+        "https://www.maangchi.com/sitemap.xml",
+        "https://www.maangchi.com/wprm_recipe-sitemap.xml",
+        "https://www.maangchi.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Global",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_hot_thai_kitchen",
+      "name": "Hot Thai Kitchen",
+      "siteUrl": "https://hot-thai-kitchen.com",
+      "feedUrl": "https://hot-thai-kitchen.com/feed/",
+      "sitemapUrls": [
+        "https://hot-thai-kitchen.com/sitemap_index.xml",
+        "https://hot-thai-kitchen.com/sitemap.xml",
+        "https://hot-thai-kitchen.com/wprm_recipe-sitemap.xml",
+        "https://hot-thai-kitchen.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Global",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_omnivores_cookbook",
+      "name": "Omnivore's Cookbook",
+      "siteUrl": "https://omnivorescookbook.com",
+      "feedUrl": "https://omnivorescookbook.com/feed/",
+      "sitemapUrls": [
+        "https://omnivorescookbook.com/sitemap_index.xml",
+        "https://omnivorescookbook.com/sitemap.xml",
+        "https://omnivorescookbook.com/wprm_recipe-sitemap.xml",
+        "https://omnivorescookbook.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Global",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_tiffy_cooks",
+      "name": "Tiffy Cooks",
+      "siteUrl": "https://tiffycooks.com",
+      "feedUrl": "https://tiffycooks.com/feed/",
+      "sitemapUrls": [
+        "https://tiffycooks.com/sitemap_index.xml",
+        "https://tiffycooks.com/sitemap.xml",
+        "https://tiffycooks.com/wprm_recipe-sitemap.xml",
+        "https://tiffycooks.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Global",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_mediterranean_dish",
+      "name": "The Mediterranean Dish",
+      "siteUrl": "https://www.themediterraneandish.com",
+      "feedUrl": "https://www.themediterraneandish.com/feed/",
+      "sitemapUrls": [
+        "https://www.themediterraneandish.com/sitemap_index.xml",
+        "https://www.themediterraneandish.com/sitemap.xml",
+        "https://www.themediterraneandish.com/wprm_recipe-sitemap.xml",
+        "https://www.themediterraneandish.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Global",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_feel_good_foodie",
+      "name": "Feel Good Foodie",
+      "siteUrl": "https://feelgoodfoodie.net",
+      "feedUrl": "https://feelgoodfoodie.net/feed/",
+      "sitemapUrls": [
+        "https://feelgoodfoodie.net/sitemap_index.xml",
+        "https://feelgoodfoodie.net/sitemap.xml",
+        "https://feelgoodfoodie.net/wprm_recipe-sitemap.xml",
+        "https://feelgoodfoodie.net/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Global",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_swasthis_recipes",
+      "name": "Swasthi's Recipes",
+      "siteUrl": "https://www.indianhealthyrecipes.com",
+      "feedUrl": "https://www.indianhealthyrecipes.com/feed/",
+      "sitemapUrls": [
+        "https://www.indianhealthyrecipes.com/sitemap_index.xml",
+        "https://www.indianhealthyrecipes.com/sitemap.xml",
+        "https://www.indianhealthyrecipes.com/wprm_recipe-sitemap.xml",
+        "https://www.indianhealthyrecipes.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Global",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_veg_recipes_india",
+      "name": "Veg Recipes of India",
+      "siteUrl": "https://www.vegrecipesofindia.com",
+      "feedUrl": "https://www.vegrecipesofindia.com/feed/",
+      "sitemapUrls": [
+        "https://www.vegrecipesofindia.com/sitemap_index.xml",
+        "https://www.vegrecipesofindia.com/sitemap.xml",
+        "https://www.vegrecipesofindia.com/wprm_recipe-sitemap.xml",
+        "https://www.vegrecipesofindia.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Global",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_ministry_of_curry",
+      "name": "Ministry of Curry",
+      "siteUrl": "https://ministryofcurry.com",
+      "feedUrl": "https://ministryofcurry.com/feed/",
+      "sitemapUrls": [
+        "https://ministryofcurry.com/sitemap_index.xml",
+        "https://ministryofcurry.com/sitemap.xml",
+        "https://ministryofcurry.com/wprm_recipe-sitemap.xml",
+        "https://ministryofcurry.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Global",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_isabel_eats",
+      "name": "Isabel Eats",
+      "siteUrl": "https://www.isabeleats.com",
+      "feedUrl": "https://www.isabeleats.com/feed/",
+      "sitemapUrls": [
+        "https://www.isabeleats.com/sitemap_index.xml",
+        "https://www.isabeleats.com/sitemap.xml",
+        "https://www.isabeleats.com/wprm_recipe-sitemap.xml",
+        "https://www.isabeleats.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Global",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_pati_jinich",
+      "name": "Pati Jinich",
+      "siteUrl": "https://patijinich.com",
+      "feedUrl": "https://patijinich.com/feed/",
+      "sitemapUrls": [
+        "https://patijinich.com/sitemap_index.xml",
+        "https://patijinich.com/sitemap.xml",
+        "https://patijinich.com/wprm_recipe-sitemap.xml",
+        "https://patijinich.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Global",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_my_colombian",
+      "name": "My Colombian Recipes",
+      "siteUrl": "https://www.mycolombianrecipes.com",
+      "feedUrl": "https://www.mycolombianrecipes.com/feed/",
+      "sitemapUrls": [
+        "https://www.mycolombianrecipes.com/sitemap_index.xml",
+        "https://www.mycolombianrecipes.com/sitemap.xml",
+        "https://www.mycolombianrecipes.com/wprm_recipe-sitemap.xml",
+        "https://www.mycolombianrecipes.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Global",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_sip_and_feast",
+      "name": "Sip and Feast",
+      "siteUrl": "https://www.sipandfeast.com",
+      "feedUrl": "https://www.sipandfeast.com/feed/",
+      "sitemapUrls": [
+        "https://www.sipandfeast.com/sitemap_index.xml",
+        "https://www.sipandfeast.com/sitemap.xml",
+        "https://www.sipandfeast.com/wprm_recipe-sitemap.xml",
+        "https://www.sipandfeast.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Global",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_david_lebovitz",
+      "name": "David Lebovitz",
+      "siteUrl": "https://www.davidlebovitz.com",
+      "feedUrl": "https://www.davidlebovitz.com/feed/",
+      "sitemapUrls": [
+        "https://www.davidlebovitz.com/sitemap_index.xml",
+        "https://www.davidlebovitz.com/sitemap.xml",
+        "https://www.davidlebovitz.com/wprm_recipe-sitemap.xml",
+        "https://www.davidlebovitz.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Global",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_sallys_baking",
+      "name": "Sally's Baking Addiction",
+      "siteUrl": "https://sallysbakingaddiction.com",
+      "feedUrl": "https://sallysbakingaddiction.com/feed/",
+      "sitemapUrls": [
+        "https://sallysbakingaddiction.com/sitemap_index.xml",
+        "https://sallysbakingaddiction.com/sitemap.xml",
+        "https://sallysbakingaddiction.com/wprm_recipe-sitemap.xml",
+        "https://sallysbakingaddiction.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Baking & Bread",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_king_arthur",
+      "name": "King Arthur Baking",
+      "siteUrl": "https://www.kingarthurbaking.com/recipes",
+      "feedUrl": "https://www.kingarthurbaking.com/blog/rss.xml",
+      "sitemapUrls": [
+        "https://www.kingarthurbaking.com/sitemap_index.xml",
+        "https://www.kingarthurbaking.com/sitemap.xml",
+        "https://www.kingarthurbaking.com/wprm_recipe-sitemap.xml",
+        "https://www.kingarthurbaking.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Baking & Bread",
+      "license": "Factual Index (Link to Source)",
+      "requirePathContains": [
+        "/recipe"
+      ]
+    },
+    {
+      "id": "feed_preppy_kitchen",
+      "name": "Preppy Kitchen",
+      "siteUrl": "https://preppykitchen.com",
+      "feedUrl": "https://preppykitchen.com/feed/",
+      "sitemapUrls": [
+        "https://preppykitchen.com/sitemap_index.xml",
+        "https://preppykitchen.com/sitemap.xml",
+        "https://preppykitchen.com/wprm_recipe-sitemap.xml",
+        "https://preppykitchen.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Baking & Bread",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_sugar_spun_run",
+      "name": "Sugar Spun Run",
+      "siteUrl": "https://sugarspunrun.com",
+      "feedUrl": "https://sugarspunrun.com/feed/",
+      "sitemapUrls": [
+        "https://sugarspunrun.com/sitemap_index.xml",
+        "https://sugarspunrun.com/sitemap.xml",
+        "https://sugarspunrun.com/wprm_recipe-sitemap.xml",
+        "https://sugarspunrun.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Baking & Bread",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_handle_the_heat",
+      "name": "Handle the Heat",
+      "siteUrl": "https://handletheheat.com",
+      "feedUrl": "https://handletheheat.com/feed/",
+      "sitemapUrls": [
+        "https://handletheheat.com/sitemap_index.xml",
+        "https://handletheheat.com/sitemap.xml",
+        "https://handletheheat.com/wprm_recipe-sitemap.xml",
+        "https://handletheheat.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Baking & Bread",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_joy_food_sunshine",
+      "name": "JoyFoodSunshine",
+      "siteUrl": "https://joyfoodsunshine.com",
+      "feedUrl": "https://joyfoodsunshine.com/feed/",
+      "sitemapUrls": [
+        "https://joyfoodsunshine.com/sitemap_index.xml",
+        "https://joyfoodsunshine.com/sitemap.xml",
+        "https://joyfoodsunshine.com/wprm_recipe-sitemap.xml",
+        "https://joyfoodsunshine.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Baking & Bread",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_clever_carrot",
+      "name": "The Clever Carrot",
+      "siteUrl": "https://www.theclevercarrot.com",
+      "feedUrl": "https://www.theclevercarrot.com/feed/",
+      "sitemapUrls": [
+        "https://www.theclevercarrot.com/sitemap_index.xml",
+        "https://www.theclevercarrot.com/sitemap.xml",
+        "https://www.theclevercarrot.com/wprm_recipe-sitemap.xml",
+        "https://www.theclevercarrot.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Baking & Bread",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_southern_bite",
+      "name": "Southern Bite",
+      "siteUrl": "https://southernbite.com",
+      "feedUrl": "https://southernbite.com/feed/",
+      "sitemapUrls": [
+        "https://southernbite.com/sitemap_index.xml",
+        "https://southernbite.com/sitemap.xml",
+        "https://southernbite.com/wprm_recipe-sitemap.xml",
+        "https://southernbite.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Baking & Bread",
+      "license": "Factual Index (Link to Source)"
+    },
+    {
+      "id": "feed_joy_the_baker",
+      "name": "Joy the Baker",
+      "siteUrl": "https://joythebaker.com",
+      "feedUrl": "https://joythebaker.com/feed/",
+      "sitemapUrls": [
+        "https://joythebaker.com/sitemap_index.xml",
+        "https://joythebaker.com/sitemap.xml",
+        "https://joythebaker.com/wprm_recipe-sitemap.xml",
+        "https://joythebaker.com/post-sitemap.xml"
+      ],
+      "sourceType": "sitemap_or_rss",
+      "category": "Baking & Bread",
+      "license": "Factual Index (Link to Source)"
+    }
+  ]
+}

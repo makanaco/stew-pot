@@ -10,6 +10,7 @@ import '../data/substitution_engine.dart';
 import '../models/models.dart';
 import '../services/background_sync_service.dart';
 import '../services/dietary_engine.dart';
+import '../services/edge_catalog_service.dart';
 import '../services/health_connect_service.dart';
 import '../services/meal_suggestion_engine.dart';
 import '../services/recipe_feed_sync_service.dart';
@@ -209,10 +210,14 @@ class StewPotController extends ChangeNotifier {
     StorageService? storage,
     HealthSyncService? healthService,
     RecipeRepository? recipeRepository,
+    EdgeCatalogService? edgeCatalog,
     this.enableAutoFeedSyncOnInit = true,
+    this.enableEdgeCatalog = true,
   })  : _storage = storage ?? StorageService(),
         _healthService = healthService ?? AndroidHealthConnectService(),
-        _recipeRepo = recipeRepository ?? RecipeRepository.createDefault();
+        _recipeRepo = recipeRepository ?? RecipeRepository.createDefault(),
+        _edgeCatalog =
+            enableEdgeCatalog ? (edgeCatalog ?? EdgeCatalogService()) : null;
 
   static const int maxPlannerDays = 14;
   static const int pageSize = 30;
@@ -220,14 +225,38 @@ class StewPotController extends ChangeNotifier {
   final StorageService _storage;
   final HealthSyncService _healthService;
   final RecipeRepository _recipeRepo;
+  final EdgeCatalogService? _edgeCatalog;
   final bool enableAutoFeedSyncOnInit;
+  final bool enableEdgeCatalog;
 
   bool _isInitialized = false;
   bool get isInitialized => _isInitialized;
 
+  // --- Catalog Mode: Lightweight (Default, Edge D1) vs. Optional Full Offline (Android SQLite) ---
+  bool _offlineCatalogEnabled = false;
+  bool get offlineCatalogEnabled => _offlineCatalogEnabled;
+
+  bool get isUsingEdgeCatalog => !_offlineCatalogEnabled && _edgeCatalog != null;
+
+  bool _isDownloadingOfflineCatalog = false;
+  bool get isDownloadingOfflineCatalog => _isDownloadingOfflineCatalog;
+
+  bool _offlineDownloadCancelled = false;
+
+  OfflineCatalogProgress? _offlineCatalogProgress;
+  OfflineCatalogProgress? get offlineCatalogProgress => _offlineCatalogProgress;
+
+  EdgeCatalogStats? _remoteCatalogStats;
+  EdgeCatalogStats? get remoteCatalogStats => _remoteCatalogStats;
+
   // --- SQLite-backed Recipe State (Paginated & Indexed for 50K–100K+ scale) ---
   int _totalRecipeCount = 0;
-  int get totalRecipeCount => _totalRecipeCount;
+  int get localRecipeCount => _totalRecipeCount;
+  int get totalRecipeCount {
+    if (_offlineCatalogEnabled) return _totalRecipeCount;
+    final remote = _remoteCatalogStats?.totalRecipes ?? 0;
+    return remote > _totalRecipeCount ? remote : _totalRecipeCount;
+  }
 
   List<Recipe> _visibleRecipes = [];
   List<Recipe> get visibleRecipes => List.unmodifiable(_visibleRecipes);
@@ -454,6 +483,8 @@ class StewPotController extends ChangeNotifier {
 
     final autoSyncMeta = await _recipeRepo.getMeta('auto_sync_feeds');
     _autoSyncFeeds = autoSyncMeta != 'false';
+    final offlineMeta = await _recipeRepo.getMeta('offline_catalog_enabled');
+    _offlineCatalogEnabled = !kIsWeb && offlineMeta == 'true';
     final lastSyncMeta = await _recipeRepo.getMeta('last_feed_auto_sync');
     _lastFeedAutoSync =
         lastSyncMeta != null ? DateTime.tryParse(lastSyncMeta) : null;
@@ -471,10 +502,48 @@ class StewPotController extends ChangeNotifier {
     _isInitialized = true;
     notifyListeners();
 
-    // Always start a non-blocking background sync when the app launches
-    // so new recipes (including the shared CDN catalog on Web) catch up automatically.
+    // Non-blocking startup catalog refresh:
+    // - Lightweight mode (default on Android & Web): fetch online catalog stats &
+    //   hydrate edge search/tags without heavy on-device web scraping.
+    // - Full Offline mode (optional Android setting): apply tiny daily deltas to SQLite.
     if (enableAutoFeedSyncOnInit && _autoSyncFeeds) {
-      syncRecipeFeeds();
+      if (_offlineCatalogEnabled) {
+        downloadFullOfflineCatalog(quiet: true);
+      } else {
+        _warmupLightweightEdgeCatalog();
+      }
+    }
+  }
+
+  Future<void> _warmupLightweightEdgeCatalog() async {
+    await refreshRemoteCatalogStats();
+    if (_remoteCatalogStats != null &&
+        _remoteCatalogStats!.searchableRecipes > 0) {
+      await _refreshAvailableTags();
+      await _refreshVisibleRecipes(reset: true);
+      await _recomputeSuggestions();
+      notifyListeners();
+    }
+  }
+
+  Future<void> refreshRemoteCatalogStats() async {
+    if (_edgeCatalog == null) return;
+    final stats = await _edgeCatalog.fetchStats();
+    if (stats != null) {
+      _remoteCatalogStats = stats;
+      notifyListeners();
+      return;
+    }
+    final manifest = await SharedCatalogSyncService.fetchManifest();
+    if (manifest != null) {
+      _remoteCatalogStats = EdgeCatalogStats(
+        totalRecipes: manifest.totalRecipes,
+        searchableRecipes: manifest.totalRecipes,
+        shardCount: manifest.shards.length,
+        totalShardSizeBytes: manifest.estimatedDownloadBytes,
+        version: manifest.version,
+      );
+      notifyListeners();
     }
   }
 
@@ -497,6 +566,13 @@ class StewPotController extends ChangeNotifier {
   }
 
   Future<void> _refreshAvailableTags() async {
+    if (isUsingEdgeCatalog) {
+      final remoteTags = await _edgeCatalog!.fetchPopularTags(limit: 60);
+      if (remoteTags != null && remoteTags.isNotEmpty) {
+        _availableTags = remoteTags;
+        return;
+      }
+    }
     _availableTags = await _recipeRepo.getPopularTags(limit: 60);
   }
 
@@ -586,13 +662,39 @@ class StewPotController extends ChangeNotifier {
         }
       }
 
-      var candidates = await _recipeRepo.getRecipesContainingAnyIngredients(
+      List<Recipe>? remoteCandidates;
+      if (isUsingEdgeCatalog) {
+        remoteCandidates = await _edgeCatalog!.matchIngredients(
+          ingredientKeys: expandedKeys,
+          query: _searchQuery,
+          slot: _searchSlot,
+          tag: _selectedTag,
+          limit: 120,
+        );
+      }
+
+      final localCandidates = await _recipeRepo.getRecipesContainingAnyIngredients(
         ingredientKeys: expandedKeys,
         query: _searchQuery,
         slot: _searchSlot,
         tag: _selectedTag,
-        limit: 250,
+        limit: remoteCandidates != null && remoteCandidates.isNotEmpty ? 40 : 250,
       );
+
+      final mergedById = <String, Recipe>{};
+      for (final r in localCandidates) {
+        if (remoteCandidates == null ||
+            remoteCandidates.isEmpty ||
+            r.isUserCreated) {
+          mergedById[r.id] = r;
+        }
+      }
+      if (remoteCandidates != null) {
+        for (final r in remoteCandidates) {
+          mergedById.putIfAbsent(r.id, () => r);
+        }
+      }
+      var candidates = mergedById.values.toList();
       if (_onlyReadyFilter) {
         candidates =
             candidates.where((r) => evaluateRecipe(r).isReadyToCook).toList();
@@ -622,18 +724,56 @@ class StewPotController extends ChangeNotifier {
     final needsPostFilter = _onlyReadyFilter || _dietaryPreferences.isNotEmpty;
     final fetchLimit = needsPostFilter ? 100 : pageSize;
     final useRandomOrder = isDefaultUnfilteredFeed;
-    final batch = await _recipeRepo.queryRecipes(
-      query: _searchQuery,
-      slot: _searchSlot,
-      tag: _selectedTag,
-      limit: fetchLimit,
-      offset: _loadedOffset,
-      randomSeed: useRandomOrder ? _feedRandomSeed : null,
-    );
+
+    List<Recipe>? remoteBatch;
+    if (isUsingEdgeCatalog) {
+      remoteBatch = await _edgeCatalog!.searchRecipes(
+        query: _searchQuery,
+        slot: _searchSlot,
+        tag: _selectedTag,
+        limit: fetchLimit,
+        offset: _loadedOffset,
+        randomSeed: useRandomOrder ? _feedRandomSeed : null,
+      );
+    }
+
+    final List<Recipe> batch;
+    if (remoteBatch != null && (remoteBatch.isNotEmpty || _loadedOffset > 0)) {
+      if (reset) {
+        final localUserCreated = (await _recipeRepo.queryRecipes(
+          query: _searchQuery,
+          slot: _searchSlot,
+          tag: _selectedTag,
+          limit: 20,
+        ))
+            .where((r) => r.isUserCreated)
+            .toList();
+        final seen = <String>{for (final r in localUserCreated) r.id};
+        batch = [
+          ...localUserCreated,
+          for (final r in remoteBatch)
+            if (seen.add(r.id)) r,
+        ];
+      } else {
+        batch = remoteBatch;
+      }
+      _loadedOffset += remoteBatch.length;
+      _hasMoreRecipes = remoteBatch.length == fetchLimit;
+    } else {
+      final localBatch = await _recipeRepo.queryRecipes(
+        query: _searchQuery,
+        slot: _searchSlot,
+        tag: _selectedTag,
+        limit: fetchLimit,
+        offset: _loadedOffset,
+        randomSeed: useRandomOrder ? _feedRandomSeed : null,
+      );
+      batch = localBatch;
+      _loadedOffset += localBatch.length;
+      _hasMoreRecipes = localBatch.length == fetchLimit;
+    }
 
     _cacheRecipes(batch);
-    _loadedOffset += batch.length;
-    _hasMoreRecipes = batch.length == fetchLimit;
 
     var filtered = batch;
     if (_dietaryPreferences.isNotEmpty) {
@@ -660,19 +800,52 @@ class StewPotController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Queries SQLite FTS5 directly (used by Planner recipe picker modal).
+  /// Queries Edge D1 (Lightweight) or local SQLite FTS5 (Offline) directly.
   Future<List<Recipe>> searchRecipesNow(
     String query, {
     MealSlot? slot,
     String? tag,
     int limit = 40,
   }) async {
-    final results = await _recipeRepo.queryRecipes(
-      query: query,
-      slot: slot,
-      tag: tag,
-      limit: limit,
-    );
+    List<Recipe> results;
+    if (isUsingEdgeCatalog) {
+      final remote = await _edgeCatalog!.searchRecipes(
+        query: query,
+        slot: slot,
+        tag: tag,
+        limit: limit,
+      );
+      if (remote != null && remote.isNotEmpty) {
+        final localUser = (await _recipeRepo.queryRecipes(
+          query: query,
+          slot: slot,
+          tag: tag,
+          limit: 15,
+        ))
+            .where((r) => r.isUserCreated)
+            .toList();
+        final seen = <String>{for (final r in localUser) r.id};
+        results = [
+          ...localUser,
+          for (final r in remote)
+            if (seen.add(r.id)) r,
+        ];
+      } else {
+        results = await _recipeRepo.queryRecipes(
+          query: query,
+          slot: slot,
+          tag: tag,
+          limit: limit,
+        );
+      }
+    } else {
+      results = await _recipeRepo.queryRecipes(
+        query: query,
+        slot: slot,
+        tag: tag,
+        limit: limit,
+      );
+    }
     _cacheRecipes(results);
     if (_dietaryPreferences.isEmpty) return results;
     return results
@@ -686,11 +859,29 @@ class StewPotController extends ChangeNotifier {
     int limit = 20,
     int offset = 0,
   }) async {
-    final results = await _recipeRepo.getRecipesUsingIngredient(
-      ingredientKey: ingredientKey,
-      limit: limit,
-      offset: offset,
-    );
+    List<Recipe> results;
+    if (isUsingEdgeCatalog) {
+      final remote = await _edgeCatalog!.getRecipesUsingIngredient(
+        ingredientKey: ingredientKey,
+        limit: limit,
+        offset: offset,
+      );
+      if (remote != null && (remote.isNotEmpty || offset > 0)) {
+        results = remote;
+      } else {
+        results = await _recipeRepo.getRecipesUsingIngredient(
+          ingredientKey: ingredientKey,
+          limit: limit,
+          offset: offset,
+        );
+      }
+    } else {
+      results = await _recipeRepo.getRecipesUsingIngredient(
+        ingredientKey: ingredientKey,
+        limit: limit,
+        offset: offset,
+      );
+    }
     _cacheRecipes(results);
     if (_dietaryPreferences.isEmpty) return results;
     return results
@@ -698,9 +889,8 @@ class StewPotController extends ChangeNotifier {
         .toList();
   }
 
-  /// Computes daily suggestions per slot using SQLite's inverted `recipe_ingredients`
-  /// index so only the top pantry-overlapping candidates per slot are scored,
-  /// respecting active dietary preferences (with smart-swap rescues).
+  /// Computes daily suggestions per slot using Edge D1 (Lightweight) or local
+  /// SQLite inverted index (Offline), respecting active dietary preferences.
   Future<void> _recomputeSuggestions() async {
     final activeKeys = <String>{};
     for (final item in _pantry) {
@@ -725,11 +915,38 @@ class StewPotController extends ChangeNotifier {
 
     final next = <MealSlot, List<MealSuggestion>>{};
     for (final slot in MealSlot.values) {
-      final candidates = await _recipeRepo.getCandidatesForSlot(
+      List<Recipe>? remoteCandidates;
+      if (isUsingEdgeCatalog) {
+        if (candidateLookupKeys.isNotEmpty) {
+          remoteCandidates = await _edgeCatalog!.matchIngredients(
+            ingredientKeys: candidateLookupKeys,
+            slot: slot,
+            limit: 60,
+          );
+        } else {
+          remoteCandidates = await _edgeCatalog!.searchRecipes(
+            slot: slot,
+            limit: 40,
+            randomSeed: _feedRandomSeed,
+          );
+        }
+      }
+
+      final localCandidates = await _recipeRepo.getCandidatesForSlot(
         slot: slot,
         availableIngredientKeys: candidateLookupKeys,
-        limit: 80,
+        limit: remoteCandidates != null && remoteCandidates.isNotEmpty ? 20 : 80,
       );
+      final byId = <String, Recipe>{};
+      if (remoteCandidates != null) {
+        for (final r in remoteCandidates) {
+          byId[r.id] = r;
+        }
+      }
+      for (final r in localCandidates) {
+        byId.putIfAbsent(r.id, () => r);
+      }
+      final candidates = byId.values.toList();
       _cacheRecipes(candidates);
       final scored = <MealSuggestion>[];
       for (final recipe in candidates) {
@@ -754,6 +971,123 @@ class StewPotController extends ChangeNotifier {
     }
 
     _dailySuggestions = next;
+  }
+
+  // --- Optional Full Offline Recipe Catalog (Android User Choice) ---
+
+  void cancelOfflineCatalogDownload() {
+    if (_isDownloadingOfflineCatalog) {
+      _offlineDownloadCancelled = true;
+      notifyListeners();
+    }
+  }
+
+  /// Downloads the full sharded recipe catalog locally into SQLite so Android
+  /// users can search, browse, and pantry-match 100% offline.
+  Future<SharedCatalogSyncResult> downloadFullOfflineCatalog({
+    String manifestUrl = SharedCatalogSyncService.defaultManifestUrl,
+    http.Client? client,
+    bool quiet = false,
+  }) async {
+    if (kIsWeb) {
+      return const SharedCatalogSyncResult(
+        error: 'Offline catalog downloads are available on the Android app.',
+      );
+    }
+    if (_isDownloadingOfflineCatalog) {
+      return const SharedCatalogSyncResult(alreadyUpToDate: true);
+    }
+
+    _isDownloadingOfflineCatalog = true;
+    _offlineDownloadCancelled = false;
+    _offlineCatalogProgress = null;
+    notifyListeners();
+
+    if (!quiet) {
+      await BackgroundSyncService.startOrUpdate(
+        title: 'Downloading Offline Recipes',
+        text: 'Preparing full recipe catalog for offline use...',
+        progress: 0,
+        max: 100,
+      );
+    }
+
+    try {
+      final result = await SharedCatalogSyncService.syncFullOfflineShards(
+        repository: _recipeRepo,
+        manifestUrl: manifestUrl,
+        client: client,
+        isCancelled: () => _offlineDownloadCancelled,
+        onProgress: (progress) {
+          _offlineCatalogProgress = progress;
+          notifyListeners();
+          if (!quiet) {
+            BackgroundSyncService.startOrUpdate(
+              title: 'Downloading Offline Recipes',
+              text:
+                  'Part ${progress.completedParts} of ${progress.totalParts} • ${progress.recipesSaved} recipes saved',
+              progress: progress.completedParts,
+              max: progress.totalParts > 0 ? progress.totalParts : 1,
+            );
+          }
+        },
+        onShardCommitted: () async {
+          _totalRecipeCount = await _recipeRepo.countRecipes();
+          notifyListeners();
+        },
+      );
+
+      _totalRecipeCount = await _recipeRepo.countRecipes();
+
+      if (result.succeeded && !result.wasCancelled) {
+        _offlineCatalogEnabled = true;
+        await _recipeRepo.setMeta('offline_catalog_enabled', 'true');
+        _lastFeedAutoSync = DateTime.now();
+        await _recipeRepo.setMeta(
+          'last_feed_auto_sync',
+          _lastFeedAutoSync!.toIso8601String(),
+        );
+        await _hydrateReferencedRecipes();
+        await _refreshAvailableTags();
+        await _refreshVisibleRecipes(reset: true);
+        await _recomputeSuggestions();
+      }
+      return result;
+    } finally {
+      if (!quiet) {
+        await BackgroundSyncService.stop();
+      }
+      _isDownloadingOfflineCatalog = false;
+      _offlineDownloadCancelled = false;
+      _offlineCatalogProgress = null;
+      notifyListeners();
+    }
+  }
+
+  /// Switches back to Lightweight Mode and removes cached offline catalog
+  /// recipes while strictly preserving Saved, Planned, History, Curated, and
+  /// user-created recipes.
+  Future<int> removeOfflineCatalog() async {
+    _offlineCatalogEnabled = false;
+    await _recipeRepo.setMeta('offline_catalog_enabled', 'false');
+    await SharedCatalogSyncService.clearSyncState(_recipeRepo);
+
+    final keepIds = <String>{
+      ..._savedRecipeIds,
+      for (final p in _plannedMeals) p.recipeId,
+      for (final m in _mealLogs)
+        if (m.recipeId.isNotEmpty) m.recipeId,
+    };
+    final removed =
+        await _recipeRepo.purgeCachedCatalogRecipes(keepIds: keepIds);
+    _totalRecipeCount = await _recipeRepo.countRecipes();
+
+    await _hydrateReferencedRecipes();
+    await _refreshAvailableTags();
+    await _refreshVisibleRecipes(reset: true);
+    await _recomputeSuggestions();
+    notifyListeners();
+    return removed;
   }
 
   // --- Dynamic RSS/Atom/Sitemap/Database Feed Sync ---
@@ -1025,7 +1359,10 @@ class StewPotController extends ChangeNotifier {
       _savedRecipeIds = _savedRecipeIds.where((id) => id != recipeId).toList();
     } else {
       _savedRecipeIds = [recipeId, ..._savedRecipeIds];
-      if (!_recipeCache.containsKey(recipeId)) {
+      final cached = _recipeCache[recipeId];
+      if (cached != null) {
+        await _recipeRepo.upsertRecipe(cached);
+      } else {
         final loaded = await _recipeRepo.getRecipeById(recipeId);
         if (loaded != null) _recipeCache[loaded.id] = loaded;
       }
@@ -1087,7 +1424,10 @@ class StewPotController extends ChangeNotifier {
       );
     }
 
-    if (!_recipeCache.containsKey(recipeId)) {
+    final cached = _recipeCache[recipeId];
+    if (cached != null) {
+      await _recipeRepo.upsertRecipe(cached);
+    } else {
       final loaded = await _recipeRepo.getRecipeById(recipeId);
       if (loaded != null) _recipeCache[loaded.id] = loaded;
     }

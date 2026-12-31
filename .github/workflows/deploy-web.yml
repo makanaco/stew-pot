@@ -44,6 +44,7 @@ jobs:
             fi
             echo "branch=main" >> "$GITHUB_OUTPUT"
             echo "web_origin=$WEB_ORIGIN" >> "$GITHUB_OUTPUT"
+            echo "api_origin=https://stewpot-edge.smkcasey.workers.dev" >> "$GITHUB_OUTPUT"
             echo "manifest_url=$MANIFEST_URL" >> "$GITHUB_OUTPUT"
           else
             STAGING_ORIGIN="${{ vars.STEWPOT_STAGING_WEB_ORIGIN }}"
@@ -52,6 +53,7 @@ jobs:
             fi
             echo "branch=develop" >> "$GITHUB_OUTPUT"
             echo "web_origin=$STAGING_ORIGIN" >> "$GITHUB_OUTPUT"
+            echo "api_origin=https://stewpot-edge-staging.smkcasey.workers.dev" >> "$GITHUB_OUTPUT"
             echo "manifest_url=$MANIFEST_URL" >> "$GITHUB_OUTPUT"
           fi
 
@@ -59,6 +61,7 @@ jobs:
         run: |
           flutter build web --release \
             --dart-define=STEWPOT_WEB_ORIGIN="${{ steps.env.outputs.web_origin }}" \
+            --dart-define=STEWPOT_API_ORIGIN="${{ steps.env.outputs.api_origin }}" \
             --dart-define=STEWPOT_CATALOG_MANIFEST_URL="${{ steps.env.outputs.manifest_url }}"
 
       - name: Deploy Web to Cloudflare Pages (main -> Production, develop -> Test Preview)
