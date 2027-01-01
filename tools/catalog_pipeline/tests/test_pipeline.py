@@ -217,7 +217,7 @@ class BuildCatalogEndToEndTests(unittest.TestCase):
                 taxonomy_path=DEFAULT_TAXONOMY_PATH,
                 previous_store_path=None,
                 previous_state_path=None,
-                base_url="https://stewpot-edge.smkcasey.workers.dev/catalog",
+                base_url="https://stewpot.pages.dev/catalog",
                 offline_curated_only=True,
                 shard_size=100,
                 d1_prod_max_recipes=150,

@@ -1,7 +1,7 @@
 name = "stewpot-edge"
 main = "src/index.js"
 compatibility_date = "2026-01-01"
-workers_dev = true
+workers_dev = false
 
 [vars]
 PUBLIC_ORIGIN = "https://stewpot.pages.dev"
@@ -23,7 +23,7 @@ bucket_name = "stewpot-catalog"
 # --- Separate Test / Staging Environment (used by the `develop` branch) ---
 [env.staging]
 name = "stewpot-edge-staging"
-workers_dev = true
+workers_dev = false
 
 [env.staging.vars]
 PUBLIC_ORIGIN = "https://develop.stewpot.pages.dev"

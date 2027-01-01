@@ -67,7 +67,7 @@ class EdgeCatalogService {
         manifestUri.host != 'catalog.stewpot.app') {
       return '${manifestUri.scheme}://${manifestUri.authority}';
     }
-    return 'https://stewpot-edge.smkcasey.workers.dev';
+    return 'https://stewpot.pages.dev';
   }
 
   static const Map<String, String> _headers = {

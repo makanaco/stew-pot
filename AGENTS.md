@@ -3,7 +3,7 @@
 ## 1. Project Overview & Core Constraints
 - **App:** **Stew Pot** (`com.stewpot.stew_pot`) — a privacy-first cross-platform Flutter app for recipes, visual pantry & equipment inventory, smart ingredient substitutions, 2-week meal planning, and Health Connect nutrition tracking.
 - **Live Platforms:** Android (Google Play Store, targeting Android 16 / API 36) + Web & iOS Safari PWA (Cloudflare Pages). *(Native iOS + Apple HealthKit code in `ios/Runner/` is parked for an optional Phase 2 if ever revisited.)*
-- **Zero Ongoing Cost ($0/year):** No paid servers or domains yet. Uses GitHub Actions + Cloudflare Free Tier (`*.pages.dev`, `*.workers.dev`, R2, D1).
+- **Zero Ongoing Cost ($0/year):** No paid servers or domains yet. Uses GitHub Actions + Cloudflare Free Tier (`*.pages.dev` + Pages Functions, R2, D1).
 - **Zero User Data on Servers:** No user accounts, login, ads, or analytics. Pantry, Equipment, Saved, 2-Week Plan, Meal History, Dietary Preferences, and Targets remain strictly on-device with local JSON backup export/import in Settings.
 
 ---
@@ -12,8 +12,8 @@
 
 | Branch / Tag | Environment | Auto-Deployed By GitHub Actions |
 | :--- | :--- | :--- |
-| **`develop`** *(default working branch)* | Test / Staging | Web Preview (`https://develop.stewpot.pages.dev`), Staging Worker (`stewpot-edge-staging`), Debug Test APK (`stewpot-test-apk`) |
-| **`main`** | Production | Production Web & iOS PWA (`https://stewpot.pages.dev`), Production Worker (`stewpot-edge`) |
+| **`develop`** *(default working branch)* | Test / Staging | Web Preview & Staging Edge Functions (`https://develop.stewpot.pages.dev`), Debug Test APK (`stewpot-test-apk`) |
+| **`main`** | Production | Production Web, iOS PWA & Edge Functions (`https://stewpot.pages.dev`) |
 | **`vX.Y.Z` tag on `main`** | Google Play Release | Signed `app-release.aab` + `app-release.apk` (`stewpot-playstore-aab` artifact) |
 
 ### Standard Update Loop
@@ -25,23 +25,21 @@
    ```
 3. Push `develop` → let the user verify on `https://develop.stewpot.pages.dev` and/or the CI Test APK.
 4. **Promote to Production only when the user asks to ship:**
-   - For app releases: bump `version:` in `pubspec.yaml` (e.g., `1.0.0+1` → `1.0.1+2`; Play Store requires a strictly higher `+buildNumber` every upload).
+   - For app releases: bump `version:` in `pubspec.yaml` (e.g., `1.0.2+3` → `1.0.3+4`; Play Store requires a strictly higher `+buildNumber` every upload).
    - Fast-forward merge `develop` into `main` and push `main`.
-   - If shipping an Android Play Store build, push an annotated tag on `main` (e.g., `git tag -a v1.0.1 main -m "..." && git push origin v1.0.1`).
+   - If shipping an Android Play Store build, push an annotated tag on `main` (e.g., `git tag -a v1.0.3 main -m "..." && git push origin v1.0.3`).
    - Switch local branch back to `develop` when done.
 
 ---
 
 ## 3. Infrastructure, Workflows & Config Map
 
-- **Live URLs ($0/year):**
-  - Production Web / iOS PWA: `https://stewpot.pages.dev`
-  - Test Preview (`develop`): `https://develop.stewpot.pages.dev`
-  - Production Edge Worker: `https://stewpot-edge.smkcasey.workers.dev` (`/privacy`, `/support`, `/catalog/*`, `/api/recipes/*`, `/api/share`, `/api/report`, `/r/:id`, `/.well-known/*`)
-  - Staging Edge Worker: `https://stewpot-edge-staging.smkcasey.workers.dev`
-- **Cloudflare Resources (`infra/cloudflare-worker/wrangler.toml`):**
-  - Pages project: `stewpot`
-  - R2 bucket: `stewpot-catalog` (served via Worker `/catalog/*` proxy; rebuilt daily by `.github/workflows/sync-catalog.yml`)
+- **Live URLs ($0/year — no personal identifiers in any URL):**
+  - Production Web, PWA, Privacy, Support, Catalog & API: `https://stewpot.pages.dev` (`/privacy`, `/support`, `/catalog/*`, `/api/*`, `/r/:id`, `/.well-known/*`)
+  - Test / Staging Preview (`develop`): `https://develop.stewpot.pages.dev`
+- **Cloudflare Resources (`wrangler.toml` for Pages Functions; `infra/cloudflare-worker/wrangler.toml` for D1 CLI sync):**
+  - Pages project: `stewpot` (root `wrangler.toml` + `functions/` delegating to `infra/cloudflare-worker/src/index.js`)
+  - R2 bucket: `stewpot-catalog` (proxied at `/catalog/*` via Pages Functions; rebuilt daily by `.github/workflows/sync-catalog.yml`)
   - D1 production DB: `stewpot-recipes` (`91b2ac5b-0d6c-4d1a-bfcd-b2e781bbdf1d`)
   - D1 staging DB: `stewpot-recipes-staging` (`396c162a-5ba6-48a5-8ddb-1f169bfbfc2b`)
 - **GitHub Repository (`makanaco/stew-pot`, public):**

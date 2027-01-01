@@ -140,7 +140,7 @@ class SharedCatalogSyncResult {
 class SharedCatalogSyncService {
   static const String defaultManifestUrl = String.fromEnvironment(
     'STEWPOT_CATALOG_MANIFEST_URL',
-    defaultValue: 'https://stewpot-edge.smkcasey.workers.dev/catalog/manifest.json',
+    defaultValue: 'https://stewpot.pages.dev/catalog/manifest.json',
   );
   static const String defaultWebOrigin = String.fromEnvironment(
     'STEWPOT_WEB_ORIGIN',

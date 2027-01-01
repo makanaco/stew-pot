@@ -1,0 +1,50 @@
+name = "stewpot"
+pages_build_output_dir = "build/web"
+compatibility_date = "2026-01-01"
+
+[vars]
+PUBLIC_ORIGIN = "https://stewpot.pages.dev"
+ANDROID_PACKAGE_NAME = "com.stewpot.stew_pot"
+ANDROID_SHA256_FINGERPRINT = "CA:21:76:F3:AB:50:63:0D:6D:6B:11:2E:D6:31:AA:7C:55:01:C1:DE:EA:7E:6E:87:00:E9:62:6B:C5:9C:AC:60,17:BE:FD:90:D7:EB:C3:C6:04:76:C7:65:A4:8A:90:E7:41:D1:86:09:F6:A5:0F:8F:4D:11:1C:4E:72:F6:8C:28"
+IOS_APP_ID = "REPLACE_WITH_TEAM_ID.com.stewpot.stewPot"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "stewpot-recipes"
+database_id = "91b2ac5b-0d6c-4d1a-bfcd-b2e781bbdf1d"
+
+[[r2_buckets]]
+binding = "CATALOG_BUCKET"
+bucket_name = "stewpot-catalog"
+
+# --- Production environment (main -> https://stewpot.pages.dev) ---
+[env.production.vars]
+PUBLIC_ORIGIN = "https://stewpot.pages.dev"
+ANDROID_PACKAGE_NAME = "com.stewpot.stew_pot"
+ANDROID_SHA256_FINGERPRINT = "CA:21:76:F3:AB:50:63:0D:6D:6B:11:2E:D6:31:AA:7C:55:01:C1:DE:EA:7E:6E:87:00:E9:62:6B:C5:9C:AC:60,17:BE:FD:90:D7:EB:C3:C6:04:76:C7:65:A4:8A:90:E7:41:D1:86:09:F6:A5:0F:8F:4D:11:1C:4E:72:F6:8C:28"
+IOS_APP_ID = "REPLACE_WITH_TEAM_ID.com.stewpot.stewPot"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "stewpot-recipes"
+database_id = "91b2ac5b-0d6c-4d1a-bfcd-b2e781bbdf1d"
+
+[[env.production.r2_buckets]]
+binding = "CATALOG_BUCKET"
+bucket_name = "stewpot-catalog"
+
+# --- Preview / Staging environment (develop -> https://develop.stewpot.pages.dev) ---
+[env.preview.vars]
+PUBLIC_ORIGIN = "https://develop.stewpot.pages.dev"
+ANDROID_PACKAGE_NAME = "com.stewpot.stew_pot"
+ANDROID_SHA256_FINGERPRINT = "CA:21:76:F3:AB:50:63:0D:6D:6B:11:2E:D6:31:AA:7C:55:01:C1:DE:EA:7E:6E:87:00:E9:62:6B:C5:9C:AC:60,17:BE:FD:90:D7:EB:C3:C6:04:76:C7:65:A4:8A:90:E7:41:D1:86:09:F6:A5:0F:8F:4D:11:1C:4E:72:F6:8C:28"
+IOS_APP_ID = "REPLACE_WITH_TEAM_ID.com.stewpot.stewPot"
+
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "stewpot-recipes-staging"
+database_id = "396c162a-5ba6-48a5-8ddb-1f169bfbfc2b"
+
+[[env.preview.r2_buckets]]
+binding = "CATALOG_BUCKET"
+bucket_name = "stewpot-catalog"

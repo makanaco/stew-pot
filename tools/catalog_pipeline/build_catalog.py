@@ -557,7 +557,7 @@ def main() -> int:
     parser.add_argument("--previous-store", type=Path, default=None)
     parser.add_argument("--previous-state", type=Path, default=None)
     parser.add_argument("--previous-base", type=Path, default=None, help="Deprecated alias for --previous-store")
-    parser.add_argument("--base-url", default="https://stewpot-edge.smkcasey.workers.dev/catalog")
+    parser.add_argument("--base-url", default="https://stewpot.pages.dev/catalog")
     parser.add_argument("--offline-curated-only", action="store_true")
     parser.add_argument("--max-web-urls", type=int, default=2500)
     parser.add_argument("--wikibooks-pages", type=int, default=250)
