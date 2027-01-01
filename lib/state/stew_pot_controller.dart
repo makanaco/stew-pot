@@ -8,7 +8,6 @@ import '../data/ingredient_catalog.dart';
 import '../data/ingredient_micronutrients.dart';
 import '../data/substitution_engine.dart';
 import '../models/models.dart';
-import '../services/background_sync_service.dart';
 import '../services/dietary_engine.dart';
 import '../services/health_connect_service.dart';
 import '../services/meal_suggestion_engine.dart';
@@ -786,14 +785,6 @@ class StewPotController extends ChangeNotifier {
     _feedSyncProgress = null;
     notifyListeners();
 
-    DateTime lastNotificationUpdate = DateTime.fromMillisecondsSinceEpoch(0);
-    await BackgroundSyncService.startOrUpdate(
-      title: 'Updating Recipes',
-      text: 'Checking your recipe sources in the background...',
-      progress: 0,
-      max: _feeds.where((f) => f.enabled).length,
-    );
-
     try {
       // 1. Try fast single-file CDN snapshot + incremental delta sync first
       // (works identically on Android, iOS & Web with zero personal data sent).
@@ -836,17 +827,6 @@ class StewPotController extends ChangeNotifier {
           _feedSyncProgress = progress;
           _totalRecipeCount = progress.totalRecipesNow;
           notifyListeners();
-          final now = DateTime.now();
-          if (now.difference(lastNotificationUpdate).inMilliseconds >= 1500) {
-            lastNotificationUpdate = now;
-            BackgroundSyncService.startOrUpdate(
-              title: 'Updating ${progress.feedName}',
-              text:
-                  '${progress.completedFeeds + 1} of ${progress.totalFeeds} sources • ${progress.totalRecipesNow} recipes saved',
-              progress: progress.completedFeeds + 1,
-              max: progress.totalFeeds,
-            );
-          }
         },
         onBatchCommitted: () async {
           _totalRecipeCount = await _recipeRepo.countRecipes();
@@ -885,7 +865,6 @@ class StewPotController extends ChangeNotifier {
         errors: {'Sync': RecipeFeedSyncService.friendlyError(e)},
       );
     } finally {
-      await BackgroundSyncService.stop();
       _isSyncingFeeds = false;
       _syncCancelled = false;
       _feedSyncProgress = null;
