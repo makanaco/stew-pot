@@ -91,13 +91,20 @@ class EdgeCatalogService {
   }
 
   static Recipe _hydrateNutrition(Recipe raw) {
+    final slots = (!raw.isUserCreated &&
+            Recipe.isLikelyDessert(title: raw.title, tags: raw.tags))
+        ? const [MealSlot.dessert]
+        : raw.mealSlots;
+    final withSlots = identical(slots, raw.mealSlots)
+        ? raw
+        : raw.copyWith(mealSlots: slots);
     if (HealthConnectNutrientEnricher.hasPublishedMacros(
-          raw.nutritionPerServing,
+          withSlots.nutritionPerServing,
         ) ||
-        raw.ingredients.isEmpty) {
-      return raw;
+        withSlots.ingredients.isEmpty) {
+      return withSlots;
     }
-    return raw.copyWith(
+    return withSlots.copyWith(
       nutritionPerServing:
           HealthConnectNutrientEnricher.calculateFromIngredients(
         raw.ingredients,

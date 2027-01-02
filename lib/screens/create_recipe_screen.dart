@@ -15,12 +15,14 @@ class CreateRecipeScreen extends StatefulWidget {
     super.key,
     required this.controller,
     this.initialRecipe,
+    this.isDraft = false,
   });
 
   final StewPotController controller;
   final Recipe? initialRecipe;
+  final bool isDraft;
 
-  bool get isEditing => initialRecipe != null;
+  bool get isEditing => initialRecipe != null && !isDraft;
 
   @override
   State<CreateRecipeScreen> createState() => _CreateRecipeScreenState();
@@ -414,7 +416,7 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
           ]
         : steps;
 
-    if (existing != null) {
+    if (widget.isEditing && existing != null) {
       final updated = existing.copyWith(
         title: _titleCtrl.text.trim(),
         description: _descCtrl.text.trim(),
@@ -456,10 +458,14 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
       requiredEquipmentIds: _selectedEquipment.toList(),
       steps: resolvedSteps,
       nutritionPerServing: editedNutrition,
-      sourceName: 'My Kitchen',
+      sourceName: widget.isDraft && existing != null
+          ? existing.sourceName
+          : 'My Kitchen',
       sourceUrl: cleanSourceUrl.isEmpty ? null : cleanSourceUrl,
       imageUrl: cleanImageUrl.isEmpty ? null : cleanImageUrl,
-      tags: const ['Custom'],
+      tags: widget.isDraft && existing != null && existing.tags.isNotEmpty
+          ? existing.tags
+          : const ['Custom'],
       isUserCreated: true,
       useCalculatedNutrition: _useCalculatedNutrition,
       createdAt: DateTime.now(),
@@ -478,7 +484,13 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.isEditing ? 'Edit Recipe' : 'Create Recipe'),
+        title: Text(
+          widget.isEditing
+              ? 'Edit Recipe'
+              : widget.isDraft
+                  ? 'Review Scanned Recipe'
+                  : 'Create Recipe',
+        ),
         actions: [
           TextButton(
             onPressed: _saveRecipe,

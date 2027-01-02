@@ -120,7 +120,7 @@ class SqliteRecipeRepository implements RecipeRepository {
 
     _db = await openDatabase(
       dbPath,
-      version: 4,
+      version: 5,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -173,6 +173,51 @@ class SqliteRecipeRepository implements RecipeRepository {
                   batch.insert(
                     'recipe_tags',
                     {'recipe_id': recipe.id, 'tag': tag},
+                    conflictAlgorithm: ConflictAlgorithm.replace,
+                  );
+                }
+              } catch (_) {}
+            }
+            await batch.commit(noResult: true);
+          }
+        }
+        if (oldVersion < 5) {
+          // Reclassify stored catalog/imported recipes so desserts move out
+          // of Lunch/Snack and into the new Dessert category.
+          final rows = await db.query(
+            'recipes',
+            columns: ['id', 'is_user_created', 'payload_json'],
+          );
+          if (rows.isNotEmpty) {
+            final batch = db.batch();
+            for (final row in rows) {
+              if ((row['is_user_created'] as int? ?? 0) == 1) continue;
+              try {
+                final recipe = _decodeRecipe(row['payload_json'] as String);
+                final isDessert = Recipe.isLikelyDessert(
+                  title: recipe.title,
+                  tags: recipe.tags,
+                );
+                if (isDessert &&
+                    (recipe.mealSlots.length != 1 ||
+                        recipe.mealSlots.first != MealSlot.dessert)) {
+                  final updated = recipe.copyWith(
+                    mealSlots: const [MealSlot.dessert],
+                  );
+                  batch.update(
+                    'recipes',
+                    {'payload_json': jsonEncode(updated.toJson())},
+                    where: 'id = ?',
+                    whereArgs: [recipe.id],
+                  );
+                  batch.delete(
+                    'recipe_slots',
+                    where: 'recipe_id = ?',
+                    whereArgs: [recipe.id],
+                  );
+                  batch.insert(
+                    'recipe_slots',
+                    {'recipe_id': recipe.id, 'slot': MealSlot.dessert.wireName},
                     conflictAlgorithm: ConflictAlgorithm.replace,
                   );
                 }
@@ -397,12 +442,19 @@ class SqliteRecipeRepository implements RecipeRepository {
               );
         final useCalculated =
             rawRecipe.useCalculatedNutrition || !hasSourceMacros;
-        final normalizedSlots = Recipe.ensureDefaultMealSlots(
+        var normalizedSlots = Recipe.ensureDefaultMealSlots(
           rawRecipe.mealSlots,
           title: rawRecipe.title,
           tags: normalizedTags,
           calories: resolvedNutrition.calories,
         );
+        if (!rawRecipe.isUserCreated &&
+            Recipe.isLikelyDessert(
+              title: rawRecipe.title,
+              tags: normalizedTags,
+            )) {
+          normalizedSlots = const [MealSlot.dessert];
+        }
         final recipe = Recipe(
           id: rawRecipe.id,
           title: rawRecipe.title,
@@ -1045,12 +1097,19 @@ class InMemoryRecipeRepository implements RecipeRepository {
             servings: raw.servings,
           );
     final useCalculated = raw.useCalculatedNutrition || !hasSourceMacros;
-    final slots = Recipe.ensureDefaultMealSlots(
+    var slots = Recipe.ensureDefaultMealSlots(
       raw.mealSlots,
       title: raw.title,
       tags: normalized,
       calories: resolvedNutrition.calories,
     );
+    if (!raw.isUserCreated &&
+        Recipe.isLikelyDessert(
+          title: raw.title,
+          tags: normalized,
+        )) {
+      slots = const [MealSlot.dessert];
+    }
     return raw.copyWith(
       mealSlots: slots,
       nutritionPerServing: resolvedNutrition,

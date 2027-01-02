@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -321,8 +322,22 @@ class StewPotController extends ChangeNotifier {
   FeedSyncProgress? _feedSyncProgress;
   FeedSyncProgress? get feedSyncProgress => _feedSyncProgress;
 
+  static const Duration autoSyncInterval = Duration(days: 30);
+
   DateTime? _lastFeedAutoSync;
   DateTime? get lastFeedAutoSync => _lastFeedAutoSync;
+
+  int _lastSyncNewRecipes = 0;
+  int get lastSyncNewRecipes => _lastSyncNewRecipes;
+
+  bool _lastSyncWasPartial = false;
+  bool get lastSyncWasPartial => _lastSyncWasPartial;
+
+  bool get isMonthlyAutoSyncDue {
+    final last = _lastFeedAutoSync;
+    if (last == null) return true;
+    return DateTime.now().difference(last) >= autoSyncInterval;
+  }
 
   // --- Pantry, Equipment, Meal Logs, Saved, Planner ---
   List<PantryItem> _pantry = [];
@@ -487,6 +502,10 @@ class StewPotController extends ChangeNotifier {
     final lastSyncMeta = await _recipeRepo.getMeta('last_feed_auto_sync');
     _lastFeedAutoSync =
         lastSyncMeta != null ? DateTime.tryParse(lastSyncMeta) : null;
+    final lastNewMeta = await _recipeRepo.getMeta('last_sync_new_recipes');
+    _lastSyncNewRecipes = int.tryParse(lastNewMeta ?? '') ?? 0;
+    final lastPartialMeta = await _recipeRepo.getMeta('last_sync_was_partial');
+    _lastSyncWasPartial = lastPartialMeta == 'true';
 
     _sortPantryByExpiration();
     _feeds = await _recipeRepo.getFeeds();
@@ -501,28 +520,31 @@ class StewPotController extends ChangeNotifier {
     _isInitialized = true;
     notifyListeners();
 
-    // Non-blocking startup catalog refresh:
-    // - Lightweight mode (default on Android & Web): fetch online catalog stats &
-    //   hydrate edge search/tags without heavy on-device web scraping.
-    // - Full Offline mode (optional Android setting): apply tiny daily deltas to SQLite.
-    if (enableAutoFeedSyncOnInit && _autoSyncFeeds) {
-      if (_offlineCatalogEnabled) {
-        downloadFullOfflineCatalog(quiet: true);
-      } else {
-        _warmupLightweightEdgeCatalog();
-      }
+    // Non-blocking startup sync against the single central parent database.
+    // Runs quietly at most once every 30 days to minimize startup impact.
+    if (enableAutoFeedSyncOnInit && _autoSyncFeeds && isMonthlyAutoSyncDue) {
+      unawaited(syncRecipeFeeds(quiet: true));
     }
   }
 
-  Future<void> _warmupLightweightEdgeCatalog() async {
-    await refreshRemoteCatalogStats();
-    if (_remoteCatalogStats != null &&
-        _remoteCatalogStats!.searchableRecipes > 0) {
-      await _refreshAvailableTags();
-      await _refreshVisibleRecipes(reset: true);
-      await _recomputeSuggestions();
-      notifyListeners();
-    }
+  Future<void> _recordSyncStatus({
+    required int newRecipes,
+    required bool partial,
+    DateTime? timestamp,
+  }) async {
+    final when = timestamp ?? DateTime.now();
+    _lastFeedAutoSync = when;
+    _lastSyncNewRecipes = newRecipes < 0 ? 0 : newRecipes;
+    _lastSyncWasPartial = partial;
+    await _recipeRepo.setMeta('last_feed_auto_sync', when.toIso8601String());
+    await _recipeRepo.setMeta(
+      'last_sync_new_recipes',
+      _lastSyncNewRecipes.toString(),
+    );
+    await _recipeRepo.setMeta(
+      'last_sync_was_partial',
+      _lastSyncWasPartial ? 'true' : 'false',
+    );
   }
 
   Future<void> refreshRemoteCatalogStats() async {
@@ -1002,6 +1024,7 @@ class StewPotController extends ChangeNotifier {
     _offlineCatalogProgress = null;
     notifyListeners();
 
+    final countBefore = await _recipeRepo.countRecipes();
     try {
       final result = await SharedCatalogSyncService.syncFullOfflineShards(
         repository: _recipeRepo,
@@ -1018,16 +1041,26 @@ class StewPotController extends ChangeNotifier {
         },
       );
 
-      _totalRecipeCount = await _recipeRepo.countRecipes();
+      final countAfter = await _recipeRepo.countRecipes();
+      final newAdded = countAfter > countBefore ? countAfter - countBefore : 0;
+      _totalRecipeCount = countAfter;
+
+      if (result.succeeded || result.wasCancelled || newAdded > 0) {
+        final isPartial = result.wasCancelled || (!result.succeeded && newAdded > 0);
+        await _recordSyncStatus(
+          newRecipes: newAdded,
+          partial: isPartial,
+        );
+      }
 
       if (result.succeeded && !result.wasCancelled) {
         _offlineCatalogEnabled = true;
         await _recipeRepo.setMeta('offline_catalog_enabled', 'true');
-        _lastFeedAutoSync = DateTime.now();
-        await _recipeRepo.setMeta(
-          'last_feed_auto_sync',
-          _lastFeedAutoSync!.toIso8601String(),
-        );
+        await _hydrateReferencedRecipes();
+        await _refreshAvailableTags();
+        await _refreshVisibleRecipes(reset: true);
+        await _recomputeSuggestions();
+      } else if (newAdded > 0) {
         await _hydrateReferencedRecipes();
         await _refreshAvailableTags();
         await _refreshVisibleRecipes(reset: true);
@@ -1068,7 +1101,7 @@ class StewPotController extends ChangeNotifier {
     return removed;
   }
 
-  // --- Dynamic RSS/Atom/Sitemap/Database Feed Sync ---
+  // --- Central Parent Database Sync ---
 
   void cancelFeedSync() {
     if (_isSyncingFeeds) {
@@ -1077,10 +1110,14 @@ class StewPotController extends ChangeNotifier {
     }
   }
 
+  /// Checks the single central Stew Pot recipe database for updates.
+  /// Records sync date, partial flag, and number of newly added recipes.
   Future<FeedSyncReport> syncRecipeFeeds({
     int maxNewPerFeed = 120,
     bool deepSync = true,
     int targetTotalRecipes = RecipeFeedSyncService.defaultFirstSyncTarget,
+    bool quiet = false,
+    String manifestUrl = SharedCatalogSyncService.defaultManifestUrl,
     http.Client? client,
   }) async {
     if (_isSyncingFeeds) {
@@ -1096,86 +1133,89 @@ class StewPotController extends ChangeNotifier {
     _isSyncingFeeds = true;
     _syncCancelled = false;
     _feedSyncProgress = null;
-    notifyListeners();
+    if (!quiet) notifyListeners();
+
+    final countBefore = await _recipeRepo.countRecipes();
+    int newAdded = 0;
+    bool wasCancelled = false;
 
     try {
-      // 1. Try fast single-file CDN snapshot + incremental delta sync first
-      // (works identically on Android, iOS & Web with zero personal data sent).
-      int sharedAdded = 0;
-      if (client == null && !_syncCancelled) {
-        final cdnResult = await SharedCatalogSyncService.syncFromManifest(
+      // Refresh lightweight remote stats alongside the central sync
+      await refreshRemoteCatalogStats();
+
+      final SharedCatalogSyncResult result;
+      if (!kIsWeb && _offlineCatalogEnabled) {
+        result = await SharedCatalogSyncService.syncFullOfflineShards(
           repository: _recipeRepo,
-        );
-        if (cdnResult.succeeded && cdnResult.recipesUpserted > 0) {
-          sharedAdded = cdnResult.recipesUpserted;
-          _totalRecipeCount = await _recipeRepo.countRecipes();
-          await _hydrateReferencedRecipes();
-          await _refreshAvailableTags();
-          await _refreshVisibleRecipes(reset: true);
-          await _recomputeSuggestions();
-          notifyListeners();
-        }
-      }
-
-      // 2. Sync any additional enabled recipe sources (non-web native platforms)
-      if (kIsWeb) {
-        _lastFeedAutoSync = DateTime.now();
-        return FeedSyncReport(
-          feedsChecked: 1,
-          recipesAdded: sharedAdded,
-          totalRecipesNow: _totalRecipeCount,
-          addedTitles: const [],
-          errors: const {},
-        );
-      }
-
-      final report = await RecipeFeedSyncService.syncEnabledFeeds(
-        repository: _recipeRepo,
-        maxNewPerFeed: maxNewPerFeed,
-        deepSync: deepSync,
-        targetTotalRecipes: targetTotalRecipes,
-        client: client,
-        isCancelled: () => _syncCancelled,
-        onProgress: (progress) {
-          _feedSyncProgress = progress;
-          _totalRecipeCount = progress.totalRecipesNow;
-          notifyListeners();
-        },
-        onBatchCommitted: () async {
-          _totalRecipeCount = await _recipeRepo.countRecipes();
-          _feeds = await _recipeRepo.getFeeds();
-          if (_visibleRecipes.length < pageSize) {
-            await _refreshVisibleRecipes(reset: true);
-          } else {
+          manifestUrl: manifestUrl,
+          client: client,
+          isCancelled: () => _syncCancelled,
+          onProgress: (progress) {
+            _feedSyncProgress = FeedSyncProgress(
+              feedName: 'Recipe Library',
+              completedFeeds: progress.completedParts,
+              totalFeeds: progress.totalParts > 0 ? progress.totalParts : 1,
+              recipesAddedSoFar: progress.recipesSaved,
+              totalRecipesNow: _totalRecipeCount,
+              targetRecipes: progress.totalRecipes,
+            );
             notifyListeners();
-          }
-        },
-      );
+          },
+          onShardCommitted: () async {
+            _totalRecipeCount = await _recipeRepo.countRecipes();
+            notifyListeners();
+          },
+        );
+      } else {
+        result = await SharedCatalogSyncService.syncFromManifest(
+          repository: _recipeRepo,
+          manifestUrl: manifestUrl,
+          client: client,
+        );
+      }
 
-      _feeds = await _recipeRepo.getFeeds();
-      _totalRecipeCount = await _recipeRepo.countRecipes();
-      _lastFeedAutoSync = DateTime.now();
+      wasCancelled = result.wasCancelled;
+      final countAfter = await _recipeRepo.countRecipes();
+      newAdded = countAfter > countBefore ? countAfter - countBefore : 0;
+      _totalRecipeCount = countAfter;
 
-      if (report.recipesAdded > 0 || sharedAdded > 0) {
+      final isPartial = wasCancelled || (!result.succeeded && newAdded > 0);
+      if (result.succeeded || wasCancelled || newAdded > 0) {
+        await _recordSyncStatus(
+          newRecipes: newAdded,
+          partial: isPartial,
+        );
+      }
+
+      if (newAdded > 0 || result.recipesUpserted > 0) {
+        await _hydrateReferencedRecipes();
         await _refreshAvailableTags();
         await _refreshVisibleRecipes(reset: true);
         await _recomputeSuggestions();
       }
+
       return FeedSyncReport(
-        feedsChecked: report.feedsChecked,
-        recipesAdded: report.recipesAdded + sharedAdded,
+        feedsChecked: 1,
+        recipesAdded: newAdded,
         totalRecipesNow: _totalRecipeCount,
-        addedTitles: report.addedTitles,
-        errors: report.errors,
-        wasCancelled: report.wasCancelled,
+        addedTitles: const [],
+        errors: result.succeeded ? const {} : {'Sync': result.error ?? 'Could not reach recipe database.'},
+        wasCancelled: wasCancelled,
       );
     } catch (e) {
+      final countAfter = await _recipeRepo.countRecipes();
+      newAdded = countAfter > countBefore ? countAfter - countBefore : 0;
+      _totalRecipeCount = countAfter;
+      if (newAdded > 0) {
+        await _recordSyncStatus(newRecipes: newAdded, partial: true);
+      }
       return FeedSyncReport(
         feedsChecked: 0,
-        recipesAdded: 0,
+        recipesAdded: newAdded,
         totalRecipesNow: _totalRecipeCount,
         addedTitles: const [],
         errors: {'Sync': RecipeFeedSyncService.friendlyError(e)},
+        wasCancelled: wasCancelled,
       );
     } finally {
       _isSyncingFeeds = false;
@@ -1473,8 +1513,9 @@ class StewPotController extends ChangeNotifier {
     final additions = <PlannedMeal>[];
     final rng = Random();
 
-    final remainingSlots =
-        MealSlot.values.where((s) => !existingSlots.contains(s)).toList();
+    final remainingSlots = MealSlot.values
+        .where((s) => s != MealSlot.dessert && !existingSlots.contains(s))
+        .toList();
 
     for (int idx = 0; idx < remainingSlots.length; idx++) {
       final slot = remainingSlots[idx];

@@ -1,12 +1,17 @@
-import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/recipe_ocr_service.dart';
+import '../services/recipe_text_parser.dart';
 import '../state/stew_pot_controller.dart';
 import '../theme/stew_pot_theme.dart';
+import 'create_recipe_screen.dart';
 
-/// Unified modal for managing online recipe sources and importing individual
-/// recipe links, using clean everyday language with a single Sync button.
+/// Unified modal with three focused options:
+/// - **Sync**: check the single central Stew Pot recipe database
+/// - **Link**: import a recipe from a web address
+/// - **Scan**: scan a written recipe with the camera (or paste text), review, and save
 class RecipeFeedsSheet extends StatefulWidget {
   const RecipeFeedsSheet({
     super.key,
@@ -44,66 +49,44 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
 
-  // Sources tab state
-  final _feedSearchCtrl = TextEditingController();
-  final _customNameCtrl = TextEditingController();
-  final _customUrlCtrl = TextEditingController();
-  String _feedSearch = '';
-  String? _selectedCategory;
-  String? _addFeedError;
-
-  // Import link tab state
+  // Link tab state
   final _recipeUrlCtrl = TextEditingController();
   bool _importingUrl = false;
   String? _importUrlError;
+
+  // Scan tab state
+  final _scanTextCtrl = TextEditingController();
+  bool _scanning = false;
+  String? _scanError;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(
-      length: 2,
+      length: 3,
       vsync: this,
-      initialIndex: widget.initialTab.clamp(0, 1),
+      initialIndex: widget.initialTab.clamp(0, 2),
     );
   }
 
   @override
   void dispose() {
     _tabController.dispose();
-    _feedSearchCtrl.dispose();
-    _customNameCtrl.dispose();
-    _customUrlCtrl.dispose();
     _recipeUrlCtrl.dispose();
+    _scanTextCtrl.dispose();
     super.dispose();
-  }
-
-  Future<void> _handleAddFeed() async {
-    try {
-      await widget.controller.addCustomFeed(
-        _customNameCtrl.text,
-        _customUrlCtrl.text,
-      );
-      _customNameCtrl.clear();
-      _customUrlCtrl.clear();
-      setState(() => _addFeedError = null);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Added recipe source.')),
-        );
-      }
-    } catch (_) {
-      setState(() => _addFeedError = 'Please enter a valid website link.');
-    }
   }
 
   Future<void> _handleSync() async {
     final report = await widget.controller.syncRecipeFeeds();
     if (!mounted) return;
     final msg = report.wasCancelled
-        ? 'Sync paused — ${report.recipesAdded} new recipes saved.'
-        : report.recipesAdded > 0
-            ? 'Added ${report.recipesAdded} new recipes!'
-            : 'All checked sources are up to date.';
+        ? 'Sync paused — ${report.recipesAdded} ${_pluralRecipes(report.recipesAdded)} saved.'
+        : report.errors.isNotEmpty && report.recipesAdded == 0
+            ? 'Could not reach the recipe database right now. Please try again later.'
+            : report.recipesAdded > 0
+                ? 'Added ${report.recipesAdded} new ${_pluralRecipes(report.recipesAdded)}!'
+                : 'Your recipe library is up to date.';
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
@@ -136,13 +119,88 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
     }
   }
 
+  Future<void> _handleScanImage(ImageSource source) async {
+    setState(() {
+      _scanning = true;
+      _scanError = null;
+    });
+    try {
+      final text = await RecipeOcrService.pickAndExtractText(source: source);
+      if (!mounted) return;
+      if (text == null) {
+        setState(() => _scanning = false);
+        return;
+      }
+      final cleaned = text.trim();
+      if (cleaned.isEmpty) {
+        setState(() {
+          _scanning = false;
+          _scanError =
+              'No readable text was detected. Try better lighting or paste the text below.';
+        });
+        return;
+      }
+      _scanTextCtrl.text = cleaned;
+      setState(() => _scanning = false);
+      await _openDraftEditorFromText(cleaned);
+    } on UnsupportedError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _scanning = false;
+        _scanError = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _scanning = false;
+        _scanError =
+            'Could not scan that photo. Please try another photo or paste the text below.';
+      });
+    }
+  }
+
+  Future<void> _handleFormatPastedText() async {
+    final raw = _scanTextCtrl.text.trim();
+    if (raw.isEmpty) {
+      setState(() {
+        _scanError = 'Scan a recipe photo or paste recipe text first.';
+      });
+      return;
+    }
+    setState(() => _scanError = null);
+    await _openDraftEditorFromText(raw);
+  }
+
+  Future<void> _openDraftEditorFromText(String rawText) async {
+    final draft = RecipeTextParser.parseRecipeText(rawText);
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final saved = await navigator.push<Object?>(
+      MaterialPageRoute<Object?>(
+        builder: (_) => CreateRecipeScreen(
+          controller: widget.controller,
+          initialRecipe: draft,
+          isDraft: true,
+        ),
+      ),
+    );
+    if (saved != null && mounted) {
+      _scanTextCtrl.clear();
+      navigator.pop();
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Saved your scanned recipe!')),
+      );
+    }
+  }
+
+  static String _pluralRecipes(int count) => count == 1 ? 'recipe' : 'recipes';
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: widget.controller,
       builder: (context, _) {
         final ctrl = widget.controller;
-        final enabledCount = ctrl.feeds.where((f) => f.enabled).length;
 
         return Padding(
           padding: EdgeInsets.only(
@@ -152,7 +210,7 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
             bottom: MediaQuery.of(context).viewInsets.bottom + 20,
           ),
           child: SizedBox(
-            height: MediaQuery.of(context).size.height * 0.86,
+            height: MediaQuery.of(context).size.height * 0.82,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -169,12 +227,12 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Expanded(
+                    const Expanded(
                       child: Text(
-                        kIsWeb ? 'Recipe Library' : 'Recipe Sources & Import',
+                        'Recipe Sync & Import',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 18.5,
                           fontWeight: FontWeight.w800,
                         ),
@@ -207,22 +265,20 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
                   labelColor: StewPotColors.terracottaDeep,
                   unselectedLabelColor: StewPotColors.mutedInk,
                   indicatorColor: StewPotColors.terracotta,
-                  tabs: [
-                    Tab(
-                      text: kIsWeb
-                          ? 'Shared Library'
-                          : 'Sources ($enabledCount/${ctrl.feeds.length})',
-                    ),
-                    const Tab(text: 'Import Link'),
+                  tabs: const [
+                    Tab(text: 'Sync'),
+                    Tab(text: 'Link'),
+                    Tab(text: 'Scan'),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Expanded(
                   child: TabBarView(
                     controller: _tabController,
                     children: [
-                      _buildSourcesTab(ctrl),
+                      _buildSyncTab(ctrl),
                       _buildImportLinkTab(),
+                      _buildScanTab(),
                     ],
                   ),
                 ),
@@ -234,58 +290,119 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
     );
   }
 
-  Widget _buildSourcesTab(StewPotController ctrl) {
+  Widget _buildSyncTab(StewPotController ctrl) {
     final progress = ctrl.feedSyncProgress;
-    final categories = ctrl.feeds.map((f) => f.category).toSet().toList();
-
-    final filteredFeeds = ctrl.feeds.where((f) {
-      if (_selectedCategory != null && f.category != _selectedCategory) {
-        return false;
-      }
-      if (_feedSearch.isNotEmpty) {
-        final q = _feedSearch.toLowerCase();
-        return f.name.toLowerCase().contains(q) ||
-            f.category.toLowerCase().contains(q);
-      }
-      return true;
-    }).toList();
+    final lastSync = ctrl.lastFeedAutoSync;
+    final lastNew = ctrl.lastSyncNewRecipes;
+    final wasPartial = ctrl.lastSyncWasPartial;
 
     return ListView(
       children: [
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const Text(
+                  'Central Recipe Database',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Check Stew Pot\'s shared recipe library for newly added and updated recipes.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: StewPotColors.mutedInk,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: StewPotColors.cream,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: StewPotColors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            lastSync == null
+                                ? Icons.schedule_rounded
+                                : wasPartial
+                                    ? Icons.sync_problem_rounded
+                                    : Icons.check_circle_outline_rounded,
+                            size: 18,
+                            color: lastSync == null
+                                ? StewPotColors.mutedInk
+                                : wasPartial
+                                    ? StewPotColors.terracottaDeep
+                                    : StewPotColors.sage,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              lastSync == null
+                                  ? 'Not synced yet'
+                                  : 'Last sync: ${DateFormat('MMM d, yyyy • h:mm a').format(lastSync)}${wasPartial ? ' (partial)' : ''}',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (lastSync != null) ...[
+                        const SizedBox(height: 4),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 26),
+                          child: Text(
+                            '$lastNew new ${_pluralRecipes(lastNew)} from last sync',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: StewPotColors.mutedInk,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   title: const Text(
-                    'Auto-sync recipes on launch',
+                    'Auto-sync monthly on launch',
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                   ),
-                  subtitle: ctrl.lastFeedAutoSync == null
-                      ? null
-                      : Text(
-                          'Last updated ${DateFormat('MMM d • h:mm a').format(ctrl.lastFeedAutoSync!)}',
-                          style: const TextStyle(fontSize: 12),
-                        ),
+                  subtitle: const Text(
+                    'Checks quietly in the background at most once every 30 days.',
+                    style: TextStyle(fontSize: 12),
+                  ),
                   value: ctrl.autoSyncFeeds,
                   onChanged: (v) => ctrl.setAutoSyncFeeds(v),
                 ),
-                if (ctrl.isSyncingFeeds && progress != null) ...[
-                  const SizedBox(height: 6),
+                if (ctrl.isSyncingFeeds) ...[
+                  const SizedBox(height: 8),
                   LinearProgressIndicator(
-                    value: progress.totalFeeds > 0
-                        ? ((progress.completedFeeds + 1) / progress.totalFeeds)
-                            .clamp(0.02, 1.0)
+                    value: progress != null && progress.totalFeeds > 0
+                        ? (progress.completedFeeds / progress.totalFeeds)
+                            .clamp(0.04, 1.0)
                         : null,
                     color: StewPotColors.terracotta,
                     backgroundColor: StewPotColors.terracottaSoft,
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Updating ${progress.feedName} (${progress.completedFeeds + 1}/${progress.totalFeeds})',
+                    progress != null && progress.totalFeeds > 0
+                        ? 'Syncing part ${progress.completedFeeds} of ${progress.totalFeeds}...'
+                        : 'Checking for recipe updates...',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -295,7 +412,7 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
                     ),
                   ),
                 ],
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 if (ctrl.isSyncingFeeds)
                   SizedBox(
                     width: double.infinity,
@@ -323,169 +440,32 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
           ),
         ),
         const SizedBox(height: 12),
-        if (kIsWeb) ...[
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(14),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.cloud_done_outlined,
-                    size: 20,
-                    color: StewPotColors.sage,
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Stew Pot automatically syncs the shared recipe library when you open the site. Any recipes you create or edit stay saved privately in your browser.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: StewPotColors.mutedInk,
-                        height: 1.4,
-                      ),
+        const Card(
+          child: Padding(
+            padding: EdgeInsets.all(14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.shield_outlined,
+                  size: 20,
+                  color: StewPotColors.sage,
+                ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'All recipes sync from one central database with no personal data sent. Recipes you create, edit, import, or scan stay saved privately on your device.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: StewPotColors.mutedInk,
+                      height: 1.4,
                     ),
                   ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-        ] else ...[
-          TextField(
-            controller: _feedSearchCtrl,
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search_rounded, size: 20),
-              hintText: 'Search recipe sources...',
-              suffixIcon: _feedSearch.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.clear, size: 18),
-                      onPressed: () {
-                        _feedSearchCtrl.clear();
-                        setState(() => _feedSearch = '');
-                      },
-                    )
-                  : null,
-            ),
-            onChanged: (v) => setState(() => _feedSearch = v.trim()),
-          ),
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                ChoiceChip(
-                  label: const Text('All'),
-                  selected: _selectedCategory == null,
-                  onSelected: (_) => setState(() => _selectedCategory = null),
                 ),
-                for (final cat in categories) ...[
-                  const SizedBox(width: 6),
-                  ChoiceChip(
-                    label: Text(cat),
-                    selected: _selectedCategory == cat,
-                    onSelected: (_) => setState(() => _selectedCategory = cat),
-                  ),
-                ],
               ],
             ),
           ),
-          const SizedBox(height: 10),
-          for (final feed in filteredFeeds)
-            Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                dense: true,
-                title: Text(
-                  feed.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13.5,
-                  ),
-                ),
-                subtitle: Text(
-                  feed.lastError != null
-                      ? feed.lastError!
-                      : '${feed.category} • ${feed.importedCount} recipes',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    color: StewPotColors.mutedInk,
-                  ),
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (!feed.isBuiltIn)
-                      IconButton(
-                        tooltip: 'Remove source',
-                        onPressed: () => ctrl.deleteFeed(feed.id),
-                        icon: const Icon(Icons.delete_outline, size: 18),
-                      ),
-                    Switch.adaptive(
-                      value: feed.enabled,
-                      onChanged: (_) => ctrl.toggleFeedEnabled(feed.id),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          const SizedBox(height: 10),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Add a Recipe Source',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _customNameCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Name (optional)',
-                      hintText: 'e.g., RecipeTin Eats',
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _customUrlCtrl,
-                    keyboardType: TextInputType.url,
-                    decoration: const InputDecoration(
-                      labelText: 'Website Link *',
-                      hintText: 'https://example.com',
-                    ),
-                  ),
-                  if (_addFeedError != null) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      _addFeedError!,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: StewPotColors.danger,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: _handleAddFeed,
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Add Source'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-        ],
+        ),
       ],
     );
   }
@@ -550,6 +530,108 @@ class _RecipeFeedsSheetState extends State<RecipeFeedsSheet>
                     label: Text(
                       _importingUrl ? 'Importing...' : 'Import Recipe',
                     ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildScanTab() {
+    final canUseCamera = RecipeOcrService.isSupported;
+
+    return ListView(
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Scan a Written Recipe',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  canUseCamera
+                      ? 'Take a photo of a cookbook page or recipe card. Text is read directly on your device, formatted automatically, and opened for you to review and save.'
+                      : 'On the web, paste written recipe text below to format its ingredients and steps, then review and save. Camera scanning is available in the mobile app.',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: StewPotColors.mutedInk,
+                    height: 1.4,
+                  ),
+                ),
+                if (canUseCamera) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: _scanning
+                              ? null
+                              : () => _handleScanImage(ImageSource.camera),
+                          icon: _scanning
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.photo_camera_outlined, size: 18),
+                          label: const Text('Take Photo'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _scanning
+                              ? null
+                              : () => _handleScanImage(ImageSource.gallery),
+                          icon: const Icon(Icons.photo_library_outlined, size: 18),
+                          label: const Text('Choose Photo'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _scanTextCtrl,
+                  minLines: 5,
+                  maxLines: 10,
+                  decoration: InputDecoration(
+                    labelText: canUseCamera
+                        ? 'Or paste recipe text'
+                        : 'Paste recipe text',
+                    hintText:
+                        'Title\nServes 4\n\nIngredients\n1 cup flour\n2 eggs\n\nDirections\n1. Mix well and bake...',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                if (_scanError != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    _scanError!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: StewPotColors.danger,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.tonalIcon(
+                    onPressed: _scanning ? null : _handleFormatPastedText,
+                    icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
+                    label: const Text('Format & Review Recipe'),
                   ),
                 ),
               ],

@@ -10,6 +10,7 @@ if str(PIPELINE_DIR) not in sys.path:
     sys.path.insert(0, str(PIPELINE_DIR))
 
 from build_catalog import build_catalog
+from crawler import infer_meal_slots
 from deduplicator import deduplicate_recipes
 from ingredient_normalizer import (
     DEFAULT_TAXONOMY_PATH,
@@ -241,6 +242,23 @@ class BuildCatalogEndToEndTests(unittest.TestCase):
             for r in shard_data["recipes"]:
                 for ing in r["ingredients"]:
                     self.assertIn(ing["ingredientKey"], normalizer.profiles)
+
+
+class MealSlotClassificationTests(unittest.TestCase):
+    def test_desserts_classified_accurately_and_savory_pies_protected(self) -> None:
+        self.assertEqual(infer_meal_slots("Carrot Cake", "Dessert", ["Dessert", "Cake"]), ["dessert"])
+        self.assertEqual(infer_meal_slots("Apple Pie", "", ["Baking"]), ["dessert"])
+        self.assertEqual(infer_meal_slots("Peanut Butter Cookies", "Dessert", ["Breakfast"]), ["dessert"])
+        self.assertEqual(infer_meal_slots("Jamaican Sweet Potato Pudding", "Dessert", ["Dessert"]), ["dessert"])
+        self.assertEqual(infer_meal_slots("Chocolate Souffle", "Dessert", ["DinnerParty"]), ["dessert"])
+
+        self.assertNotIn("dessert", infer_meal_slots("Beef and Mustard Pie", "Beef", ["Pie"]))
+        self.assertNotIn("dessert", infer_meal_slots("Chicken Ham and Leek Pie", "Chicken", ["Pie"]))
+        self.assertNotIn("dessert", infer_meal_slots("Fish Pie", "Seafood", ["Pie"]))
+        self.assertNotIn("dessert", infer_meal_slots("Yorkshire Puddings", "Side", ["British"]))
+        self.assertNotIn("dessert", infer_meal_slots("Smashed Chickpea & Avocado Tartine", "Lunch", []))
+        self.assertNotIn("dessert", infer_meal_slots("Crisp Apple & Peanut Butter Slices", "Snack", []))
+        self.assertIn("breakfast", infer_meal_slots("Banana Pancakes", "Dessert", ["Breakfast"]))
 
 
 if __name__ == "__main__":

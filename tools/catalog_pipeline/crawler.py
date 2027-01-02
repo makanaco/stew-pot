@@ -170,17 +170,81 @@ def normalize_tags(
     return out[:6]
 
 
+_EXPLICIT_DESSERT_TAG_RE = re.compile(
+    r"\b(dessert|desserts|desert|dessert\s*&\s*sweet|pastry|pastries|confectionery|baking\s+sweet)\b",
+    re.I,
+)
+_STRONG_DESSERT_RE = re.compile(
+    r"\b(dessert|desserts|desert|cake|cakes|cupcake|cupcakes|cookie|cookies|brownie|brownies|blondie|blondies|cheesecake|cheesecakes|ice\s+cream|sorbet|gelato|froyo|fudge|truffle|truffles|cobbler|crumble|tiramisu|flan|panna\s+cotta|macaron|macarons|macaroon|macaroons|donut|donuts|doughnut|doughnuts|eclair|eclairs|cannoli|baklava|churro|churros|shortbread|biscotti|meringue|pavlova|souffle|sundae|milkshake|toffee|brittle|praline|gateau|torte|strudel|profiterole|profiteroles|creme\s+brulee|beignet|beignets|bundt|clafoutis|madeleine|madeleines|affogato|granita|zabaglione|semifreddo|tres\s+leches|gulab\s+jamun|halwa|kulfi|mochi|smores|mousse|tart|tarts|tartlet|tartlets|galette|banana\s+bread|pumpkin\s+bread|zucchini\s+bread|gingerbread|cinnamon\s+roll|cinnamon\s+rolls|sweet\s+bread|apple\s+crisp|berry\s+crisp|peach\s+crisp|pear\s+crisp|fruit\s+crisp|rhubarb\s+crisp|pie|pies|pudding|puddings|custard|kransekake|alfajores|anzac\s+biscuits|beavertails|apam\s+balik|arnhemse\s+meisjes|baghlaw|arroz\s+con\s+leche|turkish\s+delight|sticky\s+toffee|treacle|banoffee|boterkoek|budino)\b",
+    re.I,
+)
+_SAVORY_OVERRIDE_RE = re.compile(
+    r"\b(beef|chicken|pork|lamb|steak|kidney|fish|salmon|tuna|cod|haddock|shrimp|prawn|crab|lobster|turkey|ham|bacon|sausage|meat|mutton|venison|shepherd|shepherds|cottage\s+pie|cumberland|scotch\s+pie|summer\s+squash|squash\s+pie|(?<!sweet )potato|vegetable|spinach|leek|onion|mushroom|macaroni|cheese\s+pie|corn\s+pie|crab\s+cake|crab\s+cakes|fish\s+cake|fish\s+cakes|potato\s+cake|rice\s+cake|yorkshire|black\s+pudding|chilli|chili|curry|mustard|oyster|rappie|prosciutto|brie|savory|savoury|tamale|oat|oats|oatmeal|protein\s+shake|protein\s+oat|smoothie|pancake|pancakes|waffle|waffles|frittata|omelet)\b",
+    re.I,
+)
+_HARD_SAVORY_RE = re.compile(
+    r"\b(beef|chicken|pork|lamb|steak|kidney|fish|salmon|tuna|shrimp|prawn|crab|turkey|ham|bacon|sausage|meat|shepherd|shepherds|oyster|yorkshire|black\s+pudding|prosciutto|brie|chilli|chili|curry|mustard|macaroni|squash|(?<!sweet )potato|vegetable|spinach|leek|mushroom)\b",
+    re.I,
+)
+_SWEET_WORD_RE = re.compile(
+    r"\b(apple|blackberry|blueberry|strawberry|raspberry|cherry|peach|pear|plum|lemon|lime|orange|banana|chocolate|cocoa|vanilla|caramel|butterscotch|toffee|cinnamon|pumpkin|pecan|sugar|honey|maple|coconut|mango|pineapple|rhubarb|fig|date|nutella|oreo|fudge|sweet|berry|berries|apricot|almond|hazelnut)\b",
+    re.I,
+)
+_BREAKFAST_RE = re.compile(
+    r"\b(breakfast|brunch|oat|oats|oatmeal|pancake|pancakes|waffle|waffles|omelet|omelette|frittata|smoothie|granola|muffin|muffins|porridge|hash|scramble|french\s+toast|avocado\s+toast|eggs?\s+benedict|shakshuka)\b",
+    re.I,
+)
+_LUNCH_RE = re.compile(
+    r"\b(salad|sandwich|sandwiches|wrap|wraps|panini|lunch|bowl|bowls|quesadilla|burger|burgers|taco|tacos|burrito|pita|tartine|melt|club|blt)\b",
+    re.I,
+)
+_DINNER_RE = re.compile(
+    r"\b(dinner|main|entree|stew|curry|roast|roasted|pasta|spaghetti|noodle|noodles|risotto|stir[- ]?fry|casserole|chili|chilli|steak|salmon|fish|chicken|beef|pork|lamb|shrimp|prawn|seafood|soup|lasagna|goulash|shepherd|shepherds|pilaf|paella|ramen|pho|tagine|braise|braised|skillet)\b",
+    re.I,
+)
+_SNACK_RE = re.compile(
+    r"\b(snack|snacks|bites|dip|hummus|guacamole|energy\s+ball|energy\s+balls|appetizer|starter|side|sidedish|trail\s+mix|popcorn|nuts|edamame|crackers|chips|salsa|bruschetta|crostini)\b",
+    re.I,
+)
+
+
+def is_likely_dessert(title: str, raw_category: str = "", tags: list[str] | None = None) -> bool:
+    lower_title = (title or "").lower()
+    lower_tags = f"{raw_category} {' '.join(tags or [])}".lower()
+    has_explicit_tag = bool(_EXPLICIT_DESSERT_TAG_RE.search(lower_tags))
+    is_savory_title = bool(_SAVORY_OVERRIDE_RE.search(lower_title))
+    has_breakfast_title = bool(_BREAKFAST_RE.search(lower_title))
+
+    if has_breakfast_title or "protein shake" in lower_title or "protein oats" in lower_title:
+        return False
+    if is_savory_title and not has_explicit_tag:
+        return False
+    if _HARD_SAVORY_RE.search(lower_title):
+        return False
+    if has_explicit_tag:
+        return True
+    if _STRONG_DESSERT_RE.search(lower_title):
+        if re.search(r"\b(pie|pies|pudding|puddings|tart|tarts|cake|cakes|galette)\b", lower_title):
+            return (not is_savory_title) or bool(_SWEET_WORD_RE.search(lower_title))
+        return True
+    return False
+
+
 def infer_meal_slots(title: str, raw_category: str, tags: list[str]) -> list[str]:
+    if is_likely_dessert(title, raw_category, tags):
+        return ["dessert"]
     blob = f"{title} {raw_category} {' '.join(tags)}".lower()
     slots: list[str] = []
-    if any(w in blob for w in ("breakfast", "brunch", "pancake", "omelet", "oat", "granola", "toast", "waffle", "porridge", "frittata", "smoothie")):
+    if _BREAKFAST_RE.search(blob):
         slots.append("breakfast")
-    if any(w in blob for w in ("salad", "sandwich", "wrap", "soup", "bowl", "lunch", "taco", "burger", "quesadilla", "panini")):
+    if _LUNCH_RE.search(blob):
         slots.append("lunch")
-    if any(w in blob for w in ("snack", "dip", "hummus", "guacamole", "dessert", "cake", "cookie", "muffin", "appetizer", "starter", "side", "brownie")):
-        slots.append("snack")
-    if any(w in blob for w in ("dinner", "main", "entree", "stew", "curry", "roast", "pasta", "chicken", "beef", "pork", "salmon", "fish", "seafood", "lamb", "chili", "stir", "casserole")):
+    if _DINNER_RE.search(blob):
         slots.append("dinner")
+    if _SNACK_RE.search(blob):
+        slots.append("snack")
+    if not slots and "toast" in (title or "").lower():
+        slots.append("breakfast")
     if not slots:
         slots.append("dinner")
     return slots

@@ -74,10 +74,11 @@ def normalize_curated_recipe(
     out = dict(r)
     out["title"] = clean_swap_language(str(out.get("title") or "").strip())
     out["description"] = clean_swap_language(str(out.get("description") or "").strip())
-    if not out.get("mealSlots"):
-        out["mealSlots"] = infer_meal_slots(
-            out["title"], "", [str(t) for t in out.get("tags") or []]
-        )
+    reclassified = infer_meal_slots(
+        out["title"], "", [str(t) for t in out.get("tags") or []]
+    )
+    if not out.get("mealSlots") or reclassified == ["dessert"]:
+        out["mealSlots"] = reclassified
     out["tags"] = normalize_tags(
         [str(t) for t in (out.get("tags") or [])],
         title=out["title"],
@@ -335,12 +336,20 @@ def build_catalog(
             )
         )
 
-    # 3. Re-validate previous store entries against current Pantry taxonomy
+    # 3. Re-validate previous store entries against current Pantry taxonomy & meal-slot rules
     valid_prev: list[dict[str, Any]] = []
     for r in prev_recipes:
         ings = r.get("ingredients") or []
         if ings and all(i.get("ingredientKey") in normalizer.profiles for i in ings):
-            valid_prev.append(r)
+            updated = dict(r)
+            reclassified = infer_meal_slots(
+                str(updated.get("title") or ""),
+                "",
+                [str(t) for t in (updated.get("tags") or [])],
+            )
+            if not updated.get("mealSlots") or reclassified == ["dessert"]:
+                updated["mealSlots"] = reclassified
+            valid_prev.append(updated)
 
     # 4. Aggressive multi-stage deduplication across full merged catalog
     merged, dedup_stats = deduplicate_recipes(

@@ -4,7 +4,8 @@ enum MealSlot {
   breakfast('Breakfast', 'breakfast'),
   lunch('Lunch', 'lunch'),
   dinner('Dinner', 'dinner'),
-  snack('Snacks', 'snack');
+  snack('Snacks', 'snack'),
+  dessert('Dessert', 'dessert');
 
   const MealSlot(this.label, this.wireName);
 
@@ -13,6 +14,11 @@ enum MealSlot {
 
   static MealSlot fromWire(String? value) {
     final normalized = value?.toLowerCase().trim();
+    if (normalized == 'desert' ||
+        normalized == 'desserts' ||
+        normalized == 'sweets') {
+      return MealSlot.dessert;
+    }
     return MealSlot.values.firstWhere(
       (slot) => slot.wireName == normalized || slot.name == normalized,
       orElse: () => MealSlot.lunch,
@@ -1037,7 +1043,7 @@ class Recipe {
   int get totalMinutes => prepMinutes + cookMinutes;
 
   /// Every recipe is guaranteed to have a primary default meal type
-  /// (Breakfast, Lunch, Dinner, or Snack).
+  /// (Breakfast, Lunch, Dinner, Snacks, or Dessert).
   MealSlot get defaultMealSlot =>
       mealSlots.isNotEmpty ? mealSlots.first : MealSlot.dinner;
 
@@ -1086,6 +1092,121 @@ class Recipe {
     );
   }
 
+  static final RegExp _explicitDessertTagRe = RegExp(
+    r'\b(dessert|desserts|desert|dessert\s*&\s*sweet|pastry|pastries|confectionery|baking\s+sweet)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _strongDessertRe = RegExp(
+    r'\b(dessert|desserts|desert|cake|cakes|cupcake|cupcakes|cookie|cookies|brownie|brownies|blondie|blondies|cheesecake|cheesecakes|ice\s+cream|sorbet|gelato|froyo|fudge|truffle|truffles|cobbler|crumble|tiramisu|flan|panna\s+cotta|macaron|macarons|macaroon|macaroons|donut|donuts|doughnut|doughnuts|eclair|eclairs|cannoli|baklava|churro|churros|shortbread|biscotti|meringue|pavlova|souffle|sundae|milkshake|toffee|brittle|praline|gateau|torte|strudel|profiterole|profiteroles|creme\s+brulee|beignet|beignets|bundt|clafoutis|madeleine|madeleines|affogato|granita|zabaglione|semifreddo|tres\s+leches|gulab\s+jamun|halwa|kulfi|mochi|smores|mousse|tart|tarts|tartlet|tartlets|galette|banana\s+bread|pumpkin\s+bread|zucchini\s+bread|gingerbread|cinnamon\s+roll|cinnamon\s+rolls|sweet\s+bread|apple\s+crisp|berry\s+crisp|peach\s+crisp|pear\s+crisp|fruit\s+crisp|rhubarb\s+crisp|pie|pies|pudding|puddings|custard|kransekake|alfajores|anzac\s+biscuits|beavertails|apam\s+balik|arnhemse\s+meisjes|baghlaw|arroz\s+con\s+leche|turkish\s+delight|sticky\s+toffee|treacle|banoffee|boterkoek|budino)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _savoryOverrideRe = RegExp(
+    r'\b(beef|chicken|pork|lamb|steak|kidney|fish|salmon|tuna|cod|haddock|shrimp|prawn|crab|lobster|turkey|ham|bacon|sausage|meat|mutton|venison|shepherd|shepherds|cottage\s+pie|cumberland|scotch\s+pie|summer\s+squash|squash\s+pie|(?<!sweet )potato|vegetable|spinach|leek|onion|mushroom|macaroni|cheese\s+pie|corn\s+pie|crab\s+cake|crab\s+cakes|fish\s+cake|fish\s+cakes|potato\s+cake|rice\s+cake|yorkshire|black\s+pudding|chilli|chili|curry|mustard|oyster|rappie|prosciutto|brie|savory|savoury|tamale|oat|oats|oatmeal|protein\s+shake|protein\s+oat|smoothie|pancake|pancakes|waffle|waffles|frittata|omelet)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _sweetWordRe = RegExp(
+    r'\b(apple|blackberry|blueberry|strawberry|raspberry|cherry|peach|pear|plum|lemon|lime|orange|banana|chocolate|cocoa|vanilla|caramel|butterscotch|toffee|cinnamon|pumpkin|pecan|sugar|honey|maple|coconut|mango|pineapple|rhubarb|fig|date|nutella|oreo|fudge|sweet|berry|berries|apricot|almond|hazelnut)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _breakfastRe = RegExp(
+    r'\b(breakfast|brunch|oat|oats|oatmeal|pancake|pancakes|waffle|waffles|omelet|omelette|frittata|smoothie|granola|muffin|muffins|porridge|hash|scramble|french\s+toast|avocado\s+toast|eggs?\s+benedict|shakshuka)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _lunchRe = RegExp(
+    r'\b(salad|sandwich|sandwiches|wrap|wraps|panini|lunch|bowl|bowls|quesadilla|burger|burgers|taco|tacos|burrito|pita|tartine|melt|club|blt)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _dinnerRe = RegExp(
+    r'\b(dinner|main|entree|stew|curry|roast|roasted|pasta|spaghetti|noodle|noodles|risotto|stir[- ]?fry|casserole|chili|chilli|steak|salmon|fish|chicken|beef|pork|lamb|shrimp|prawn|seafood|soup|lasagna|goulash|shepherd|shepherds|pilaf|paella|ramen|pho|tagine|braise|braised|skillet)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _snackRe = RegExp(
+    r'\b(snack|snacks|bites|dip|hummus|guacamole|energy\s+ball|energy\s+balls|appetizer|starter|side|sidedish|trail\s+mix|popcorn|nuts|edamame|crackers|chips|salsa|bruschetta|crostini)\b',
+    caseSensitive: false,
+  );
+
+  /// Returns true when the recipe title/tags indicate a true dessert (excluding
+  /// savory pies/puddings/cakes and breakfast oats/shakes).
+  static bool isLikelyDessert({
+    required String title,
+    List<String> tags = const [],
+  }) {
+    final lowerTitle = title.toLowerCase();
+    final lowerTags = tags.join(' ').toLowerCase();
+    final hasExplicitTag = _explicitDessertTagRe.hasMatch(lowerTags);
+    final isSavoryTitle = _savoryOverrideRe.hasMatch(lowerTitle);
+    final hasBreakfastTitle = _breakfastRe.hasMatch(lowerTitle);
+    final isProteinShake = lowerTitle.contains('protein shake') ||
+        lowerTitle.contains('protein oats');
+
+    if (hasBreakfastTitle || isProteinShake) {
+      return false;
+    }
+    if (isSavoryTitle && !hasExplicitTag) {
+      return false;
+    }
+    // Even if a noisy upstream source tagged "Beef and Mustard Pie" as dessert,
+    // check explicit savory meats/fish/cheese pies first.
+    if (RegExp(
+      r'\b(beef|chicken|pork|lamb|steak|kidney|fish|salmon|tuna|shrimp|prawn|crab|turkey|ham|bacon|sausage|meat|shepherd|shepherds|oyster|yorkshire|black\s+pudding|prosciutto|brie|chilli|chili|curry|mustard|macaroni|squash|(?<!sweet )potato|vegetable|spinach|leek|mushroom)\b',
+      caseSensitive: false,
+    ).hasMatch(lowerTitle)) {
+      return false;
+    }
+    if (hasExplicitTag) {
+      return true;
+    }
+    if (_strongDessertRe.hasMatch(lowerTitle)) {
+      // Bare "cake" / "pie" / "tart" / "pudding" with sweet cues or no savory words
+      if (RegExp(r'\b(pie|pies|pudding|puddings|tart|tarts|cake|cakes|galette)\b',
+              caseSensitive: false)
+          .hasMatch(lowerTitle)) {
+        return !isSavoryTitle || _sweetWordRe.hasMatch(lowerTitle);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /// Classifies a recipe into one or more accurate [MealSlot]s using title,
+  /// tags, and calories with Dessert detection and savory-pie protection.
+  static List<MealSlot> classifyMealSlots({
+    String title = '',
+    List<String> tags = const [],
+    double calories = 0,
+  }) {
+    final lowerTitle = title.toLowerCase();
+    final blob = '$title ${tags.join(' ')}'.toLowerCase();
+
+    if (isLikelyDessert(title: title, tags: tags)) {
+      return const [MealSlot.dessert];
+    }
+
+    final slots = <MealSlot>[];
+    if (_breakfastRe.hasMatch(blob)) {
+      slots.add(MealSlot.breakfast);
+    }
+    if (_lunchRe.hasMatch(blob)) {
+      slots.add(MealSlot.lunch);
+    }
+    if (_dinnerRe.hasMatch(blob)) {
+      slots.add(MealSlot.dinner);
+    }
+    if (_snackRe.hasMatch(blob) ||
+        (slots.isEmpty && calories > 0 && calories <= 250)) {
+      slots.add(MealSlot.snack);
+    }
+
+    // Special guard: savory toast (e.g. avocado/egg/ricotta toast) shouldn't be dessert or empty
+    if (slots.isEmpty && lowerTitle.contains('toast')) {
+      slots.add(MealSlot.breakfast);
+    }
+    if (slots.isEmpty) {
+      slots.add(MealSlot.dinner);
+    }
+    return slots;
+  }
+
   /// Guarantees a non-empty list of [MealSlot]s by inferring a sensible default
   /// from recipe title, tags, and calories if none were explicitly provided.
   static List<MealSlot> ensureDefaultMealSlots(
@@ -1095,38 +1216,11 @@ class Recipe {
     double calories = 0,
   }) {
     if (rawSlots.isNotEmpty) return rawSlots;
-    final text = '$title ${tags.join(' ')}'.toLowerCase();
-    if (text.contains('breakfast') ||
-        text.contains('brunch') ||
-        text.contains('oat') ||
-        text.contains('pancake') ||
-        text.contains('waffle') ||
-        text.contains('omelet') ||
-        text.contains('frittata') ||
-        text.contains('smoothie') ||
-        text.contains('granola') ||
-        text.contains('muffin') ||
-        text.contains('toast')) {
-      return const [MealSlot.breakfast];
-    }
-    if (text.contains('snack') ||
-        text.contains('bites') ||
-        text.contains('dip') ||
-        text.contains('hummus') ||
-        text.contains('cookie') ||
-        text.contains('energy ball') ||
-        (calories > 0 && calories <= 250)) {
-      return const [MealSlot.snack];
-    }
-    if (text.contains('salad') ||
-        text.contains('sandwich') ||
-        text.contains('wrap') ||
-        text.contains('panini') ||
-        text.contains('lunch') ||
-        text.contains('bowl')) {
-      return const [MealSlot.lunch];
-    }
-    return const [MealSlot.dinner];
+    return classifyMealSlots(
+      title: title,
+      tags: tags,
+      calories: calories,
+    );
   }
 
   Map<String, dynamic> toJson() => {

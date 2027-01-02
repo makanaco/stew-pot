@@ -63,6 +63,10 @@
 	<string>Stew Pot reads your dietary nutrition logs from Apple Health so your meal history and daily macros stay accurate on your device.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Stew Pot saves your logged meals, timestamp edits, and deletions to Apple Health nutrition records on your device.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Stew Pot uses your camera to scan written recipes directly on your device. Photos are never uploaded.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Stew Pot reads selected recipe photos on your device to convert written recipes into editable ingredients and steps.</string>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

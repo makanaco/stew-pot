@@ -45,7 +45,7 @@ jobs:
         run: |
           BASE_URL="${{ vars.STEWPOT_CATALOG_BASE_URL }}"
           if [ -z "$BASE_URL" ]; then
-            BASE_URL="https://stewpot-edge.smkcasey.workers.dev/catalog"
+            BASE_URL="https://stewpot.pages.dev/catalog"
           fi
           echo "base_url=${BASE_URL%/}" >> "$GITHUB_OUTPUT"
 

@@ -1103,7 +1103,10 @@ class RecipeFeedSyncService {
   static List<MealSlot> _mapTheMealDbSlots(String category) {
     final lower = category.toLowerCase();
     if (lower.contains('breakfast')) return [MealSlot.breakfast];
-    if (lower.contains('starter') || lower.contains('side') || lower.contains('dessert')) {
+    if (lower.contains('dessert') || lower.contains('desert')) {
+      return [MealSlot.dessert];
+    }
+    if (lower.contains('starter') || lower.contains('side')) {
       return [MealSlot.snack];
     }
     return [MealSlot.lunch, MealSlot.dinner];

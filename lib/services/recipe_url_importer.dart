@@ -474,36 +474,16 @@ class RecipeUrlImporter {
     String title,
     double calories,
   ) {
-    final text = '${categoryRaw?.toString() ?? ''} $title'.toLowerCase();
-    final slots = <MealSlot>[];
-    if (text.contains('breakfast') ||
-        text.contains('oat') ||
-        text.contains('pancake') ||
-        text.contains('omelet') ||
-        text.contains('smoothie')) {
-      slots.add(MealSlot.breakfast);
-    }
-    if (text.contains('lunch') ||
-        text.contains('salad') ||
-        text.contains('sandwich') ||
-        text.contains('wrap') ||
-        text.contains('bowl')) {
-      slots.add(MealSlot.lunch);
-    }
-    if (text.contains('dinner') ||
-        text.contains('main') ||
-        text.contains('entree') ||
-        text.contains('stew') ||
-        text.contains('soup') ||
-        text.contains('roast')) {
-      slots.add(MealSlot.dinner);
-    }
-    if (text.contains('snack') ||
-        text.contains('appetizer') ||
-        (slots.isEmpty && calories > 0 && calories <= 280)) {
-      slots.add(MealSlot.snack);
-    }
-    return slots.isEmpty ? [MealSlot.lunch, MealSlot.dinner] : slots;
+    final rawTags = categoryRaw is List
+        ? categoryRaw.map((e) => e.toString()).toList()
+        : categoryRaw != null
+            ? [categoryRaw.toString()]
+            : const <String>[];
+    return Recipe.classifyMealSlots(
+      title: title,
+      tags: rawTags,
+      calories: calories,
+    );
   }
 
   static List<String> _inferEquipment(String text) {

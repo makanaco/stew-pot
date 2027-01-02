@@ -413,24 +413,24 @@ class _SettingsSheetState extends State<SettingsSheet> {
                               ),
                             )
                           : const Icon(
-                              Icons.rss_feed_rounded,
+                              Icons.sync_rounded,
                               color: StewPotColors.terracottaDeep,
                               size: 20,
                             ),
                     ),
-                    title: Text(
-                      kIsWeb ? 'Recipe Library' : 'Recipe Sources & Import',
-                      style: const TextStyle(
+                    title: const Text(
+                      'Recipe Sync & Import',
+                      style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 14.5,
                       ),
                     ),
                     subtitle: Text(
-                      ctrl.isSyncingFeeds && ctrl.feedSyncProgress != null
-                          ? 'Updating ${ctrl.feedSyncProgress!.feedName} ($formattedRecipes recipes)'
-                          : kIsWeb
-                              ? '$formattedRecipes recipes available'
-                              : '$formattedRecipes recipes • ${ctrl.feeds.where((f) => f.enabled).length} sources',
+                      ctrl.isSyncingFeeds
+                          ? 'Syncing recipe database ($formattedRecipes recipes)'
+                          : ctrl.lastFeedAutoSync != null
+                              ? '$formattedRecipes recipes • Last sync ${DateFormat('MMM d').format(ctrl.lastFeedAutoSync!)}${ctrl.lastSyncWasPartial ? ' (partial)' : ''}'
+                              : '$formattedRecipes recipes • Sync, Link, or Scan',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12),

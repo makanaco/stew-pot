@@ -15,12 +15,12 @@ import 'package:stew_pot/main.dart';
 import 'package:stew_pot/models/models.dart';
 import 'package:stew_pot/screens/cooking_mode_screen.dart';
 import 'package:stew_pot/screens/recipe_detail_screen.dart';
-import 'package:stew_pot/screens/recipe_feeds_sheet.dart';
 import 'package:stew_pot/services/dietary_engine.dart';
 import 'package:stew_pot/services/health_connect_service.dart';
 import 'package:stew_pot/services/meal_suggestion_engine.dart';
 import 'package:stew_pot/services/recipe_feed_sync_service.dart';
 import 'package:stew_pot/services/recipe_repository.dart';
+import 'package:stew_pot/services/recipe_text_parser.dart';
 import 'package:stew_pot/services/recipe_url_importer.dart';
 import 'package:stew_pot/services/shared_catalog_sync_service.dart';
 import 'package:stew_pot/services/smart_ingredient_service.dart';
@@ -2261,11 +2261,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: 'Recipes tab');
 
-        // Open Settings -> check Dietary Preferences + Recipe Sources & Import + Health Connect + Replay App Tour
+        // Open Settings -> check Dietary Preferences + Recipe Sync & Import + Health Connect
         await tester.tap(find.byIcon(Icons.settings_outlined));
         await tester.pumpAndSettle();
         expect(find.text('Dietary Preferences'), findsOneWidget);
-        expect(find.text('Recipe Sources & Import'), findsOneWidget);
+        expect(find.text('Recipe Sync & Import'), findsOneWidget);
         expect(find.text('Health Connect'), findsOneWidget);
         expect(tester.takeException(), isNull, reason: 'Settings sheet');
 
@@ -2283,41 +2283,37 @@ void main() {
         await tester.runAsync(() => controller.clearDietaryPreferences());
         await tester.pumpAndSettle();
 
-        // Open simplified Recipe Sources & Import modal from Settings
-        await tester.tap(find.text('Recipe Sources & Import'));
+        // Open simplified Recipe Sync & Import modal (Sync, Link, Scan)
+        await tester.tap(find.text('Recipe Sync & Import'));
         await tester.pumpAndSettle();
-        expect(find.text('Recipe Sources & Import'), findsOneWidget);
-        // Single simple Sync Recipes button; zero Quick Sync / Deep Sync / coding jargon
+        expect(find.text('Recipe Sync & Import'), findsOneWidget);
+        expect(find.text('Sync'), findsOneWidget);
+        expect(find.text('Link'), findsOneWidget);
+        expect(find.text('Scan'), findsOneWidget);
         expect(find.text('Sync Recipes'), findsOneWidget);
+        expect(find.text('Auto-sync monthly on launch'), findsOneWidget);
+        expect(find.text('Not synced yet'), findsOneWidget);
+        // No individual source toggles or add-source UI remain
+        expect(find.text('NYT Food & Dining'), findsNothing);
+        expect(find.text('Add a Recipe Source'), findsNothing);
         expect(find.text('Quick Sync'), findsNothing);
-        expect(find.textContaining('Deep Sync'), findsNothing);
         expect(find.textContaining('SQLite'), findsNothing);
-        expect(find.textContaining('FTS5'), findsNothing);
-        expect(find.textContaining('Schema.org'), findsNothing);
-        expect(find.text('DB API'), findsNothing);
-        expect(find.text('RSS'), findsNothing);
-        await tester.scrollUntilVisible(
-          find.text('NYT Food & Dining'),
-          200,
-          scrollable: find.descendant(
-            of: find.descendant(
-              of: find.byType(RecipeFeedsSheet),
-              matching: find.byType(ListView),
-            ),
-            matching: find.byType(Scrollable),
-          ).first,
-        );
-        expect(find.text('TheMealDB Open Database'), findsOneWidget);
-        expect(find.text('NYT Food & Dining'), findsOneWidget);
-        expect(tester.takeException(), isNull, reason: 'RecipeSourcesSheet Sources');
+        expect(tester.takeException(), isNull, reason: 'RecipeSyncModal Sync');
 
-        // Switch to Import Link tab inside the same modal
-        await tester.tap(find.text('Import Link'));
+        // Switch to Link tab
+        await tester.tap(find.text('Link'));
         await tester.pumpAndSettle();
         expect(find.text('Import a Recipe'), findsOneWidget);
-        expect(tester.takeException(), isNull, reason: 'RecipeSourcesSheet Import');
+        expect(tester.takeException(), isNull, reason: 'RecipeSyncModal Link');
 
-        Navigator.of(tester.element(find.text('Recipe Sources & Import'))).pop();
+        // Switch to Scan tab
+        await tester.tap(find.text('Scan'));
+        await tester.pumpAndSettle();
+        expect(find.text('Scan a Written Recipe'), findsOneWidget);
+        expect(find.text('Format & Review Recipe'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'RecipeSyncModal Scan');
+
+        Navigator.of(tester.element(find.text('Recipe Sync & Import'))).pop();
         await tester.pumpAndSettle();
 
         // Tab 2: Pantry — no shelf subtitles, interactive Use Soon & Expired filters, long-press details
@@ -2623,5 +2619,178 @@ void main() {
         expect(tester.takeException(), isNull, reason: 'RecipeDetailScreen Nutrition');
       },
     );
+  });
+
+  group('Closed Testing Feedback: Central Monthly Sync, Scan Parser & Dessert Category', () {
+    test('MealSlot.dessert classifies true desserts and protects savory pies and tartines', () {
+      expect(
+        Recipe.classifyMealSlots(title: 'Carrot Cake', tags: const ['Cake']),
+        const [MealSlot.dessert],
+      );
+      expect(
+        Recipe.classifyMealSlots(title: 'Apple Pie', tags: const ['Baking']),
+        const [MealSlot.dessert],
+      );
+      expect(
+        Recipe.classifyMealSlots(
+          title: 'Jamaican Sweet Potato Pudding',
+          tags: const ['Dessert'],
+        ),
+        const [MealSlot.dessert],
+      );
+      expect(
+        Recipe.classifyMealSlots(title: 'Chocolate Chip Cookies'),
+        const [MealSlot.dessert],
+      );
+      expect(
+        MealSlot.fromWire('desert'),
+        MealSlot.dessert,
+      );
+
+      expect(
+        Recipe.classifyMealSlots(title: 'Beef and Mustard Pie', tags: const ['Pie']),
+        isNot(contains(MealSlot.dessert)),
+      );
+      expect(
+        Recipe.classifyMealSlots(title: 'Chicken Ham and Leek Pie', tags: const ['Pie']),
+        isNot(contains(MealSlot.dessert)),
+      );
+      expect(
+        Recipe.classifyMealSlots(title: 'Yorkshire Puddings', tags: const ['British']),
+        isNot(contains(MealSlot.dessert)),
+      );
+      expect(
+        Recipe.classifyMealSlots(title: 'Smashed Chickpea & Avocado Tartine'),
+        isNot(contains(MealSlot.dessert)),
+      );
+      expect(
+        Recipe.classifyMealSlots(title: 'Crisp Apple & Peanut Butter Slices'),
+        isNot(contains(MealSlot.dessert)),
+      );
+      expect(
+        Recipe.classifyMealSlots(title: 'Banana Pancakes', tags: const ['Dessert', 'Breakfast']),
+        contains(MealSlot.breakfast),
+      );
+    });
+
+    test('RecipeTextParser extracts title, servings, times, fractions, ingredients, steps & Dessert slot', () {
+      const sample = '''
+Grandma's Chocolate Chip Cookies
+Serves 12
+Prep time: 15 min
+Cook time: 12 min
+
+Ingredients
+- 2 ¼ cups all-purpose flour
+- 1 tsp baking soda
+- ½ cup butter, softened
+- 1 cup brown sugar
+- 2 large eggs
+- 2 cups chocolate chips
+
+Directions
+1. Preheat oven to 375 degrees F.
+2. Whisk flour and baking soda in a bowl.
+3. Cream butter and sugar, add eggs, fold in dry mix and chocolate chips.
+4. Scoop onto a baking sheet and bake 12 minutes until golden.
+''';
+      final parsed = RecipeTextParser.parseRecipeText(sample);
+      expect(parsed.title, "Grandma's Chocolate Chip Cookies");
+      expect(parsed.servings, 12);
+      expect(parsed.prepMinutes, 15);
+      expect(parsed.cookMinutes, 12);
+      expect(parsed.ingredients.length, 6);
+      expect(parsed.ingredients.first.quantity, closeTo(2.25, 0.01));
+      expect(parsed.ingredients.first.unit, 'cups');
+      expect(parsed.steps.length, 4);
+      expect(parsed.mealSlots, const [MealSlot.dessert]);
+      expect(parsed.requiredEquipmentIds, contains('baking_sheet'));
+      expect(parsed.isUserCreated, isTrue);
+    });
+
+    test('Central sync respects 30-day monthly interval and persists last sync count & partial flag', () async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = SqliteRecipeRepository(dbPathOverride: inMemoryDatabasePath);
+      final ctrl = StewPotController(
+        healthService: _FakeHealthSyncService(),
+        recipeRepository: repo,
+        enableAutoFeedSyncOnInit: false,
+      );
+      await ctrl.initialize();
+      expect(ctrl.isMonthlyAutoSyncDue, isTrue);
+
+      final fakeClient = MockClient((req) async {
+        if (req.url.path.endsWith('/manifest.json')) {
+          return http.Response(
+            jsonEncode({
+              'schemaVersion': 1,
+              'version': 'catalog_test_v1',
+              'totalRecipes': 1,
+              'base': {
+                'url': 'https://stewpot.pages.dev/catalog/base.json',
+                'count': 1,
+                'sha256': 'abc123',
+              },
+              'deltas': [],
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'recipes': [
+              {
+                'id': 'central_dessert_1',
+                'title': 'Classic Lemon Tart',
+                'description': 'Bright citrus tart.',
+                'mealSlots': ['lunch'],
+                'servings': 8,
+                'prepMinutes': 20,
+                'cookMinutes': 30,
+                'ingredients': [
+                  {'ingredientKey': 'lemon', 'name': 'Lemon', 'quantity': 3, 'unit': 'unit'},
+                ],
+                'steps': [
+                  {'stepNumber': 1, 'title': 'Bake', 'instruction': 'Bake crust and fill.'},
+                ],
+                'tags': ['Baking'],
+              },
+            ],
+          }),
+          200,
+        );
+      });
+
+      final report = await ctrl.syncRecipeFeeds(
+        manifestUrl: 'https://stewpot.pages.dev/catalog/manifest.json',
+        client: fakeClient,
+      );
+      expect(report.recipesAdded, 1);
+      expect(ctrl.lastFeedAutoSync, isNotNull);
+      expect(ctrl.lastSyncNewRecipes, 1);
+      expect(ctrl.lastSyncWasPartial, isFalse);
+      expect(ctrl.isMonthlyAutoSyncDue, isFalse);
+
+      // Verify dessert auto-reclassification on sync (lunch -> dessert)
+      final synced = await repo.getRecipeById('central_dessert_1');
+      expect(synced?.mealSlots, const [MealSlot.dessert]);
+
+      // Verify persisted metadata across fresh reload
+      expect(await repo.getMeta('last_sync_new_recipes'), '1');
+      expect(await repo.getMeta('last_sync_was_partial'), 'false');
+
+      await repo.setMeta(
+        'last_feed_auto_sync',
+        DateTime.now().subtract(const Duration(days: 31)).toIso8601String(),
+      );
+      final ctrl2 = StewPotController(
+        healthService: _FakeHealthSyncService(),
+        recipeRepository: repo,
+        enableAutoFeedSyncOnInit: false,
+      );
+      await ctrl2.initialize();
+      expect(ctrl2.isMonthlyAutoSyncDue, isTrue);
+      expect(ctrl2.lastSyncNewRecipes, 1);
+    });
   });
 }
